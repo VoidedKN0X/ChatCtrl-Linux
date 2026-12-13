@@ -6,7 +6,7 @@ entry, .entry { border-radius: 14px; }
 .dim-label, .caption-muted { color: var(--ctrl-muted); opacity: 1; }
 /* The floating tab bar: flat glass (92%) with a hairline border, no blur or shadow. */
 .ctrl-tabbar {
-  margin: 0 20px 14px 20px;
+  margin: 0 12px 12px 12px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--card-bg-color) 92%, transparent);
   border: 1px solid var(--ctrl-border);

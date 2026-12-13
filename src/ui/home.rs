@@ -15,7 +15,7 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     let ex = explore::view(win, session.clone());
     stack.add_titled_with_icon(&ex, Some("explore"), "Explore", "system-search-symbolic");
 
-    let switcher = adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).build();
+    let switcher = adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Narrow).build();
     let tabbar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     tabbar.add_css_class("ctrl-tabbar");
     tabbar.set_halign(gtk::Align::Center);

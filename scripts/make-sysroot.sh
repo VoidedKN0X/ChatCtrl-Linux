@@ -8,6 +8,7 @@ set -eu
 SYSROOT="${1:-$HOME/.cache/chatctrl-linux/sysroot-aarch64}"
 MIRROR="${MIRROR:-https://dl-cdn.alpinelinux.org/alpine/edge}"
 PKGS="musl-dev gcc linux-headers gtk4.0-dev libadwaita-dev libshumate-dev gstreamer-dev gst-plugins-base-dev libsecret-dev sqlite-dev openssl-dev qt6-qtbase-dev qt6-qtwebengine-dev libstdc++-dev"
+PKGS="$PKGS ${EXTRA_PKGS:-}"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 fetch_pkg() {
     file=$(curl -fsSL "$MIRROR/$1/x86_64/" | grep -o "href=\"$2-[0-9][^\"]*\.apk\"" | head -n1 | cut -d'"' -f2)
