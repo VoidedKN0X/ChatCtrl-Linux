@@ -14,13 +14,13 @@ use crate::ui::{avatar, util, window::Window};
 
 pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let search = gtk::SearchEntry::builder().placeholder_text("Search rooms").margin_start(12).margin_end(12).margin_top(6).build();
-    let server = gtk::Entry::builder().placeholder_text("Server (blank for yours), e.g. matrix.org").margin_start(12).margin_end(12).margin_top(6).build();
+    let search = gtk::SearchEntry::builder().placeholder_text(crate::i18n::t("Search rooms")).margin_start(12).margin_end(12).margin_top(6).build();
+    let server = gtk::Entry::builder().placeholder_text(crate::i18n::t("Server (blank for yours), e.g. matrix.org")).margin_start(12).margin_end(12).margin_top(6).build();
     let results = gtk::ListBox::builder().css_classes(["boxed-list"]).margin_start(12).margin_end(12).margin_top(12).margin_bottom(88).selection_mode(gtk::SelectionMode::None).build();
     let empty = adw::StatusPage::builder()
         .icon_name("system-search-symbolic")
-        .title("Explore public rooms")
-        .description("Search for rooms to join.")
+        .title(crate::i18n::t("Explore public rooms"))
+        .description(crate::i18n::t("Search for rooms to join."))
         .build();
     let stack = gtk::Stack::new();
     stack.add_named(&empty, Some("empty"));
@@ -65,8 +65,8 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
                         stack.set_visible_child_name("results");
                     }
                     Ok(_) => {
-                        empty.set_title("No rooms found");
-                        empty.set_description(Some("Try another search, or look on another server such as matrix.org."));
+                        empty.set_title(crate::i18n::t("No rooms found"));
+                        empty.set_description(Some(crate::i18n::t("Try another search, or look on another server such as matrix.org.")));
                         stack.set_visible_child_name("empty");
                     }
                     Err(e) => win.toast(&util::humanize(&e)),
@@ -86,7 +86,7 @@ fn result_row(win: &Window, session: &Arc<Session>, r: PublicRoomsChunk) -> adw:
     let name = r.name.clone().or_else(|| r.canonical_alias.as_ref().map(|a| a.to_string())).unwrap_or_else(|| r.room_id.to_string());
     let row = adw::ActionRow::builder()
         .title(glib_escape(&name))
-        .subtitle(glib_escape(&format!("{} members{}", r.num_joined_members, r.topic.as_deref().map(|t| format!(" · {t}")).unwrap_or_default())))
+        .subtitle(glib_escape(&crate::i18n::f("{a0} members{a1}", &[("a0", &r.num_joined_members as &dyn std::fmt::Display), ("a1", &r.topic.as_deref().map(|t| format!(" · {t}")).unwrap_or_default() as &dyn std::fmt::Display)])))
         .subtitle_lines(2)
         .activatable(true)
         .build();

@@ -156,7 +156,7 @@ fn fill(ctx: &Rc<Ctx>, content: &gtk::Box, page: &adw::NavigationPage) {
         let invited = room.invited_members_count();
         let sub = if invited > 0 { f("{joined} joined, {invited} invited", &[("joined", &joined), ("invited", &invited)]) } else { f("{joined} joined", &[("joined", &joined)]) };
         let c = ctx.clone();
-        g.add(&nav_row(t("People"), Some(&sub), Some("system-users-symbolic"), move || members(&c)));
+        g.add(&nav_row(t("People"), Some(&sub), Some("system-users-symbolic"), move || members_page(&c)));
     }
     let pinned = room.pinned_event_ids().unwrap_or_default();
     if !pinned.is_empty() {
@@ -382,7 +382,7 @@ pub fn invite(ctx: &Rc<Ctx>) {
     });
 }
 
-fn members(ctx: &Rc<Ctx>) {
+pub fn members_page(ctx: &Rc<Ctx>) {
     let content = column();
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search people")).build();
     content.append(&search);

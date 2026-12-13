@@ -17,8 +17,8 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
     let intro = adw::PreferencesGroup::new();
     let status = adw::StatusPage::builder()
         .icon_name("com.vknxworks.ChatCtrl")
-        .title("Welcome to ChatCtrl")
-        .description("A Matrix chat app for matrix.org and your own server.")
+        .title(crate::i18n::t("Welcome to ChatCtrl"))
+        .description(crate::i18n::t("A Matrix chat app for matrix.org and your own server."))
         .build();
     status.add_css_class("compact");
     intro.add(&status);
@@ -49,7 +49,7 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
         page.add(&g);
     }
 
-    let popular = adw::PreferencesGroup::builder().title("Popular servers").build();
+    let popular = adw::PreferencesGroup::builder().title(crate::i18n::t("Popular servers")).build();
     for s in servers::STANDARD {
         let row = adw::ActionRow::builder()
             .title(s.name)
@@ -65,17 +65,17 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
     page.add(&popular);
 
     let own = adw::PreferencesGroup::builder()
-        .title("Self-hosted or other server")
-        .description("Your server needs Simplified Sliding Sync (built into Synapse 1.114+).")
+        .title(crate::i18n::t("Self-hosted or other server"))
+        .description(crate::i18n::t("Your server needs Simplified Sliding Sync (built into Synapse 1.114+)."))
         .build();
-    let entry = adw::EntryRow::builder().title("Server address").show_apply_button(true).build();
+    let entry = adw::EntryRow::builder().title(crate::i18n::t("Server address")).show_apply_button(true).build();
     entry.set_input_purpose(gtk::InputPurpose::Url);
     {
         let win = win.clone();
         entry.connect_apply(move |e| {
             let address = servers::normalise(&e.text());
             if address.is_empty() {
-                util::toast(e, "That isn't a valid server address.");
+                util::toast(e, crate::i18n::t("That isn't a valid server address."));
             } else {
                 choose(&win, e.upcast_ref(), address);
             }
@@ -140,7 +140,7 @@ fn sign_in_page(win: &Window, pending: PendingLogin) -> adw::NavigationPage {
     let any = d.supports_oauth || d.supports_password || d.supports_sso;
     if d.supports_oauth {
         let group = adw::PreferencesGroup::builder()
-            .description("This server signs you in through its own secure page.")
+            .description(crate::i18n::t("This server signs you in through its own secure page."))
             .build();
         let cont = gtk::Button::builder().label("Continue to sign in").css_classes(["suggested-action", "pill"]).build();
         group.add(&cont);
@@ -154,8 +154,8 @@ fn sign_in_page(win: &Window, pending: PendingLogin) -> adw::NavigationPage {
     }
     if d.supports_password && !d.supports_oauth {
         let group = adw::PreferencesGroup::new();
-        let user = adw::EntryRow::builder().title("Username or Matrix ID").build();
-        let pass = adw::PasswordEntryRow::builder().title("Password").build();
+        let user = adw::EntryRow::builder().title(crate::i18n::t("Username or Matrix ID")).build();
+        let pass = adw::PasswordEntryRow::builder().title(crate::i18n::t("Password")).build();
         group.add(&user);
         group.add(&pass);
         page.add(&group);
@@ -206,7 +206,7 @@ fn sign_in_page(win: &Window, pending: PendingLogin) -> adw::NavigationPage {
     }
     if !any {
         let group = adw::PreferencesGroup::builder()
-            .description("This server doesn't offer a sign-in method ChatCtrl supports.")
+            .description(crate::i18n::t("This server doesn't offer a sign-in method ChatCtrl supports."))
             .build();
         page.add(&group);
     }
@@ -216,7 +216,7 @@ fn sign_in_page(win: &Window, pending: PendingLogin) -> adw::NavigationPage {
     header.pack_end(&busy);
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&page));
-    let nav_page = adw::NavigationPage::builder().title("Sign in").child(&toolbar).build();
+    let nav_page = adw::NavigationPage::builder().title(crate::i18n::t("Sign in")).child(&toolbar).build();
     // Leaving the page without signing in throws the half-made session away.
     nav_page.connect_hidden(move |_| {
         if let Some(p) = pending.borrow_mut().take() {
@@ -238,7 +238,7 @@ fn connect_browser(win: &Window, button: &gtk::Button, pending: &Rc<RefCell<Opti
         let Some(p_login) = pending.borrow_mut().take() else { return };
         button.set_sensitive(false);
         busy.set_visible(true);
-        win.toast("Finish signing in in the browser. You'll come back here automatically.");
+        win.toast(crate::i18n::t("Finish signing in in the browser. You'll come back here automatically."));
         let (win, pending, busy, button) = (win.clone(), pending.clone(), busy.clone(), button.clone());
         rt::spawn_local(async move {
             let (res, p_login) = rt::run(async move {

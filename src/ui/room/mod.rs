@@ -690,5 +690,26 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     ctx.set_subtitle();
     ctx.update_banners();
     ctx.load(focus);
+    // CHATCTRL_ROOM_OPEN=details|people|search|gallery|stickers|poll|location|actions: opens that
+    // screen of the chat (for checking screens on a device).
+    if let Ok(what) = std::env::var("CHATCTRL_ROOM_OPEN") {
+        let ctx = ctx.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || match what.as_str() {
+            "details" => details::open(&ctx),
+            "people" => details::members_page(&ctx),
+            "search" => search::open(&ctx),
+            "gallery" => gallery::open(&ctx),
+            "stickers" => stickers::open(&ctx),
+            "poll" => poll::create(&ctx),
+            "location" => crate::ui::location::pick(&ctx),
+            "actions" => {
+                let n = ctx.store.n_items();
+                if let Some(item) = (0..n).rev().filter_map(|i| ctx.event_at(i)).find(|i| i.as_event().is_some_and(|e| e.content().as_msglike().is_some())) {
+                    actions::sheet(&ctx, item.as_event().unwrap(), None);
+                }
+            }
+            _ => {}
+        });
+    }
     page
 }

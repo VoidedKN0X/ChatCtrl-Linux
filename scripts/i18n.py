@@ -8,7 +8,7 @@
 """
 import json, os, re, subprocess, sys
 
-SKIP_FILES = {"i18n.rs", "theme.rs", "rt.rs"}
+SKIP_FILES = {"i18n.rs", "theme.rs", "rt.rs", "call.rs", "markup.rs", "exif.rs", "backup.rs", "prefs.rs", "session_store.rs", "client.rs"}
 SKIP_LINE = re.compile(r'tracing::|include_str!|concat!|env!\(|add_css_class|css_classes|icon_name|from_icon_name|action_name|'
                        r'json!\(|get_field|\.header\(|property\(|ElementFactory|child_by_name|add_named|visible_child_name|'
                        r'set_visible_child_name|Some\("app\.|Some\("[a-z]+\.[a-z\-]+(::|")|connect_[a-z_]+\(Some\(|bail!|anyhow!|'
@@ -22,6 +22,8 @@ def human(s):
     if len(s) < 2 or "::" in s or "://" in s or s.startswith(("/", "#", ".")) or s.endswith("-symbolic"):
         return False
     if "{{" in s or "\\u" in s:
+        return False
+    if re.search(r"(^|/)[a-z]+/[a-z0-9.+\-]+$|!|\{a0\}|^\{[a-z]+\}[^ ]*$|_matrix|geo:|uridecodebin|videoconvert|x-raw", s):
         return False
     if re.fullmatch(r"[a-z0-9_.\-|:%]+", s):      # ids, keys, css, actions
         return False
@@ -124,7 +126,7 @@ def wrap_file(path):
             s = m.group(1)
             before = line[max(0, m.start() - 20):m.start()]
             after = line[m.end():m.end() + 4]
-            if before.rstrip().endswith(("crate::i18n::t(", "crate::i18n::f(")) or after.lstrip().startswith("=>"):
+            if re.search(r'(?<![A-Za-z0-9_])(t|f|plural)\(\s*$', before) or re.search(r'plural\([^"]*"[^"]*",\s*$', line[:m.start()]) or after.lstrip().startswith("=>"):
                 continue
             if before.rstrip().endswith(("==", "!=", "case")) or not human(s) or "{" in s:
                 continue

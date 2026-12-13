@@ -12,8 +12,8 @@ pub fn gate_page(win: &Window, _fresh: bool) -> adw::NavigationPage {
     let page = adw::PreferencesPage::new();
     let status = adw::StatusPage::builder()
         .icon_name("security-high-symbolic")
-        .title("Confirm it's you")
-        .description("Verify this device to read your encrypted messages and so others can trust it. Choose how:")
+        .title(crate::i18n::t("Confirm it's you"))
+        .description(crate::i18n::t("Verify this device to read your encrypted messages and so others can trust it. Choose how:"))
         .build();
     status.add_css_class("compact");
     let g0 = adw::PreferencesGroup::new();
@@ -28,10 +28,10 @@ pub fn gate_page(win: &Window, _fresh: bool) -> adw::NavigationPage {
     page.add(&group);
 
     let skip_group = adw::PreferencesGroup::builder()
-        .title("Can't confirm?")
-        .description("If you skip, encrypted messages won't decrypt on this device. You'll be asked again next time you open the app.")
+        .title(crate::i18n::t("Can't confirm?"))
+        .description(crate::i18n::t("If you skip, encrypted messages won't decrypt on this device. You'll be asked again next time you open the app."))
         .build();
-    let skip = adw::ButtonRow::builder().title("Skip for now").build();
+    let skip = adw::ButtonRow::builder().title(crate::i18n::t("Skip for now")).build();
     skip_group.add(&skip);
     page.add(&skip_group);
 
@@ -51,16 +51,16 @@ pub fn gate_page(win: &Window, _fresh: bool) -> adw::NavigationPage {
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&adw::HeaderBar::new());
     toolbar.set_content(Some(&page));
-    adw::NavigationPage::builder().title("Verify").child(&toolbar).build()
+    adw::NavigationPage::builder().title(crate::i18n::t("Verify")).child(&toolbar).build()
 }
 
 fn recovery_page(win: &Window) -> adw::NavigationPage {
     let page = adw::PreferencesPage::new();
     let group = adw::PreferencesGroup::builder()
-        .title("Recovery key")
-        .description("Enter the recovery key you saved when you set up key storage. It looks like groups of four letters and numbers. A recovery passphrase works too.")
+        .title(crate::i18n::t("Recovery key"))
+        .description(crate::i18n::t("Enter the recovery key you saved when you set up key storage. It looks like groups of four letters and numbers. A recovery passphrase works too."))
         .build();
-    let entry = adw::PasswordEntryRow::builder().title("Recovery key or passphrase").build();
+    let entry = adw::PasswordEntryRow::builder().title(crate::i18n::t("Recovery key or passphrase")).build();
     group.add(&entry);
     page.add(&group);
     let bg = adw::PreferencesGroup::new();
@@ -84,10 +84,10 @@ fn recovery_page(win: &Window) -> adw::NavigationPage {
                 button.set_sensitive(true);
                 match res {
                     Ok(()) => {
-                        win.toast("Your encrypted messages will start decrypting here.");
+                        win.toast(crate::i18n::t("Your encrypted messages will start decrypting here."));
                         win.show_home();
                     }
-                    Err(e) => win.toast(&format!("That recovery key didn't work ({})", util::humanize(&e))),
+                    Err(e) => win.toast(&crate::i18n::f("That recovery key didn't work ({a0})", &[("a0", &util::humanize(&e) as &dyn std::fmt::Display)])),
                 }
             });
         }
@@ -99,15 +99,15 @@ fn recovery_page(win: &Window) -> adw::NavigationPage {
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&adw::HeaderBar::new());
     toolbar.set_content(Some(&page));
-    adw::NavigationPage::builder().title("Recovery key").child(&toolbar).build()
+    adw::NavigationPage::builder().title(crate::i18n::t("Recovery key")).child(&toolbar).build()
 }
 
 pub fn other_device_page(win: &Window) -> adw::NavigationPage {
     let stack = gtk::Stack::new();
     let waiting = adw::StatusPage::builder()
         .icon_name("phone-symbolic")
-        .title("Open your other device")
-        .description("Accept the verification request in Element, Element X or ChatCtrl on a device that's already signed in.")
+        .title(crate::i18n::t("Open your other device"))
+        .description(crate::i18n::t("Accept the verification request in Element, Element X or ChatCtrl on a device that's already signed in."))
         .build();
     let spinner = adw::Spinner::new();
     spinner.set_size_request(32, 32);
@@ -120,7 +120,7 @@ pub fn other_device_page(win: &Window) -> adw::NavigationPage {
     compare.set_margin_end(12);
     let title = gtk::Label::builder().label("Compare the emoji").css_classes(["title-2"]).build();
     let desc = gtk::Label::builder()
-        .label("Check that these emoji appear in the same order on your other device.")
+        .label(crate::i18n::t("Check that these emoji appear in the same order on your other device."))
         .wrap(true)
         .justify(gtk::Justification::Center)
         .build();
@@ -140,7 +140,7 @@ pub fn other_device_page(win: &Window) -> adw::NavigationPage {
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&adw::HeaderBar::new());
     toolbar.set_content(Some(&stack));
-    let page = adw::NavigationPage::builder().title("Use another device").child(&toolbar).build();
+    let page = adw::NavigationPage::builder().title(crate::i18n::t("Use another device")).child(&toolbar).build();
 
     let Some(session) = win.session() else { return page };
     let sas_cell: std::rc::Rc<std::cell::RefCell<Option<matrix_sdk::encryption::verification::SasVerification>>> = Default::default();
@@ -175,7 +175,7 @@ pub fn other_device_page(win: &Window) -> adw::NavigationPage {
             rt::spawn_local(async move {
                 match rt::run(verification::confirm(sas)).await {
                     Ok(()) => {
-                        win.toast("This device is verified.");
+                        win.toast(crate::i18n::t("This device is verified."));
                         win.show_home();
                     }
                     Err(e) => {
@@ -194,7 +194,7 @@ pub fn other_device_page(win: &Window) -> adw::NavigationPage {
                     let _ = sas.mismatch().await;
                 });
             }
-            win.toast("Verification cancelled: the emoji didn't match.");
+            win.toast(crate::i18n::t("Verification cancelled: the emoji didn't match."));
             win.nav().pop();
         });
     }

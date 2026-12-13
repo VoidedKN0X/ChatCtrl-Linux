@@ -9,15 +9,15 @@ pub fn humanize(err: &anyhow::Error) -> String {
     let text = format!("{err:#}");
     let lower = text.to_lowercase();
     if lower.contains("m_forbidden") || lower.contains("invalid username or password") {
-        "Wrong username or password.".into()
+        crate::i18n::t("Wrong username or password.").into()
     } else if lower.contains("cancelled") || lower.contains("canceled") {
-        "Sign-in was cancelled.".into()
+        crate::i18n::t("Sign-in was cancelled.").into()
     } else if lower.contains("certificate") {
-        "The server's TLS certificate isn't trusted. If it uses your own CA, install that certificate on the phone.".into()
+        crate::i18n::t("The server's TLS certificate isn't trusted. If it uses your own CA, install that certificate on the phone.").into()
     } else if lower.contains("sliding sync") || lower.contains("simplified_msc3575") {
-        "Your server needs Simplified Sliding Sync (built into Synapse 1.114+).".into()
+        crate::i18n::t("Your server needs Simplified Sliding Sync (built into Synapse 1.114+).").into()
     } else if lower.contains("dns") || lower.contains("connect") || lower.contains("could not be reached") {
-        "Couldn't reach the server. Check the address and your connection.".into()
+        crate::i18n::t("Couldn't reach the server. Check the address and your connection.").into()
     } else if lower.contains("well-known") || lower.contains("not a matrix") || lower.contains("404") {
         "Couldn't find a Matrix server at that address. Try the full URL, like https://matrix.example.com.".into()
     } else {
@@ -68,9 +68,9 @@ pub fn day_label(ms: u64) -> String {
     let Ok(t) = glib::DateTime::from_unix_local((ms / 1000) as i64) else { return String::new() };
     let Ok(now) = glib::DateTime::now_local() else { return String::new() };
     if t.ymd() == now.ymd() {
-        "Today".into()
+        crate::i18n::t("Today").into()
     } else if now.add_days(-1).map(|y| y.ymd() == t.ymd()).unwrap_or(false) {
-        "Yesterday".into()
+        crate::i18n::t("Yesterday").into()
     } else {
         t.format("%A %e %B %Y").map(|s| s.to_string()).unwrap_or_default()
     }
