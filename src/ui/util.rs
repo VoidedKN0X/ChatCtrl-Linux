@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! Small shared helpers: readable errors, opening links, times.
+
+use adw::prelude::*;
+use gtk::{gio, glib};
+
+/// Turns an SDK/network error into a sentence (wording from the Android app's Errors.kt).
+pub fn humanize(err: &anyhow::Error) -> String {
+    let text = format!("{err:#}");
+    let lower = text.to_lowercase();
+    if lower.contains("m_forbidden") || lower.contains("invalid username or password") {
+        "Wrong username or password.".into()
+    } else if lower.contains("cancelled") || lower.contains("canceled") {
+        "Sign-in was cancelled.".into()
+    } else if lower.contains("certificate") {
+        "The server's TLS certificate isn't trusted. If it uses your own CA, install that certificate on the phone.".into()
+    } else if lower.contains("sliding sync") || lower.contains("simplified_msc3575") {
+        "Your server needs Simplified Sliding Sync (built into Synapse 1.114+).".into()
+    } else if lower.contains("dns") || lower.contains("connect") || lower.contains("could not be reached") {
+        "Couldn't reach the server. Check the address and your connection.".into()
+    } else if lower.contains("well-known") || lower.contains("not a matrix") || lower.contains("404") {
+        "Couldn't find a Matrix server at that address. Try the full URL, like https://matrix.example.com.".into()
+    } else {
+        text
+    }
+}
+
+pub fn toast(widget: &impl IsA<gtk::Widget>, text: &str) {
+    if let Some(overlay) = widget.ancestor(adw::ToastOverlay::static_type()) {
+        overlay.downcast::<adw::ToastOverlay>().unwrap().add_toast(adw::Toast::new(text));
+    }
+}
+
+/// Opens a URL in the default browser. Safe to call from any thread.
+pub fn open_uri(uri: String) {
+    glib::MainContext::default().invoke(move || {
+        gtk::UriLauncher::new(&uri).launch(None::<&gtk::Window>, gio::Cancellable::NONE, |r| {
+            if let Err(e) = r {
+                tracing::warn!("could not open the browser: {e}");
+            }
+        });
+    });
+}
+
+/// "14:05" today, "Mon" this week, "12 Dec" otherwise (local time).
+pub fn short_time(ms: u64) -> String {
+    let Ok(t) = glib::DateTime::from_unix_local((ms / 1000) as i64) else { return String::new() };
+    let Ok(now) = glib::DateTime::now_local() else { return String::new() };
+    let fmt = if t.ymd() == now.ymd() {
+        "%H:%M"
+    } else if now.difference(&t).as_seconds() < 6 * 86400 {
+        "%a"
+    } else {
+        "%e %b"
+    };
+    t.format(fmt).map(|s| s.trim().to_string()).unwrap_or_default()
+}
+
+pub fn clock_time(ms: u64) -> String {
+    glib::DateTime::from_unix_local((ms / 1000) as i64)
+        .ok()
+        .and_then(|t| t.format("%H:%M").ok())
+        .map(|s| s.to_string())
+        .unwrap_or_default()
+}
+
+pub fn day_label(ms: u64) -> String {
+    let Ok(t) = glib::DateTime::from_unix_local((ms / 1000) as i64) else { return String::new() };
+    let Ok(now) = glib::DateTime::now_local() else { return String::new() };
+    if t.ymd() == now.ymd() {
+        "Today".into()
+    } else if now.add_days(-1).map(|y| y.ymd() == t.ymd()).unwrap_or(false) {
+        "Yesterday".into()
+    } else {
+        t.format("%A %e %B %Y").map(|s| s.to_string()).unwrap_or_default()
+    }
+}
+
+/// A full-page spinner with a label, for loading states.
+pub fn loading_page(text: &str) -> adw::StatusPage {
+    let spinner = adw::Spinner::new();
+    spinner.set_size_request(48, 48);
+    adw::StatusPage::builder().title(text).child(&spinner).build()
+}

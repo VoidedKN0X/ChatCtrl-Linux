@@ -1,0 +1,41 @@
+/* ChatCtrl for Linux phones — Ctrl series look on libadwaita. */
+
+/* The floating glass tab bar (Chats / Explore). */
+.ctrl-tabbar {
+  margin: 0 24px 12px 24px;
+  border-radius: 999px;
+  background: alpha(@view_bg_color, 0.82);
+  box-shadow: 0 2px 12px alpha(black, 0.18), inset 0 0 0 1px alpha(@borders, 0.6);
+}
+.ctrl-tabbar viewswitcher button { border-radius: 999px; }
+
+/* Room list rows. */
+.room-row { padding: 8px 12px; }
+.room-row .room-name { font-weight: 600; }
+.room-row .room-preview { opacity: 0.7; }
+.room-row .room-time { font-size: 0.85em; opacity: 0.6; }
+.unread-badge {
+  min-width: 20px; min-height: 20px; padding: 0 6px;
+  border-radius: 999px; font-size: 0.8em; font-weight: 700;
+  background: @accent_bg_color; color: @accent_fg_color;
+}
+.unread-badge.muted { background: alpha(@window_fg_color, 0.25); color: @window_fg_color; }
+
+/* Timeline. */
+.bubble {
+  padding: 6px 10px; border-radius: 18px;
+  background: alpha(@window_fg_color, 0.08);
+}
+.bubble.own { background: @accent_bg_color; color: @accent_fg_color; }
+.bubble .sender { font-weight: 700; font-size: 0.9em; }
+.bubble .meta { font-size: 0.75em; opacity: 0.7; }
+.timeline-notice { font-size: 0.85em; opacity: 0.65; padding: 4px 24px; }
+.day-divider { font-size: 0.85em; font-weight: 600; opacity: 0.7; padding: 10px 0 4px 0; }
+.read-marker { color: @accent_color; font-size: 0.8em; font-weight: 700; }
+.composer { padding: 6px; }
+.composer textview { background: none; }
+.composer-frame { border-radius: 20px; padding: 4px 10px; background: alpha(@window_fg_color, 0.07); }
+
+/* Verification emoji. */
+.sas-emoji { font-size: 2.2em; }
+.sas-name { font-size: 0.8em; }

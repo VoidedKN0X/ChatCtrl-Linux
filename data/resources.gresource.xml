@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/com/vknxworks/ChatCtrl/icons/scalable/actions">
+    <file preprocess="xml-stripblanks" alias="chat-bubbles-text-symbolic.svg">icons/scalable/actions/chat-bubbles-text-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="key-symbolic.svg">icons/scalable/actions/key-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="paper-plane-symbolic.svg">icons/scalable/actions/paper-plane-symbolic.svg</file>
+  </gresource>
+  <gresource prefix="/com/vknxworks/ChatCtrl">
+    <file alias="style.css">style.css</file>
+  </gresource>
+</gresources>

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ChatCtrl
+GenericName=Matrix chat
+Comment=Chat on Matrix: matrix.org and your own server
+Exec=chatctrl
+Icon=com.vknxworks.ChatCtrl
+Terminal=false
+Categories=Network;InstantMessaging;Chat;GTK;
+Keywords=Matrix;Chat;Messenger;Element;
+StartupNotify=true
+X-Purism-FormFactor=Workstation;Mobile;

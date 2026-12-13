@@ -1,0 +1,24 @@
+Element Call, built from source for ChatCtrl.
+
+Source:  https://github.com/element-hq/element-call.git
+Release: v0.28.0 (commit 9b3c3569ecefbb79cf527ea24e3756ba50553a8f)
+Licence: AGPL-3.0-only (LICENSE-AGPL-3.0)
+
+ChatCtrl's changes are in element-call/ in ChatCtrl's repository
+(https://github.com/VoidedKN0X/ChatCtrl): build.sh, patches/ and overrides/.
+Patches applied:
+  0001-build-no-sentry-or-codecov-plugins.patch
+  0002-membership-livekit-alias.patch
+  0003-native-audio-output-button-and-island.patch
+Files replaced or added:
+  src/analytics/PosthogAnalytics.ts
+  src/auth/RegisterPage.tsx
+  src/auth/useInteractiveRegistration.ts
+  src/auth/useRecaptcha.ts
+  src/chatctrl/empty.ts
+  src/chatctrl/posthog.ts
+  src/chatctrl/sentry.tsx
+  src/chatctrl/track-processors.ts
+  src/livekit/TrackProcessorContext.tsx
+  src/settings/submit-rageshake.ts
+  vite-chatctrl.config.ts
