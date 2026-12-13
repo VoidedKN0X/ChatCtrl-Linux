@@ -10,9 +10,11 @@ default = []
 # Maps (OpenStreetMap via libshumate). On for phone builds; the host may lack libshumate.
 maps = ["dep:shumate"]
 # Calls (Element Call via the chatctrl-call QtWebEngine helper, MatrixRTC).
-calls = []
+# In-app calls: a private WebKitGTK with WebRTC in /opt/chatctrl/webkit (scripts/install-webkit.sh).
+calls = ["dep:webkit6"]
 
 [dependencies]
+webkit6 = { version = "0.6.1", features = ["v2_50"], optional = true }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
 gio = { version = "0.22", features = ["v2_70"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }

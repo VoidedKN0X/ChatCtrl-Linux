@@ -19,6 +19,15 @@ static BACKGROUND: AtomicBool = AtomicBool::new(false);
 const APP_ID: &str = "com.vknxworks.ChatCtrl";
 
 fn main() -> gtk::glib::ExitCode {
+    #[cfg(feature = "calls")]
+    ui::call::init_env();
+    #[cfg(feature = "calls")]
+    if std::env::var_os("CHATCTRL_WEBRTC_SELFTEST").is_some() {
+        // A separate, non-unique app: never touches a running ChatCtrl or its account.
+        let app = adw::Application::builder().flags(gio::ApplicationFlags::NON_UNIQUE).build();
+        app.connect_activate(ui::call::selftest);
+        return app.run_with_args::<&str>(&[]);
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_env("CHATCTRL_LOG")
