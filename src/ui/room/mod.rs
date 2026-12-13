@@ -520,15 +520,32 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     let to_bottom = gtk::Button::builder().icon_name("go-bottom-symbolic").css_classes(["circular", "osd", "jump-bottom"]).halign(gtk::Align::End).valign(gtk::Align::End).tooltip_text(t("Jump to latest")).visible(false).build();
     {
         let (ctx, to_bottom) = (ctx.clone(), to_bottom.clone());
+        let last_upper = Rc::new(Cell::new(0.0f64));
         scrolled.vadjustment().connect_value_changed(move |adj| {
             let at_bottom = adj.value() + adj.page_size() >= adj.upper() - 60.0;
-            ctx.stick.set(at_bottom && !ctx.focused.get());
+            // Only the reader scrolling decides whether to stay at the bottom, not new content.
+            if (adj.upper() - last_upper.get()).abs() < 1.0 {
+                ctx.stick.set(at_bottom && !ctx.focused.get());
+            } else if ctx.stick.get() {
+                let a = adj.clone();
+                glib::idle_add_local_once(move || a.set_value(a.upper() - a.page_size()));
+            }
+            last_upper.set(adj.upper());
             to_bottom.set_visible(!at_bottom || ctx.focused.get());
             if adj.value() < 600.0 {
                 ctx.paginate();
             }
             if at_bottom {
                 ctx.paginate_forwards();
+            }
+        });
+    }
+    {
+        let ctx2 = ctx.clone();
+        scrolled.vadjustment().connect_upper_notify(move |a| {
+            if ctx2.stick.get() && ctx2.highlight.borrow().is_none() {
+                let a = a.clone();
+                glib::idle_add_local_once(move || a.set_value(a.upper() - a.page_size()));
             }
         });
     }
@@ -702,6 +719,45 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
             "stickers" => stickers::open(&ctx),
             "poll" => poll::create(&ctx),
             "location" => crate::ui::location::pick(&ctx),
+            w if w.starts_with("send:") || w.starts_with("reply:") || w.starts_with("edit:") || w == "react" || w == "vote" => {
+                let n = ctx.store.n_items();
+                let last_other = (0..n).rev().filter_map(|i| ctx.event_at(i)).find(|i| i.as_event().is_some_and(|e| !e.is_own() && e.content().as_msglike().is_some()));
+                let last_own = (0..n).rev().filter_map(|i| ctx.event_at(i)).find(|i| i.as_event().is_some_and(|e| e.is_own() && e.content().as_message().is_some()));
+                let comp = ctx.composer.borrow().clone();
+                let Some(comp) = comp else { return };
+                if let Some(text) = w.strip_prefix("send:") {
+                    comp.set_text(text);
+                    comp.send();
+                } else if let Some(text) = w.strip_prefix("reply:") {
+                    if let Some(it) = last_other {
+                        let ev = it.as_event().unwrap();
+                        comp.reply_to(ev, &message::sender_name(&ctx, ev));
+                        comp.set_text(text);
+                        comp.send();
+                    }
+                } else if let Some(text) = w.strip_prefix("edit:") {
+                    if let Some(it) = last_own {
+                        comp.edit(it.as_event().unwrap());
+                        comp.set_text(text);
+                        comp.send();
+                    }
+                } else if w == "react" {
+                    if let Some(it) = last_other {
+                        actions::react(&ctx, it.as_event().unwrap().identifier(), "👍".into());
+                    }
+                }
+            }
+            w if w.starts_with("attach:") => attach::send_all(&ctx, vec![std::path::PathBuf::from(&w[7..])], Some("A caption".into()), None),
+            "voice" => match voice::Recorder::start() {
+                Ok(rec) => {
+                    let ctx2 = ctx.clone();
+                    glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || match rec.stop() {
+                        Some(clip) => attach::send_voice(&ctx2, clip, None),
+                        None => ctx2.toast("recording too short"),
+                    });
+                }
+                Err(e) => ctx.toast(&e.to_string()),
+            },
             "actions" => {
                 let n = ctx.store.n_items();
                 if let Some(item) = (0..n).rev().filter_map(|i| ctx.event_at(i)).find(|i| i.as_event().is_some_and(|e| e.content().as_msglike().is_some())) {

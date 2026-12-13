@@ -199,6 +199,10 @@ impl Composer {
         self.send.set_tooltip_text(Some(if empty { t("Record voice message") } else { t("Send") }));
     }
 
+    pub fn set_text(&self, text: &str) {
+        self.text.buffer().set_text(text);
+    }
+
     pub fn focus(&self) {
         self.text.grab_focus();
     }

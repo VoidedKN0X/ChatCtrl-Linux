@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use adw::prelude::*;
 use matrix_sdk::ruma::events::room::message::MessageType;
-use matrix_sdk::ruma::events::{AnyMessageLikeEvent, AnySyncMessageLikeEvent, AnySyncTimelineEvent};
+use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent, AnySyncTimelineEvent};
 use matrix_sdk_ui::timeline::{RoomExt, MsgLikeKind, Timeline, TimelineFocus, TimelineItemKind};
 
 use super::Ctx;
@@ -60,7 +60,7 @@ pub fn open(ctx: &Rc<Ctx>) {
                         if m != gm || flow.is_none() {
                             gm = m.clone();
                             grid.append(&label(&m, &["grid-header"]));
-                            let f = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).min_children_per_line(3).max_children_per_line(6).homogeneous(true).column_spacing(2).row_spacing(2).build();
+                            let f = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).min_children_per_line(3).max_children_per_line(6).homogeneous(true).valign(gtk::Align::Start).margin_start(8).margin_end(8).column_spacing(2).row_spacing(2).build();
                             grid.append(&f);
                             flow = Some(f);
                         }
@@ -69,9 +69,10 @@ pub fn open(ctx: &Rc<Ctx>) {
                             MessageType::Video(v) => (v.source.clone(), v.info.as_ref().and_then(|x| x.thumbnail_source.clone()).unwrap_or_else(|| v.source.clone()), true),
                             _ => unreachable!(),
                         };
-                        let ov = gtk::Overlay::new();
+                        let ov = gtk::Overlay::builder().width_request(110).height_request(110).halign(gtk::Align::Start).valign(gtk::Align::Start).overflow(gtk::Overflow::Hidden).build();
                         let pic = media::picture(&ctx.session.client, thumb, 240);
                         pic.set_size_request(110, 110);
+                        pic.set_can_shrink(true);
                         ov.set_child(Some(&pic));
                         if video {
                             ov.add_overlay(&gtk::Image::builder().icon_name("media-playback-start-symbolic").css_classes(["play-overlay"]).halign(gtk::Align::Center).valign(gtk::Align::Center).build());
@@ -211,7 +212,6 @@ pub fn open(ctx: &Rc<Ctx>) {
             }
         });
     }
-    let _ = AnyMessageLikeEvent::RoomMessage;
     match ctx.win.pane() {
         Some(p) => p.push(&page),
         None => ctx.win.push(&page),
