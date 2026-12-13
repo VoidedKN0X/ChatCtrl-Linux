@@ -10,7 +10,7 @@ use matrix_sdk::ruma::{OwnedRoomOrAliasId, OwnedServerName};
 
 use crate::matrix::session::Session;
 use crate::rt;
-use crate::ui::{avatar, room, util, window::Window};
+use crate::ui::{avatar, util, window::Window};
 
 pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -105,7 +105,7 @@ fn result_row(win: &Window, session: &Arc<Session>, r: PublicRoomsChunk) -> adw:
             let joined = rt::run(async move { client.join_room_by_id_or_alias(&target, &[]).await.map_err(anyhow::Error::from) }).await;
             b.set_sensitive(true);
             match joined {
-                Ok(room_obj) => win.push(&room::page(&win, session.clone(), room_obj, name)),
+                Ok(room_obj) => win.open_room_at(room_obj.room_id().as_str(), None),
                 Err(e) => win.toast(&util::humanize(&e)),
             }
         });

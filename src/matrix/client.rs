@@ -26,7 +26,15 @@ pub fn device_name() -> String {
 }
 
 fn common(paths: &SessionPaths) -> ClientBuilder {
+    use matrix_sdk_base::crypto::{CollectStrategy, DecryptionSettings, TrustRequirement};
+    // "Verified devices only" (what Element X calls excluding insecure devices): keys only go to
+    // devices their owner verified, and messages from devices that aren't aren't decrypted.
+    let strict = crate::data::prefs::load().verified_devices_only;
     Client::builder()
+        .with_room_key_recipient_strategy(if strict { CollectStrategy::IdentityBasedStrategy } else { CollectStrategy::ErrorOnVerifiedUserProblem })
+        .with_decryption_settings(DecryptionSettings {
+            sender_device_trust_requirement: if strict { TrustRequirement::CrossSignedOrLegacy } else { TrustRequirement::Untrusted },
+        })
         .sqlite_store_with_cache_path(&paths.data_dir, &paths.cache_dir, Some(&paths.passphrase))
         .user_agent(USER_AGENT)
         .with_encryption_settings(EncryptionSettings {

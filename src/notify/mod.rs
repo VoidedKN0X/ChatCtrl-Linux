@@ -13,8 +13,11 @@ use matrix_sdk::ruma::{OwnedEventId, OwnedRoomId};
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedTimelineEvent;
 use matrix_sdk_ui::notification_client::{NotificationClient, NotificationEvent, NotificationProcessSetup, NotificationStatus};
 
+use crate::i18n::{f, t};
 use crate::matrix::{describe, session::Session};
 use crate::rt;
+
+pub mod push;
 
 #[derive(Clone, Debug)]
 pub struct Note {
@@ -26,14 +29,33 @@ pub struct Note {
     pub mention: bool,
 }
 
+static NC: std::sync::Mutex<Option<Arc<NotificationClient>>> = std::sync::Mutex::new(None);
+static TX: std::sync::Mutex<Option<async_channel::Sender<Note>>> = std::sync::Mutex::new(None);
+
+/// A pushed event (ntfy): decrypts it with the notification client and shows it.
+pub async fn notify_pushed(room_id: OwnedRoomId, event_id: OwnedEventId) {
+    let Some(nc) = NC.lock().unwrap().clone() else { return };
+    let Some(tx) = TX.lock().unwrap().clone() else { return };
+    if let Ok(NotificationStatus::Event(item)) = nc.get_notification(&room_id, &event_id).await {
+        if let Some(note) = note_from(room_id, Some(event_id), &item) {
+            let _ = tx.send(note).await;
+        }
+    }
+}
+
 /// Starts delivering notifications for `session` to `on_note` (on the GTK main loop).
 pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
     let (tx, rx) = async_channel::unbounded::<Note>();
+    *TX.lock().unwrap() = Some(tx.clone());
     let client = session.client.clone();
     let sync = session.sync.clone();
     rt::rt().spawn(async move {
         let nc = match NotificationClient::new(client.clone(), NotificationProcessSetup::SingleProcess { sync_service: sync }).await {
-            Ok(nc) => Arc::new(nc),
+            Ok(nc) => {
+                let nc = Arc::new(nc);
+                *NC.lock().unwrap() = Some(nc.clone());
+                nc
+            }
             Err(e) => {
                 tracing::warn!("notifications unavailable: {e}");
                 return;
@@ -56,8 +78,8 @@ pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
                         None => Some(Note {
                             room_id: room.room_id().to_owned(),
                             event_id: None,
-                            title: room.cached_display_name().map(|n| n.to_string()).unwrap_or_else(|| "New invite".into()),
-                            body: "Invited you".into(),
+                            title: if crate::data::prefs::load().show_notification_content() { room.cached_display_name().map(|n| n.to_string()).unwrap_or_else(|| t("ChatCtrl").into()) } else { t("ChatCtrl").into() },
+                            body: t("New invite").into(),
                             ring: false,
                             mention: true,
                         }),
@@ -77,23 +99,27 @@ pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
 }
 
 fn note_from(room_id: OwnedRoomId, event_id: Option<OwnedEventId>, item: &matrix_sdk_ui::notification_client::NotificationItem) -> Option<Note> {
-    let sender = item.sender_display_name.clone().unwrap_or_else(|| "Someone".into());
+    let sender = item.sender_display_name.clone().unwrap_or_else(|| t("Someone").into());
     let room = item.room_computed_display_name.clone();
     let (body, ring) = match &item.event {
         NotificationEvent::Timeline(ev) => {
             let ty = ev.event_type().to_string();
             if ty.contains("rtc.notification") || ty.contains("call.notify") {
-                ("Incoming call".to_string(), true)
+                (t("📞 Incoming call").to_string(), true)
             } else {
                 (timeline_text(ev), false)
             }
         }
-        NotificationEvent::Invite(_) => ("Invited you".to_string(), false),
+        NotificationEvent::Invite(_) => (if item.is_direct_message_room { f("{name} wants to chat", &[("name", &sender)]) } else { f("{name} invited you", &[("name", &sender)]) }, false),
     };
     let prefs = crate::data::prefs::load();
-    let body = if prefs.notification_previews || ring { body } else { "New message".into() };
+    if !prefs.show_notification_content() {
+        // Message content hidden (the app lock's default): no names, no text.
+        let body = if ring { t("Incoming call") } else { t("New message") };
+        return Some(Note { room_id, event_id, title: t("ChatCtrl").into(), body: body.into(), ring, mention: item.has_mention.unwrap_or(false) });
+    }
     let (title, body) = if item.is_direct_message_room || ring {
-        (if item.is_direct_message_room { sender.clone() } else { room.clone() }, if ring && !item.is_direct_message_room { format!("{sender} started a call") } else { body })
+        (if item.is_direct_message_room { sender.clone() } else { room.clone() }, if ring && !item.is_direct_message_room { f("{name} started a call", &[("name", &sender)]) } else { body })
     } else {
         (room, format!("{sender}: {body}"))
     };
@@ -104,12 +130,13 @@ fn timeline_text(ev: &AnySyncTimelineEvent) -> String {
     match ev {
         AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(m)) => match m.as_original() {
             Some(o) => describe::message_type(&o.content.msgtype),
-            None => "Message deleted".into(),
+            None => t("Message deleted").into(),
         },
-        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomEncrypted(_)) => "🔒 New encrypted message".into(),
-        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::Sticker(_)) => "Sticker".into(),
-        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::Reaction(_)) => "Reacted to your message".into(),
-        _ => "New message".into(),
+        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomEncrypted(_)) => t("🔒 New encrypted message").into(),
+        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::Sticker(_)) => t("Sticker").into(),
+        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::Reaction(_)) => t("Reacted to your message").into(),
+        AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::UnstablePollStart(_)) | AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::PollStart(_)) => t("📊 Poll").into(),
+        _ => t("New message").into(),
     }
 }
 
@@ -118,17 +145,25 @@ pub fn show(app: &adw::Application, n: &Note) {
     let notif = gio::Notification::new(&n.title);
     notif.set_body(Some(&n.body));
     notif.set_icon(&gio::ThemedIcon::new("com.vknxworks.ChatCtrl"));
+    let _ = &f;
     notif.set_default_action_and_target_value("app.open-room", Some(&n.room_id.as_str().to_variant()));
     if n.ring {
         notif.set_priority(gio::NotificationPriority::Urgent);
         notif.set_category(Some("call.incoming"));
         let target = (n.room_id.to_string(), n.event_id.as_ref().map(|e| e.to_string()).unwrap_or_default()).to_variant();
-        notif.add_button_with_target_value("Decline", "app.decline-call", Some(&target));
-        notif.add_button_with_target_value("Answer", "app.answer-call", Some(&target));
+        notif.add_button_with_target_value(t("Decline"), "app.decline-call", Some(&target));
+        notif.add_button_with_target_value(t("Answer"), "app.answer-call", Some(&target));
         ring_start();
     } else {
         notif.set_priority(if n.mention { gio::NotificationPriority::High } else { gio::NotificationPriority::Normal });
         notif.set_category(Some("im.received"));
+        let target = n.room_id.as_str().to_variant();
+        notif.add_button_with_target_value(t("Mark as read"), "app.mark-read", Some(&target));
+        // Phosh has no inline reply: Reply opens the chat with the keyboard ready. Never with
+        // the app lock on (nobody can answer as you without the PIN).
+        if !crate::data::prefs::load().app_lock {
+            notif.add_button_with_target_value(t("Reply"), "app.reply", Some(&target));
+        }
     }
     app.send_notification(Some(&notification_id(&n.room_id)), &notif);
 }

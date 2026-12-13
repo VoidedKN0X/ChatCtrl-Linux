@@ -83,30 +83,75 @@ impl SessionPaths {
 }
 
 fn attributes() -> HashMap<&'static str, &'static str> {
-    HashMap::from([("application", "com.vknxworks.ChatCtrl"), ("kind", "session")])
+    HashMap::from([("application", crate::app_id()), ("kind", "session")])
 }
 
 async fn keyring() -> Result<oo7::Keyring> {
     oo7::Keyring::new().await.context("the keyring (Secret Service) is not available")
 }
 
-/// The saved session, or None when there is none.
-pub async fn load() -> Result<Option<StoredSession>> {
+/// Whether the saved sign-in is sealed with the app PIN: with the app lock on, unless
+/// notifications need the account while ChatCtrl is locked.
+pub fn seal_policy() -> bool {
+    let p = crate::data::prefs::load();
+    p.app_lock && !(p.notifications && p.background)
+}
+
+/// What the keyring holds.
+pub enum Loaded {
+    None,
+    Session(StoredSession),
+    /// Sealed with the app PIN: unlock first.
+    Sealed,
+}
+
+async fn read_raw() -> Result<Option<Vec<u8>>> {
     let kr = keyring().await?;
     kr.unlock().await.ok();
     let items = kr.search_items(&attributes()).await?;
     let Some(item) = items.first() else { return Ok(None) };
-    let secret = item.secret().await?;
-    Ok(serde_json::from_slice(&secret).ok())
+    Ok(Some(item.secret().await?.to_vec()))
+}
+
+/// The saved session, or None when there is none.
+pub async fn load() -> Result<Loaded> {
+    let Some(raw) = read_raw().await? else { return Ok(Loaded::None) };
+    let text = String::from_utf8_lossy(&raw).to_string();
+    if crate::data::lock::is_sealed(&text) {
+        return Ok(match crate::data::lock::open(&text) {
+            Some(plain) => serde_json::from_str(&plain).map(Loaded::Session).unwrap_or(Loaded::None),
+            None => Loaded::Sealed,
+        });
+    }
+    Ok(serde_json::from_slice(&raw).map(Loaded::Session).unwrap_or(Loaded::None))
+}
+
+async fn write(session: &StoredSession, sealed: bool) -> Result<()> {
+    let kr = keyring().await?;
+    kr.unlock().await.ok();
+    let json = serde_json::to_string(session)?;
+    let secret = if sealed { crate::data::lock::seal(&json).unwrap_or(json) } else { json };
+    kr.create_item(&format!("ChatCtrl session ({})", session.user_id()), &attributes(), secret.into_bytes(), true)
+        .await?;
+    Ok(())
 }
 
 pub async fn save(session: &StoredSession) -> Result<()> {
-    let kr = keyring().await?;
-    kr.unlock().await.ok();
-    let json = serde_json::to_vec(session)?;
-    kr.create_item(&format!("ChatCtrl session ({})", session.user_id()), &attributes(), json, true)
-        .await?;
-    Ok(())
+    write(session, seal_policy() && crate::data::lock::is_open()).await
+}
+
+/// After the app lock or notifications changed: seals or unseals the saved sign-in to match.
+pub async fn apply_sealing() {
+    if let Ok(Loaded::Session(s)) = load().await {
+        let _ = save(&s).await;
+    }
+}
+
+/// The app lock is being turned off: the sign-in is stored without the PIN again.
+pub async fn unseal_for_good() {
+    if let Ok(Loaded::Session(s)) = load().await {
+        let _ = write(&s, false).await;
+    }
 }
 
 pub async fn clear() -> Result<()> {

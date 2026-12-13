@@ -2,6 +2,7 @@
 //! ChatCtrl for Linux phones: a Matrix chat app on GTK4/libadwaita and the Matrix Rust SDK.
 
 mod data;
+mod i18n;
 mod matrix;
 mod notify;
 mod rt;
@@ -17,6 +18,19 @@ use gtk::{gio, glib};
 static BACKGROUND: AtomicBool = AtomicBool::new(false);
 
 const APP_ID: &str = "com.vknxworks.ChatCtrl";
+
+/// CHATCTRL_TEST=1: a separate instance for testing (its own app ID and keyring items; point
+/// XDG_DATA_HOME, XDG_CONFIG_HOME and XDG_CACHE_HOME at a temporary folder too). It never
+/// touches the account of the ChatCtrl you use.
+pub fn test_mode() -> bool {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *T.get_or_init(|| std::env::var_os("CHATCTRL_TEST").is_some())
+}
+
+/// The application ID (also the keyring items' "application" attribute).
+pub fn app_id() -> &'static str {
+    if test_mode() { "com.vknxworks.ChatCtrl.Test" } else { APP_ID }
+}
 
 fn main() -> gtk::glib::ExitCode {
     #[cfg(feature = "calls")]
@@ -37,7 +51,7 @@ fn main() -> gtk::glib::ExitCode {
     // Start the runtime before any SDK call.
     let _ = rt::rt();
 
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let app = adw::Application::builder().application_id(app_id()).build();
     gtk::gio::resources_register_include!("chatctrl.gresource").expect("bundled resources");
     app.connect_startup(|_| {
         // Icons ship inside the binary, so the phone's icon theme needn't have them.
@@ -55,7 +69,9 @@ fn main() -> gtk::glib::ExitCode {
         }
         let win = ui::window::Window::new(app);
         install_actions(app, &win);
-        if data::prefs::load().background {
+        let p = data::prefs::load();
+        theme::set_options(p.system_accent, p.reduce_transparency);
+        if p.background && p.notifications {
             // Keep running (and notifying) with the window closed.
             std::mem::forget(app.hold());
             data::prefs::set_autostart(true);
@@ -105,6 +121,20 @@ fn install_actions(app: &adw::Application, win: &ui::window::Window) {
         });
     }
     app.add_action(&decline);
+    for (name, reply) in [("mark-read", false), ("reply", true)] {
+        let a = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+        let win = win.clone();
+        a.connect_activate(move |_, p| {
+            if let Some(id) = p.and_then(|v| v.str().map(str::to_owned)) {
+                if reply {
+                    win.open_room(&id);
+                } else {
+                    win.mark_read(&id);
+                }
+            }
+        });
+        app.add_action(&a);
+    }
     let quit = gio::SimpleAction::new("quit", None);
     {
         let app = app.clone();

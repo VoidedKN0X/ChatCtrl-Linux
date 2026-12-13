@@ -8,6 +8,7 @@ use crate::rt;
 use crate::ui::{util, window::Window};
 
 pub fn gate_page(win: &Window, _fresh: bool) -> adw::NavigationPage {
+    use crate::i18n::t;
     let page = adw::PreferencesPage::new();
     let status = adw::StatusPage::builder()
         .icon_name("security-high-symbolic")
@@ -101,7 +102,7 @@ fn recovery_page(win: &Window) -> adw::NavigationPage {
     adw::NavigationPage::builder().title("Recovery key").child(&toolbar).build()
 }
 
-fn other_device_page(win: &Window) -> adw::NavigationPage {
+pub fn other_device_page(win: &Window) -> adw::NavigationPage {
     let stack = gtk::Stack::new();
     let waiting = adw::StatusPage::builder()
         .icon_name("phone-symbolic")
@@ -198,4 +199,83 @@ fn other_device_page(win: &Window) -> adw::NavigationPage {
         });
     }
     page
+}
+
+/// Incoming verification requests (another of your devices, or someone else): asks whether to
+/// start, then shows the emoji.
+pub fn listen_incoming(win: &Window, session: &std::sync::Arc<crate::matrix::session::Session>) {
+    use matrix_sdk::ruma::events::key::verification::request::ToDeviceKeyVerificationRequestEvent;
+    use matrix_sdk::ruma::events::room::message::{MessageType, OriginalSyncRoomMessageEvent};
+    let (tx, rx) = async_channel::unbounded::<(matrix_sdk::ruma::OwnedUserId, String)>();
+    let client = session.client.clone();
+    {
+        let tx = tx.clone();
+        client.add_event_handler(move |ev: ToDeviceKeyVerificationRequestEvent| {
+            let tx = tx.clone();
+            async move {
+                let _ = tx.send((ev.sender, ev.content.transaction_id.to_string())).await;
+            }
+        });
+    }
+    client.add_event_handler(move |ev: OriginalSyncRoomMessageEvent, c: matrix_sdk::Client| {
+        let tx = tx.clone();
+        async move {
+            if let MessageType::VerificationRequest(r) = &ev.content.msgtype {
+                if Some(&r.to) == c.user_id().map(|u| u.to_owned()).as_ref() {
+                    let _ = tx.send((ev.sender, ev.event_id.to_string())).await;
+                }
+            }
+        }
+    });
+    let w = win.clone();
+    let s = session.clone();
+    rt::spawn_local(async move {
+        while let Ok((sender, flow)) = rx.recv().await {
+            let client = s.client.clone();
+            let (snd, fl) = (sender.clone(), flow.clone());
+            let request = rt::run(async move { client.encryption().get_verification_request(&snd, &fl).await }).await;
+            let Some(request) = request else { continue };
+            if request.we_started() {
+                continue;
+            }
+            let own = Some(&sender) == s.client.user_id().map(|u| u.to_owned()).as_ref();
+            let name = if own { crate::i18n::t("Your other device").to_string() } else { sender.to_string() };
+            let d = adw::AlertDialog::new(Some(&crate::i18n::f("{name} wants to verify", &[("name", &name)])), Some(crate::i18n::t("Compare emojis to make sure you're talking to the right person.")));
+            d.add_responses(&[("ignore", crate::i18n::t("Ignore")), ("start", crate::i18n::t("Start verification"))]);
+            d.set_response_appearance("start", adw::ResponseAppearance::Suggested);
+            let w2 = w.clone();
+            d.connect_response(None, move |_, r| {
+                let req = request.clone();
+                if r != "start" {
+                    rt::rt().spawn(async move {
+                        let _ = req.cancel().await;
+                    });
+                    return;
+                }
+                let started = async move {
+                    use futures_util::StreamExt;
+                    use matrix_sdk::encryption::verification::VerificationRequestState;
+                    req.accept().await?;
+                    let mut changes = req.changes();
+                    loop {
+                        if let VerificationRequestState::Transitioned { verification } = req.state() {
+                            if let Some(sas) = verification.sas() {
+                                return Ok(sas);
+                            }
+                        }
+                        if let VerificationRequestState::Cancelled(i) = req.state() {
+                            anyhow::bail!("{}", i.reason());
+                        }
+                        if changes.next().await.is_none() {
+                            anyhow::bail!("verification request ended");
+                        }
+                    }
+                };
+                let title = if own { crate::i18n::t("Verify this device") } else { crate::i18n::t("Verify user") };
+                let done = if own { crate::i18n::t("Device verified") } else { crate::i18n::t("User verified") };
+                crate::ui::security::emoji_page(&w2, title, crate::i18n::t("Getting the emojis ready…"), started, done);
+            });
+            d.present(Some(w.widget()));
+        }
+    });
 }

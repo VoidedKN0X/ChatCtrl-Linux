@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! Full-screen pictures and videos (MediaViewer.kt): pinch or double-tap to zoom a picture;
+//! videos play with the phone's GStreamer, with play/pause and a seek bar. Save and Open with
+//! are in the header.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use adw::prelude::*;
+use gst::prelude::*;
+use gtk::{gdk, glib};
+use matrix_sdk::ruma::events::room::MediaSource;
+use matrix_sdk::Client;
+
+use crate::i18n::t;
+use crate::rt;
+use crate::ui::{media, window::Window};
+
+fn shell(win: &Window, title: &str, content: &impl IsA<gtk::Widget>, client: &Client, source: &MediaSource, name: &str) -> adw::NavigationPage {
+    let tv = adw::ToolbarView::new();
+    let hb = adw::HeaderBar::new();
+    hb.set_title_widget(Some(&adw::WindowTitle::new(title, "")));
+    let save = gtk::Button::builder().icon_name("folder-download-symbolic").tooltip_text(t("Save to Downloads")).build();
+    let open = gtk::Button::builder().icon_name("send-to-symbolic").tooltip_text(t("Open with another app")).build();
+    hb.pack_end(&open);
+    hb.pack_end(&save);
+    {
+        let (w, c, s, n) = (win.clone(), client.clone(), source.clone(), name.to_string());
+        save.connect_clicked(move |_| media::save(&w, &c, s.clone(), n.clone()));
+        let (w, c, s, n) = (win.clone(), client.clone(), source.clone(), name.to_string());
+        open.connect_clicked(move |_| media::open(&w, &c, s.clone(), n.clone()));
+    }
+    tv.add_top_bar(&hb);
+    tv.set_content(Some(content));
+    tv.set_extend_content_to_top_edge(false);
+    tv.add_css_class("viewer");
+    adw::NavigationPage::builder().title(title).child(&tv).build()
+}
+
+/// A picture, full screen.
+pub fn image(win: &Window, client: &Client, source: MediaSource, name: String) {
+    let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).can_shrink(true).hexpand(true).vexpand(true).build();
+    let scroll = gtk::ScrolledWindow::builder().child(&pic).build();
+    let stack = gtk::Stack::new();
+    stack.add_named(&crate::ui::util::loading_page(t("Loading…")), Some("loading"));
+    stack.add_named(&scroll, Some("pic"));
+    let page = shell(win, &name, &stack, client, &source, &name);
+    let zoom = Rc::new(Cell::new(1.0f64));
+    let natural: Rc<RefCell<(i32, i32)>> = Rc::new(RefCell::new((0, 0)));
+    let apply = {
+        let (pic, scroll, zoom, natural) = (pic.clone(), scroll.clone(), zoom.clone(), natural.clone());
+        move || {
+            let z = zoom.get();
+            if z <= 1.01 {
+                pic.set_size_request(-1, -1);
+                pic.set_content_fit(gtk::ContentFit::Contain);
+                scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Never);
+            } else {
+                let (w, h) = *natural.borrow();
+                let (sw, sh) = (scroll.width().max(1) as f64, scroll.height().max(1) as f64);
+                let base = (sw / w.max(1) as f64).min(sh / h.max(1) as f64);
+                pic.set_size_request((w as f64 * base * z) as i32, (h as f64 * base * z) as i32);
+                scroll.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Automatic);
+            }
+        }
+    };
+    let gz = gtk::GestureZoom::new();
+    {
+        let (zoom, apply) = (zoom.clone(), apply.clone());
+        let start = Rc::new(Cell::new(1.0));
+        let s2 = start.clone();
+        let z2 = zoom.clone();
+        gz.connect_begin(move |_, _| s2.set(z2.get()));
+        gz.connect_scale_changed(move |_, scale| {
+            zoom.set((start.get() * scale).clamp(1.0, 6.0));
+            apply();
+        });
+    }
+    scroll.add_controller(gz);
+    let dbl = gtk::GestureClick::new();
+    {
+        let (zoom, apply) = (zoom.clone(), apply.clone());
+        dbl.connect_pressed(move |_, n, _, _| {
+            if n == 2 {
+                zoom.set(if zoom.get() > 1.01 { 1.0 } else { 2.5 });
+                apply();
+            }
+        });
+    }
+    scroll.add_controller(dbl);
+    let weak = pic.downgrade();
+    media::load(client, source, 4096, move |d| {
+        stack.set_visible_child_name("pic");
+        if let (Some(p), Some(d)) = (weak.upgrade(), d) {
+            let first = d.first();
+            natural.replace((first.width(), first.height()));
+            media::show(&p, &d);
+        }
+    });
+    win.push(&page);
+}
+
+/// A video, played with GStreamer into the window.
+pub fn video(win: &Window, client: &Client, source: MediaSource, name: String) {
+    let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).build();
+    let play = gtk::Button::builder().icon_name("media-playback-pause-symbolic").css_classes(["circular", "osd"]).tooltip_text(t("Pause")).build();
+    let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.001);
+    scale.set_hexpand(true);
+    let time = gtk::Label::builder().label("0:00").css_classes(["numeric", "caption"]).build();
+    let controls = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    controls.add_css_class("ctrl-island");
+    controls.set_margin_start(12);
+    controls.set_margin_end(12);
+    controls.append(&play);
+    controls.append(&scale);
+    controls.append(&time);
+    controls.set_valign(gtk::Align::End);
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&pic));
+    overlay.add_overlay(&controls);
+    let stack = gtk::Stack::new();
+    stack.add_named(&crate::ui::util::loading_page(t("Loading…")), Some("loading"));
+    stack.add_named(&overlay, Some("video"));
+    let page = shell(win, &name, &stack, client, &source, &name);
+    win.push(&page);
+    crate::ui::room::voice::stop();
+    let pipeline: Rc<RefCell<Option<gst::Element>>> = Default::default();
+    {
+        let p = pipeline.clone();
+        page.connect_hidden(move |_| {
+            if let Some(pb) = p.borrow_mut().take() {
+                let _ = pb.set_state(gst::State::Null);
+            }
+        });
+    }
+    let (w, c) = (win.clone(), client.clone());
+    rt::spawn_local(async move {
+        let dir = media::open_dir().join(uuid::Uuid::new_v4().to_string());
+        let path = match rt::run(media::download_to(c, source, dir, if name.is_empty() { "video.mp4".into() } else { name })).await {
+            Ok(p) => p,
+            Err(e) => {
+                w.toast(&crate::ui::util::humanize(&e));
+                return;
+            }
+        };
+        if !crate::ui::room::voice::init() {
+            w.toast(t("Couldn't play this"));
+            return;
+        }
+        let Ok(playbin) = gst::ElementFactory::make("playbin").property("uri", glib::filename_to_uri(&path, None).map(|u| u.to_string()).unwrap_or_default()).build() else {
+            w.toast(t("Couldn't play this"));
+            return;
+        };
+        // Frames come to us as RGBA and are drawn into the window.
+        let sink = gst_app::AppSink::builder().caps(&gst::Caps::builder("video/x-raw").field("format", "RGBA").build()).max_buffers(2).drop(true).build();
+        let convert = gst::parse::bin_from_description("videoconvert ! videoscale", true).ok();
+        if let Some(bin) = convert {
+            let full = gst::Bin::new();
+            let _ = full.add_many([bin.upcast_ref::<gst::Element>(), sink.upcast_ref()]);
+            let _ = bin.link(&sink);
+            if let Some(pad) = bin.static_pad("sink") {
+                if let Ok(g) = gst::GhostPad::with_target(&pad) {
+                    let _ = full.add_pad(&g);
+                }
+            }
+            playbin.set_property("video-sink", &full);
+        }
+        let (tx, rx) = async_channel::bounded::<gdk::Texture>(2);
+        sink.set_callbacks(
+            gst_app::AppSinkCallbacks::builder()
+                .new_sample(move |s| {
+                    let sample = s.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                    let Some(caps) = sample.caps() else { return Ok(gst::FlowSuccess::Ok) };
+                    let Some(st) = caps.structure(0) else { return Ok(gst::FlowSuccess::Ok) };
+                    let (Ok(wd), Ok(ht)) = (st.get::<i32>("width"), st.get::<i32>("height")) else { return Ok(gst::FlowSuccess::Ok) };
+                    let Some(buf) = sample.buffer() else { return Ok(gst::FlowSuccess::Ok) };
+                    let Ok(map) = buf.map_readable() else { return Ok(gst::FlowSuccess::Ok) };
+                    let bytes = glib::Bytes::from(map.as_slice());
+                    let tex = gdk::MemoryTexture::new(wd, ht, gdk::MemoryFormat::R8g8b8a8, &bytes, (wd * 4) as usize);
+                    let _ = tx.try_send(tex.upcast());
+                    Ok(gst::FlowSuccess::Ok)
+                })
+                .build(),
+        );
+        {
+            let pic = pic.clone();
+            rt::spawn_local(async move {
+                while let Ok(tex) = rx.recv().await {
+                    pic.set_paintable(Some(&tex));
+                }
+            });
+        }
+        let _ = playbin.set_state(gst::State::Playing);
+        stack.set_visible_child_name("video");
+        pipeline.replace(Some(playbin.clone()));
+        {
+            let (p, pb) = (play.clone(), playbin.clone());
+            play.connect_clicked(move |_| {
+                let playing = pb.current_state() == gst::State::Playing;
+                let _ = pb.set_state(if playing { gst::State::Paused } else { gst::State::Playing });
+                p.set_icon_name(if playing { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" });
+            });
+        }
+        let seeking = Rc::new(Cell::new(false));
+        {
+            let (pb, seeking) = (playbin.clone(), seeking.clone());
+            scale.connect_change_value(move |_, _, v| {
+                seeking.set(true);
+                if let Some(d) = pb.query_duration::<gst::ClockTime>() {
+                    let _ = pb.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_mseconds((d.mseconds() as f64 * v) as u64));
+                }
+                seeking.set(false);
+                glib::Propagation::Proceed
+            });
+        }
+        let weak = playbin.downgrade();
+        glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
+            let Some(pb) = weak.upgrade() else { return glib::ControlFlow::Break };
+            if pb.current_state() == gst::State::Null {
+                return glib::ControlFlow::Break;
+            }
+            if let (Some(pos), Some(d)) = (pb.query_position::<gst::ClockTime>(), pb.query_duration::<gst::ClockTime>()) {
+                if !seeking.get() && d.mseconds() > 0 {
+                    scale.set_value(pos.mseconds() as f64 / d.mseconds() as f64);
+                }
+                time.set_label(&format!("{} / {}", media::duration(pos.mseconds()), media::duration(d.mseconds())));
+                if pos.mseconds() + 300 >= d.mseconds() && d.mseconds() > 0 {
+                    play.set_icon_name("media-playback-start-symbolic");
+                }
+            }
+            glib::ControlFlow::Continue
+        });
+    });
+}

@@ -162,3 +162,62 @@ pub fn abandon(p: PendingLogin) {
     drop(p);
     paths.delete_all();
 }
+
+/// What "Sign in with QR code" shows while it runs.
+pub enum QrStep {
+    Connecting,
+    /// Enter this code on the other device.
+    CheckCode(u8),
+    /// Approve the sign-in on the other device; it should show this code.
+    Approve(String),
+    Syncing,
+}
+
+/// Sign in by reading the QR code another signed-in device shows ("Link new device" there).
+/// The server comes from the code. Calls [progress] for every step.
+pub async fn login_qr(data: matrix_sdk::authentication::oauth::qrcode::QrCodeData, progress: impl Fn(QrStep) + Send + Sync + 'static) -> Result<PendingLogin> {
+    use futures_util::StreamExt;
+    use matrix_sdk::authentication::oauth::qrcode::{LoginProgress, QrCodeIntentData};
+    let server = match data.intent_data() {
+        QrCodeIntentData::Msc4108 { data: d, .. } => match d {
+            matrix_sdk::authentication::oauth::qrcode::Msc4108IntentData::Reciprocate { server_name } => server_name.clone(),
+            _ => bail!("This QR code is for signing in a new device. On your other device, choose Link new device and show its code."),
+        },
+        QrCodeIntentData::Msc4388 { base_url, .. } => base_url.to_string(),
+    };
+    let paths = SessionPaths::new_random();
+    let client = match client::login_client(&paths, &server).await {
+        Ok(c) => c,
+        Err(e) => {
+            paths.delete_all();
+            return Err(e);
+        }
+    };
+    let client_uri = Url::parse("https://github.com/VoidedKN0X/ChatCtrl")?;
+    let mut metadata = ClientMetadata::new(ApplicationType::Native, vec![OAuthGrantType::DeviceCode], Localized::new(client_uri, []));
+    metadata.client_name = Some(Localized::new("ChatCtrl".to_string(), []));
+    let registration: ClientRegistrationData = Raw::new(&metadata)?.into();
+    let oauth = client.oauth();
+    let login = oauth.login_with_qr_code(Some(&registration)).scan(&data);
+    let mut steps = login.subscribe_to_progress();
+    let follow = tokio::spawn(async move {
+        while let Some(p) = steps.next().await {
+            progress(match p {
+                LoginProgress::Starting => QrStep::Connecting,
+                LoginProgress::EstablishingSecureChannel(q) => QrStep::CheckCode(q.check_code),
+                LoginProgress::WaitingForToken { user_code } => QrStep::Approve(user_code),
+                LoginProgress::SyncingSecrets => QrStep::Syncing,
+                LoginProgress::Done => QrStep::Syncing,
+            });
+        }
+    });
+    let res = login.await;
+    follow.abort();
+    if let Err(e) = res {
+        drop(client);
+        paths.delete_all();
+        return Err(anyhow!("{e}"));
+    }
+    let details = ServerDetails { address: server, url: client.homeserver().to_string(), supports_oauth: true, supports_password: false, supports_sso: false, can_register: false };
+    Ok(PendingLogin { client, paths, details })
+}

@@ -24,6 +24,31 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
     intro.add(&status);
     page.add(&intro);
 
+    let qr = adw::PreferencesGroup::new();
+    {
+        let w = win.clone();
+        let row = adw::ActionRow::builder().title(crate::i18n::t("Sign in with QR code")).subtitle(crate::i18n::t("Scan a code from a phone or computer that's already signed in")).activatable(true).build();
+        row.add_prefix(&gtk::Image::from_icon_name("camera-photo-symbolic"));
+        row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+        row.connect_activated(move |_| qr_sign_in(&w));
+        qr.add(&row);
+    }
+    page.add(&qr);
+
+    let recent = crate::data::prefs::load().recent_servers;
+    if !recent.is_empty() {
+        let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Your servers")).build();
+        for address in recent {
+            let row = adw::ActionRow::builder().title(gtk::glib::markup_escape_text(&address)).subtitle(crate::i18n::t("Signed in here before")).activatable(true).build();
+            row.add_prefix(&gtk::Image::from_icon_name("document-open-recent-symbolic"));
+            row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            let win = win.clone();
+            row.connect_activated(move |row| choose(&win, row.upcast_ref(), address.clone()));
+            g.add(&row);
+        }
+        page.add(&g);
+    }
+
     let popular = adw::PreferencesGroup::builder().title("Popular servers").build();
     for s in servers::STANDARD {
         let row = adw::ActionRow::builder()
@@ -73,7 +98,30 @@ fn choose(win: &Window, from: &gtk::Widget, address: String) {
         let result = rt::run(auth::discover(address)).await;
         from.set_sensitive(true);
         match result {
-            Ok(pending) => win.push(&sign_in_page(&win, pending)),
+            Ok(pending) => {
+                // Plain http: warn first (only for servers on a network you trust).
+                if pending.details.url.starts_with("http://") {
+                    let d = adw::AlertDialog::new(
+                        Some(crate::i18n::t("Not encrypted")),
+                        Some(&crate::i18n::f("{server} uses plain http. Your password, access token and messages would travel over the network unencrypted, so anyone on the same network could read them or take over your account. Only continue for a server on a network you trust.", &[("server", &pending.details.url)])),
+                    );
+                    d.add_responses(&[("cancel", crate::i18n::t("Cancel")), ("go", crate::i18n::t("Connect anyway"))]);
+                    d.set_response_appearance("go", adw::ResponseAppearance::Destructive);
+                    let pending = std::cell::RefCell::new(Some(pending));
+                    let w2 = win.clone();
+                    d.connect_response(None, move |_, r| {
+                        let Some(p) = pending.borrow_mut().take() else { return };
+                        if r == "go" {
+                            w2.push(&sign_in_page(&w2, p));
+                        } else {
+                            auth::abandon(p);
+                        }
+                    });
+                    d.present(Some(win.widget()));
+                } else {
+                    win.push(&sign_in_page(&win, pending));
+                }
+            }
             Err(e) => win.toast(&util::humanize(&e)),
         }
     });
@@ -217,7 +265,69 @@ fn connect_browser(win: &Window, button: &gtk::Button, pending: &Rc<RefCell<Opti
     });
 }
 
+/// "Sign in with QR code": read the code another signed-in device shows; the server comes from it.
+fn qr_sign_in(win: &Window) {
+    use crate::i18n::t;
+    let w = win.clone();
+    crate::ui::qr::scan(win, t("Sign in with QR code"), t("1. On a phone or computer where you're signed in (Element X, Element Web or ChatCtrl), open the device settings and choose Link new device.\n2. Choose to show a QR code there.\n3. Point the camera at it, or open a picture of it."), move |bytes| {
+        let data = match matrix_sdk::authentication::oauth::qrcode::QrCodeData::from_bytes(&bytes) {
+            Ok(d) => d,
+            Err(_) => {
+                w.toast(t("That isn't a Matrix sign-in QR code."));
+                return;
+            }
+        };
+        let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        let (page, _, _) = crate::ui::widgets::page(t("Sign in with QR code"), &crate::ui::widgets::scrolled(&holder));
+        w.push(&page);
+        let (tx, rx) = async_channel::unbounded::<auth::QrStep>();
+        let (w2, h2) = (w.clone(), holder.clone());
+        rt::spawn_local(async move {
+            while let Ok(step) = rx.recv().await {
+                use crate::ui::link_device::{show, Step};
+                match step {
+                    auth::QrStep::Connecting => show(&w2, &h2, Step::Starting),
+                    auth::QrStep::CheckCode(c) => show(&w2, &h2, Step::ShowCode(c)),
+                    auth::QrStep::Approve(code) => {
+                        crate::ui::widgets::clear(&h2);
+                        let b = crate::ui::widgets::centred();
+                        b.append(&crate::ui::widgets::para(t("Approve the sign-in on your other device"), &["title-2"]));
+                        b.append(&crate::ui::widgets::para(t("Check that the other device shows this code:"), &["dim-label"]));
+                        b.append(&crate::ui::widgets::para(&code, &["check-code"]));
+                        h2.append(&b);
+                    }
+                    auth::QrStep::Syncing => {
+                        crate::ui::widgets::clear(&h2);
+                        let b = crate::ui::widgets::centred();
+                        b.append(&crate::ui::widgets::spinner());
+                        b.append(&crate::ui::widgets::para(t("Signed in. Getting your encryption keys from your other device…"), &[]));
+                        h2.append(&b);
+                    }
+                }
+            }
+        });
+        let w3 = w.clone();
+        rt::spawn_local(async move {
+            let res = rt::run(async move {
+                auth::login_qr(data, move |s| {
+                    let _ = tx.try_send(s);
+                })
+                .await
+            })
+            .await;
+            match res {
+                Ok(p) => finish(&w3, p),
+                Err(e) => {
+                    w3.toast(&util::humanize(&e));
+                    w3.close_page(&page);
+                }
+            }
+        });
+    });
+}
+
 fn finish(win: &Window, p_login: PendingLogin) {
+    crate::data::prefs::remember_server(&p_login.details.address);
     let win = win.clone();
     rt::spawn_local(async move {
         match rt::run(auth::finish(p_login)).await {

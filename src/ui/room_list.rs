@@ -13,9 +13,10 @@ use matrix_sdk_ui::room_list_service::filters;
 use matrix_sdk_ui::room_list_service::RoomListItem;
 use matrix_sdk_ui::timeline::{LatestEventValue, RoomExt, TimelineDetails};
 
+use crate::i18n::{f, plural, t};
 use crate::matrix::{describe, session::Session};
 use crate::rt;
-use crate::ui::{avatar, room, util, window::Window};
+use crate::ui::{avatar, util, widgets::*, window::Window};
 
 /// One row of the chat list, computed on Tokio from the SDK's room.
 #[derive(Clone)]
@@ -29,6 +30,16 @@ pub struct RoomRow {
     pub unread: u64,
     pub highlight: bool,
     pub invite: bool,
+    pub is_dm: bool,
+    pub encrypted: bool,
+    pub muted: bool,
+    pub favourite: bool,
+    pub low_priority: bool,
+    pub marked_unread: bool,
+    pub failed: bool,
+    pub call: bool,
+    pub draft: Option<String>,
+    pub inviter: Option<String>,
 }
 
 async fn row_for(item: RoomListItem) -> RoomRow {
@@ -38,6 +49,7 @@ async fn row_for(item: RoomListItem) -> RoomRow {
         None => room.display_name().await.map(|n| n.to_string()).unwrap_or_else(|_| room.room_id().to_string()),
     };
     let latest = RoomExt::latest_event(&room).await;
+    let mut failed = false;
     let (preview, time) = match latest {
         LatestEventValue::Remote { timestamp, is_own, profile, content, .. } => {
             let who = match &profile {
@@ -45,22 +57,49 @@ async fn row_for(item: RoomListItem) -> RoomRow {
                 _ => String::new(),
             };
             let text = describe::content(&content, &who);
-            let text = if is_own && content.as_msglike().is_some() { format!("You: {text}") } else { text };
+            let text = if is_own && content.as_msglike().is_some() {
+                format!("{}{text}", t("You: "))
+            } else if content.as_msglike().is_some() && !room.is_direct().await.unwrap_or(false) && !who.is_empty() {
+                format!("{who}: {text}")
+            } else {
+                text
+            };
             (text, Some(u64::from(timestamp.0)))
         }
-        LatestEventValue::Local { timestamp, content, .. } => {
-            (format!("You: {}", describe::content(&content, "You")), Some(u64::from(timestamp.0)))
+        LatestEventValue::Local { timestamp, content, state, .. } => {
+            failed = matches!(state, matrix_sdk_ui::timeline::LatestEventValueLocalState::CannotBeSent);
+            (format!("{}{}", t("You: "), describe::content(&content, t("You"))), Some(u64::from(timestamp.0)))
         }
-        LatestEventValue::RemoteInvite { timestamp, .. } => ("Invited you".to_string(), Some(u64::from(timestamp.0))),
+        LatestEventValue::RemoteInvite { timestamp, .. } => (t("Invited you").to_string(), Some(u64::from(timestamp.0))),
         LatestEventValue::None => (String::new(), None),
     };
     let counts = room.unread_notification_counts();
+    let is_dm = room.is_direct().await.unwrap_or(false);
+    let encrypted = room.encryption_state().is_encrypted();
+    let mode = room.cached_user_defined_notification_mode();
+    let draft = room.load_composer_draft(None).await.ok().flatten().map(|d| d.plain_text).filter(|t| !t.trim().is_empty());
+    let invite = room.state() == matrix_sdk::RoomState::Invited;
+    let inviter = if invite {
+        room.invite_details().await.ok().and_then(|d| d.inviter).map(|m| m.display_name().unwrap_or(m.user_id().localpart()).to_string())
+    } else {
+        None
+    };
     RoomRow {
+        is_dm,
+        encrypted,
+        muted: matches!(mode, Some(matrix_sdk::notification_settings::RoomNotificationMode::Mute)),
+        favourite: room.is_favourite(),
+        low_priority: room.is_low_priority(),
+        marked_unread: room.is_marked_unread(),
+        failed,
+        call: room.has_active_room_call(),
+        draft,
+        inviter,
         id: room.room_id().to_owned(),
         avatar: room.avatar_url(),
         unread: if counts.notification_count > 0 { counts.notification_count } else { room.num_unread_messages() },
         highlight: counts.highlight_count > 0,
-        invite: room.state() == matrix_sdk::RoomState::Invited,
+        invite,
         room,
         name,
         preview,
@@ -130,11 +169,58 @@ pub fn apply<T: 'static + Clone>(store: &gio::ListStore, diff: VectorDiff<T>) {
 
 enum Cmd {
     MorePages,
+    Filter(Filter, Option<Vec<OwnedRoomId>>, String),
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Filter {
+    All,
+    Unread,
+    People,
+    Rooms,
+    Favourites,
+    Invites,
+}
+
+fn make_filter(f: Filter, space: Option<Vec<OwnedRoomId>>, query: &str) -> filters::BoxedFilterFn {
+    let mut list: Vec<filters::BoxedFilterFn> = vec![Box::new(filters::new_filter_non_left()), Box::new(filters::new_filter_deduplicate_versions())];
+    match f {
+        Filter::All => list.push(Box::new(filters::new_filter_not(Box::new(filters::new_filter_space())))),
+        Filter::Unread => list.push(Box::new(filters::new_filter_read_receipts(filters::ReadReceiptsCategory::Notifications))),
+        Filter::People => list.push(Box::new(filters::new_filter_category(filters::RoomCategory::People))),
+        Filter::Rooms => {
+            list.push(Box::new(filters::new_filter_category(filters::RoomCategory::Group)));
+            list.push(Box::new(filters::new_filter_not(Box::new(filters::new_filter_space()))));
+        }
+        Filter::Favourites => list.push(Box::new(filters::new_filter_favourite())),
+        Filter::Invites => list.push(Box::new(filters::new_filter_invite())),
+    }
+    if let Some(ids) = space {
+        list.push(Box::new(filters::new_filter_identifiers(ids)));
+    }
+    if !query.is_empty() {
+        list.push(Box::new(filters::new_filter_normalized_match_room_name(query)));
+    }
+    Box::new(filters::new_filter_all(list))
+}
+
+struct ListState {
+    filter: std::cell::Cell<Filter>,
+    space: std::cell::RefCell<Option<(String, Vec<OwnedRoomId>)>>,
+    query: std::cell::RefCell<String>,
+    cmd: async_channel::Sender<Cmd>,
+}
+
+impl ListState {
+    fn push(&self) {
+        let _ = self.cmd.try_send(Cmd::Filter(self.filter.get(), self.space.borrow().as_ref().map(|s| s.1.clone()), self.query.borrow().clone()));
+    }
 }
 
 pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     let store = gio::ListStore::new::<glib::BoxedAnyObject>();
     let (cmd_tx, cmd_rx) = async_channel::unbounded::<Cmd>();
+    let st = std::rc::Rc::new(ListState { filter: std::cell::Cell::new(Filter::All), space: Default::default(), query: Default::default(), cmd: cmd_tx.clone() });
 
     // Read the SDK's room list on Tokio and send the rows to the main loop.
     let (tx, rx) = async_channel::unbounded::<VectorDiff<RoomRow>>();
@@ -142,10 +228,7 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     rt::rt().spawn(async move {
         let Ok(list) = rls.all_rooms().await else { return };
         let (stream, controller) = list.entries_with_dynamic_adapters(50);
-        controller.set_filter(Box::new(filters::new_filter_all(vec![
-            Box::new(filters::new_filter_non_left()),
-            Box::new(filters::new_filter_deduplicate_versions()),
-        ])));
+        controller.set_filter(make_filter(Filter::All, None, ""));
         futures_util::pin_mut!(stream);
         loop {
             tokio::select! {
@@ -157,6 +240,7 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
                 }
                 cmd = cmd_rx.recv() => match cmd {
                     Ok(Cmd::MorePages) => controller.add_one_page(),
+                    Ok(Cmd::Filter(f, space, q)) => { controller.set_filter(make_filter(f, space, &q)); }
                     Err(_) => return,
                 },
             }
@@ -174,60 +258,136 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     let factory = gtk::SignalListItemFactory::new();
     factory.connect_setup(|_, item| {
         let item = item.downcast_ref::<gtk::ListItem>().unwrap();
-        item.set_child(Some(&RowWidgets::new().root));
+        item.set_child(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
     });
     {
-        let client = session.client.clone();
+        let (client, win, session) = (session.client.clone(), win.clone(), session.clone());
         factory.connect_bind(move |_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
             let Some(obj) = item.item().and_downcast::<glib::BoxedAnyObject>() else { return };
             let row = obj.borrow::<RoomRow>();
-            let w = RowWidgets::from_root(item.child().unwrap());
-            w.bind(&row, &client);
+            item.set_child(Some(&row_widget(&row, &client, &win, &session)));
         });
     }
 
     let selection = gtk::NoSelection::new(Some(store.clone()));
-    let list = gtk::ListView::builder()
-        .model(&selection)
-        .factory(&factory)
-        .single_click_activate(true)
-        .css_classes(["navigation-sidebar"])
-        .build();
+    let list = gtk::ListView::builder().model(&selection).factory(&factory).single_click_activate(true).css_classes(["navigation-sidebar", "room-list"]).build();
     {
-        let (win, session) = (win.clone(), session.clone());
+        let win = win.clone();
         list.connect_activate(move |list, pos| {
             let Some(obj) = list.model().and_then(|m| m.item(pos)).and_downcast::<glib::BoxedAnyObject>() else { return };
             let row = obj.borrow::<RoomRow>().clone();
-            win.push(&room::page(&win, session.clone(), row.room, row.name));
+            win.open_room_at(row.id.as_str(), None);
         });
     }
-
-    let scrolled = gtk::ScrolledWindow::builder().child(&list).vexpand(true).build();
-    // Leave room for the floating tab bar.
-    list.set_margin_bottom(76);
+    let scrolled = gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
+    list.set_margin_bottom(88);
     scrolled.vadjustment().connect_value_changed(move |adj| {
         if adj.value() + adj.page_size() >= adj.upper() - 400.0 {
             let _ = cmd_tx.try_send(Cmd::MorePages);
         }
     });
 
-    let empty = adw::StatusPage::builder()
-        .icon_name("chat-bubbles-text-symbolic")
-        .title("No chats yet")
-        .description("Start a chat with someone or join a room.")
-        .build();
-    let loading = util::loading_page("Loading your chats…");
+    // Filters, spaces and search above the list.
+    let top = vbox(6);
+    top.set_margin_start(10);
+    top.set_margin_end(10);
+    top.set_margin_top(4);
+    let search = gtk::SearchEntry::builder().placeholder_text(t("Search chats")).visible(false).build();
+    {
+        let st = st.clone();
+        search.connect_search_changed(move |e| {
+            st.query.replace(e.text().trim().to_string());
+            st.push();
+        });
+    }
+    top.append(&search);
+    let chips_row = hbox(6);
+    let space_b = gtk::Button::builder().css_classes(["chip", "space-chip"]).build();
+    let space_label = gtk::Label::new(Some(t("Spaces")));
+    let sb = hbox(4);
+    sb.append(&gtk::Image::from_icon_name("view-grid-symbolic"));
+    sb.append(&space_label);
+    space_b.set_child(Some(&sb));
+    {
+        let (w, s, st, sl) = (win.clone(), session.clone(), st.clone(), space_label.clone());
+        space_b.connect_clicked(move |b| {
+            let (st2, sl2, b2) = (st.clone(), sl.clone(), b.clone());
+            crate::ui::spaces::sheet(&w, &s, st.space.borrow().as_ref().map(|x| x.0.clone()), move |sel| {
+                match sel {
+                    Some((id, name, ids)) => {
+                        sl2.set_label(&name);
+                        b2.add_css_class("active");
+                        st2.space.replace(Some((id, ids)));
+                    }
+                    None => {
+                        sl2.set_label(t("Spaces"));
+                        b2.remove_css_class("active");
+                        st2.space.replace(None);
+                    }
+                }
+                st2.push();
+            });
+        });
+    }
+    let invites_count = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let chips = chip_row(
+        vec![
+            (Filter::All, t("All").to_string()),
+            (Filter::Unread, t("Unread").to_string()),
+            (Filter::People, t("People").to_string()),
+            (Filter::Rooms, t("Rooms").to_string()),
+            (Filter::Favourites, t("Favourites").to_string()),
+            (Filter::Invites, t("Invites").to_string()),
+        ],
+        Some(Filter::All),
+        {
+            let st = st.clone();
+            move |f| {
+                st.filter.set(f);
+                st.push();
+            }
+        },
+    );
+    chips_row.append(&space_b);
+    chips_row.append(&chips);
+    let chips_scroll = gtk::ScrolledWindow::builder().child(&chips_row).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).propagate_natural_height(true).build();
+    top.append(&chips_scroll);
+    // Invites (n) on its chip.
+    {
+        let (client, chips, ic) = (session.client.clone(), chips.clone(), invites_count.clone());
+        glib::timeout_add_seconds_local(3, move || {
+            let n = client.invited_rooms().len();
+            if n != ic.get() {
+                ic.set(n);
+                if let Some(last) = chips.last_child().and_downcast::<gtk::ToggleButton>() {
+                    last.set_label(&if n > 0 { f("Invites ({n})", &[("n", &n)]) } else { t("Invites").to_string() });
+                }
+            }
+            glib::ControlFlow::Continue
+        });
+    }
+
+    let banners = vbox(6);
+    banners.set_margin_start(10);
+    banners.set_margin_end(10);
+    sync_banner(&session, &banners);
+    security_banner(win, &session, &banners);
+
+    let empty = adw::StatusPage::builder().icon_name("chat-bubbles-text-symbolic").title(t("No chats yet")).description(t("Start a chat with someone or join a room.")).vexpand(true).build();
+    let loading = util::loading_page(t("Loading your chats…"));
     let stack = gtk::Stack::new();
     stack.add_named(&loading, Some("loading"));
     stack.add_named(&scrolled, Some("list"));
     stack.add_named(&empty, Some("empty"));
     {
-        let stack1 = stack.clone();
+        let (stack1, st1, empty1) = (stack.clone(), st.clone(), empty.clone());
         store.connect_items_changed(move |s, _, _, _| {
+            let filtered = st1.filter.get() != Filter::All || st1.space.borrow().is_some() || !st1.query.borrow().is_empty();
+            empty1.set_title(if filtered { t("Nothing here") } else { t("No chats yet") });
+            empty1.set_description(Some(if filtered { t("Try another filter or search.") } else { t("Start a chat with someone or join a room.") }));
             stack1.set_visible_child_name(if s.n_items() > 0 { "list" } else { "empty" });
         });
-        // If the first sync brings nothing for a while, show the empty state.
         let stack2 = stack.clone();
         let store2 = store.clone();
         glib::timeout_add_seconds_local_once(20, move || {
@@ -236,71 +396,265 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
             }
         });
     }
-    stack.upcast()
+    let root = vbox(4);
+    root.append(&top);
+    root.append(&banners);
+    root.append(&stack);
+    // The search field shows from the header's search button (home.rs).
+    root.set_widget_name("chats");
+    unsafe {
+        root.set_data("search", search.clone());
+    }
+    root.upcast()
 }
 
-struct RowWidgets {
-    root: gtk::Widget,
+/// Shows or hides the chat search (from the header's search button).
+pub fn toggle_search(view: &gtk::Widget) {
+    let Some(search) = (unsafe { view.data::<gtk::SearchEntry>("search").map(|p| p.as_ref().clone()) }) else { return };
+    let show = !search.is_visible();
+    search.set_visible(show);
+    if show {
+        search.grab_focus();
+    } else {
+        search.set_text("");
+    }
 }
 
-impl RowWidgets {
-    fn new() -> Self {
-        let root = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        root.add_css_class("room-row");
-        let avatar = adw::Avatar::new(48, None, true);
-        let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        text.set_hexpand(true);
-        text.set_valign(gtk::Align::Center);
-        let top = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let name = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["room-name"]).build();
-        let time = gtk::Label::builder().css_classes(["room-time"]).build();
-        top.append(&name);
-        top.append(&time);
-        let bottom = gtk::Box::new(gtk::Orientation::Horizontal, 6);
-        let preview = gtk::Label::builder().xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).single_line_mode(true).css_classes(["room-preview"]).build();
-        let badge = gtk::Label::builder().css_classes(["unread-badge"]).valign(gtk::Align::Center).build();
-        bottom.append(&preview);
-        bottom.append(&badge);
-        text.append(&top);
-        text.append(&bottom);
-        root.append(&avatar);
-        root.append(&text);
-        Self { root: root.upcast() }
+/// "Offline — showing saved messages" / "Connection problem, retrying…" with Reconnect.
+fn sync_banner(session: &Arc<Session>, into: &gtk::Box) {
+    let b = hbox(8);
+    b.add_css_class("room-banner");
+    b.add_css_class("warning");
+    let l = label("", &[]);
+    l.set_hexpand(true);
+    b.append(&l);
+    let s2 = session.clone();
+    b.append(&gtk::Button::builder().label(t("Reconnect")).css_classes(["flat"]).build());
+    if let Some(btn) = b.last_child().and_downcast::<gtk::Button>() {
+        btn.connect_clicked(move |_| {
+            let s = s2.clone();
+            rt::rt().spawn(async move { s.sync.start().await });
+        });
     }
-
-    fn from_root(root: gtk::Widget) -> Self {
-        Self { root }
-    }
-
-    fn parts(&self) -> (adw::Avatar, gtk::Label, gtk::Label, gtk::Label, gtk::Label) {
-        let avatar = self.root.first_child().unwrap().downcast::<adw::Avatar>().unwrap();
-        let text = avatar.next_sibling().unwrap();
-        let top = text.first_child().unwrap();
-        let bottom = top.next_sibling().unwrap();
-        let name = top.first_child().unwrap().downcast::<gtk::Label>().unwrap();
-        let time = name.next_sibling().unwrap().downcast::<gtk::Label>().unwrap();
-        let preview = bottom.first_child().unwrap().downcast::<gtk::Label>().unwrap();
-        let badge = preview.next_sibling().unwrap().downcast::<gtk::Label>().unwrap();
-        (avatar, name, time, preview, badge)
-    }
-
-    fn bind(&self, row: &RoomRow, client: &matrix_sdk::Client) {
-        let (av, name, time, preview, badge) = self.parts();
-        av.set_text(Some(&row.name));
-        avatar::set(&av, client, row.avatar.clone());
-        name.set_label(&row.name);
-        time.set_label(&row.time.map(util::short_time).unwrap_or_default());
-        preview.set_label(&row.preview.replace('\n', " "));
-        if row.invite {
-            badge.set_label("Invite");
-            badge.set_visible(true);
-            badge.remove_css_class("muted");
-        } else if row.unread > 0 {
-            badge.set_label(&if row.unread > 99 { "99+".to_string() } else { row.unread.to_string() });
-            badge.set_visible(true);
-            if row.highlight { badge.remove_css_class("muted") } else { badge.add_css_class("muted") }
-        } else {
-            badge.set_visible(false);
+    b.set_visible(false);
+    into.append(&b);
+    let sync = session.sync.clone();
+    let g = rt::forward(move || sync.state(), move |state: matrix_sdk_ui::sync_service::State| {
+        use matrix_sdk_ui::sync_service::State;
+        match state {
+            State::Error(_) => {
+                l.set_label(t("Connection problem, retrying…"));
+                b.set_visible(true);
+            }
+            State::Offline => {
+                l.set_label(t("Offline — showing saved messages"));
+                b.set_visible(true);
+            }
+            _ => b.set_visible(false),
         }
+    });
+    std::mem::forget(g);
+}
+
+/// "Confirm it's you" and "Set up recovery", with Not now.
+fn security_banner(win: &Window, session: &Arc<Session>, into: &gtk::Box) {
+    use matrix_sdk::encryption::recovery::RecoveryState;
+    use matrix_sdk::encryption::VerificationState;
+    let enc = session.client.encryption();
+    let (title, body, action) = if enc.verification_state().get() == VerificationState::Unverified {
+        (t("Confirm it's you"), t("Verify this device to read your encrypted message history and let others trust it."), t("Verify"))
+    } else {
+        match enc.recovery().state() {
+            RecoveryState::Disabled => (t("Set up recovery"), t("Keep a recovery key so you never lose your encrypted messages if you lose your devices."), t("Set up")),
+            RecoveryState::Incomplete => (t("Finish setting up recovery"), t("Keep a recovery key so you never lose your encrypted messages if you lose your devices."), t("Set up")),
+            _ => return,
+        }
+    };
+    let card = vbox(6);
+    card.add_css_class("card");
+    card.add_css_class("home-banner");
+    card.append(&label(title, &["heading"]));
+    card.append(&label(body, &["caption"]));
+    let row = hbox(8);
+    row.set_halign(gtk::Align::End);
+    let c2 = card.clone();
+    row.append(&flat(t("Not now"), move |_| c2.set_visible(false)));
+    let (w, s) = (win.clone(), session.clone());
+    row.append(&pill(action, true, move |_| crate::ui::security::open(&w, s.clone())));
+    card.append(&row);
+    into.append(&card);
+}
+
+fn row_widget(row: &RoomRow, client: &matrix_sdk::Client, win: &Window, session: &Arc<Session>) -> gtk::Widget {
+    let root = hbox(12);
+    root.add_css_class("room-row");
+    if win.current_room().as_deref() == Some(row.id.as_str()) {
+        root.add_css_class("selected");
     }
+    let av = adw::Avatar::new(48, Some(&row.name), true);
+    avatar::set(&av, client, row.avatar.clone());
+    root.append(&av);
+    let text = vbox(2);
+    text.set_hexpand(true);
+    text.set_valign(gtk::Align::Center);
+    let top = hbox(4);
+    if row.encrypted && !row.invite {
+        top.append(&gtk::Image::builder().icon_name("channel-secure-symbolic").pixel_size(12).css_classes(["dim-label"]).tooltip_text(t("Encrypted")).build());
+    }
+    let name = gtk::Label::builder().label(&row.name).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["room-name"]).build();
+    top.append(&name);
+    if row.favourite {
+        top.append(&gtk::Image::builder().icon_name("starred-symbolic").pixel_size(12).css_classes(["dim-label"]).tooltip_text(t("Favourite")).build());
+    }
+    top.append(&gtk::Label::builder().label(row.time.map(util::short_time).unwrap_or_default()).css_classes(["room-time"]).build());
+    text.append(&top);
+    let bottom = hbox(6);
+    let preview_text = if row.invite {
+        if row.is_dm { f("{name} invited you to chat", &[("name", &row.inviter.clone().unwrap_or_else(|| t("Someone").into()))]) } else { f("{name} invited you", &[("name", &row.inviter.clone().unwrap_or_else(|| t("Someone").into()))]) }
+    } else if let Some(d) = &row.draft {
+        format!("{}{}", t("Draft: "), d)
+    } else {
+        row.preview.clone()
+    };
+    let preview = gtk::Label::builder().label(preview_text.replace('\n', " ")).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).single_line_mode(true).css_classes(["room-preview"]).build();
+    if row.draft.is_some() && !row.invite {
+        preview.add_css_class("draft");
+    }
+    bottom.append(&preview);
+    if row.failed {
+        bottom.append(&gtk::Image::builder().icon_name("dialog-error-symbolic").pixel_size(16).css_classes(["error"]).tooltip_text(t("Not sent")).build());
+    }
+    if row.call {
+        bottom.append(&gtk::Image::builder().icon_name("camera-video-symbolic").pixel_size(16).css_classes(["accent"]).tooltip_text(t("Call in progress")).build());
+    }
+    if row.muted {
+        bottom.append(&gtk::Image::builder().icon_name("notifications-disabled-symbolic").pixel_size(16).css_classes(["dim-label"]).tooltip_text(t("Muted")).build());
+    }
+    if !row.invite && (row.unread > 0 || row.marked_unread) {
+        let badge = gtk::Label::builder().label(if row.unread > 99 { "99+".to_string() } else if row.unread > 0 { row.unread.to_string() } else { "•".into() }).css_classes(["unread-badge"]).valign(gtk::Align::Center).build();
+        if !row.highlight && (row.muted || row.unread == 0) {
+            badge.add_css_class("muted");
+        }
+        bottom.append(&badge);
+    }
+    text.append(&bottom);
+    if row.invite {
+        let buttons = hbox(8);
+        buttons.set_halign(gtk::Align::End);
+        let (r1, w1) = (row.room.clone(), win.clone());
+        buttons.append(&pill(t("Decline"), false, move |_| {
+            let (r, w) = (r1.clone(), w1.clone());
+            rt::spawn_local(async move {
+                if let Err(e) = rt::run(async move { r.leave().await }).await {
+                    w.toast(&util::humanize(&e.into()));
+                }
+            });
+        }));
+        let (r2, w2) = (row.room.clone(), win.clone());
+        buttons.append(&pill(t("Accept"), true, move |_| {
+            let (r, w) = (r2.clone(), w2.clone());
+            rt::spawn_local(async move {
+                let id = r.room_id().to_string();
+                match rt::run(async move { r.join().await }).await {
+                    Ok(()) => w.open_room_at(&id, None),
+                    Err(e) => w.toast(&util::humanize(&e.into())),
+                }
+            });
+        }));
+        text.append(&buttons);
+    }
+    root.append(&text);
+    // Hold or right-click: mark read/unread, favourite, low priority, leave.
+    let menu = {
+        let (row, win) = (row.clone(), win.clone());
+        let _ = session;
+        move |anchor: &gtk::Box| row_menu(anchor, &row, &win)
+    };
+    let press = gtk::GestureLongPress::new();
+    {
+        let (m, a) = (menu.clone(), root.clone());
+        press.connect_pressed(move |g, _, _| {
+            g.set_state(gtk::EventSequenceState::Claimed);
+            m(&a);
+        });
+    }
+    root.add_controller(press);
+    let right = gtk::GestureClick::builder().button(gtk::gdk::BUTTON_SECONDARY).build();
+    {
+        let a = root.clone();
+        right.connect_pressed(move |_, _, _, _| menu(&a));
+    }
+    root.add_controller(right);
+    root.upcast()
+}
+
+fn row_menu(_anchor: &gtk::Box, row: &RoomRow, win: &Window) {
+    let lb = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(12).margin_end(12).margin_bottom(18).build();
+    let d = sheet(win.widget(), &row.name, &lb);
+    let add = |title: &str, icon: &str, danger: bool, on: Box<dyn Fn()>| {
+        let r = adw::ActionRow::builder().title(title).activatable(true).build();
+        r.add_prefix(&gtk::Image::from_icon_name(icon));
+        if danger {
+            r.add_css_class("error");
+        }
+        let d = d.clone();
+        r.connect_activated(move |_| {
+            d.close();
+            on();
+        });
+        lb.append(&r);
+    };
+    let room = row.room.clone();
+    if row.unread > 0 || row.marked_unread {
+        let r = room.clone();
+        add(t("Mark as read"), "mail-read-symbolic", false, Box::new(move || {
+            let r = r.clone();
+            let private = crate::data::prefs::load().private_read_receipts;
+            rt::rt().spawn(async move {
+                let _ = r.set_unread_flag(false).await;
+                if let Ok(tl) = r.timeline().await {
+                    let _ = tl.mark_as_read(crate::ui::room::receipt_type(private)).await;
+                }
+            });
+        }));
+    } else {
+        let r = room.clone();
+        add(t("Mark as unread"), "mail-unread-symbolic", false, Box::new(move || {
+            let r = r.clone();
+            rt::rt().spawn(async move {
+                let _ = r.set_unread_flag(true).await;
+            });
+        }));
+    }
+    {
+        let (r, fav) = (room.clone(), row.favourite);
+        add(if fav { t("Remove from favourites") } else { t("Add to favourites") }, "starred-symbolic", false, Box::new(move || {
+            let r = r.clone();
+            rt::rt().spawn(async move {
+                let _ = r.set_is_favourite(!fav, None).await;
+            });
+        }));
+        let (r, low) = (room.clone(), row.low_priority);
+        add(if low { t("Remove low priority") } else { t("Low priority") }, "go-down-symbolic", false, Box::new(move || {
+            let r = r.clone();
+            rt::rt().spawn(async move {
+                let _ = r.set_is_low_priority(!low, None).await;
+            });
+        }));
+    }
+    {
+        let (r, w, name, dm) = (room.clone(), win.clone(), row.name.clone(), row.is_dm);
+        add(t("Leave"), "application-exit-symbolic", true, Box::new(move || {
+            let (r, w2) = (r.clone(), w.clone());
+            confirm(w.widget(), &f("Leave {name}?", &[("name", &name)]), if dm { t("You'll stop receiving messages from this chat.") } else { t("You'll need an invite to rejoin if the room is private.") }, t("Leave"), true, move || {
+                let (r, w3) = (r.clone(), w2.clone());
+                rt::spawn_local(async move {
+                    if let Err(e) = rt::run(async move { r.leave().await }).await {
+                        w3.toast(&util::humanize(&e.into()));
+                    }
+                });
+            });
+        }));
+    }
+    let _ = plural;
 }

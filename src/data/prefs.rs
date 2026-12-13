@@ -1,34 +1,125 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The app's own settings (not the account): a small JSON file in ~/.config/chatctrl.
+//! The app's own settings (Prefs.kt, LockSettings.kt), not the account's: a small JSON file
+//! in ~/.config/chatctrl.
 
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+/// The six chat bubble designs (BubbleStyle in Prefs.kt), in the Android order.
+pub const BUBBLE_STYLES: [&str; 6] = ["MODERN", "ROUND", "SHARP", "OUTLINED", "VIVID", "FLAT"];
+
+/// "Lock again" choices: seconds away, -1 for "only when the app restarts" (LockTimeout).
+pub const LOCK_TIMEOUTS: [i64; 6] = [0, 60, 300, 900, 3600, -1];
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
-    /// Keep running (and syncing) when the window is closed, and start at login,
-    /// so notifications arrive. On by default, like notifications on Android.
-    pub background: bool,
-    /// Show message text in notifications.
-    pub notification_previews: bool,
-    /// "system", "light", "dark" or "black" (as on Android).
+    // ---- Appearance
+    /// "system", "light", "dark" or "black".
     pub theme: String,
+    /// The phone's accent colour instead of the Ctrl violet ("Colour from wallpaper").
+    pub system_accent: bool,
+    /// Solid panels instead of glass.
+    pub reduce_transparency: bool,
+    /// One of [BUBBLE_STYLES].
+    pub bubble_style: String,
+
+    // ---- Notifications
+    /// Message notifications on this device.
+    pub notifications: bool,
+    /// Keep running (and syncing) when the window is closed, and start at login, so
+    /// notifications arrive (Android: background work and push).
+    pub background: bool,
+    /// Show who wrote what in notifications. `None` until chosen: then it follows the app lock
+    /// (shown without it, hidden with it).
+    pub notification_content: Option<bool>,
+    /// Instant push through ntfy instead of a constant connection while in the background.
+    pub push_ntfy: bool,
+    /// The ntfy server (https://ntfy.sh unless your own).
+    pub ntfy_server: String,
+    /// The ntfy topic this device listens on (random, made once).
+    pub ntfy_topic: String,
+
+    // ---- Privacy and security
+    pub app_lock: bool,
+    pub app_lock_fingerprint: bool,
+    /// One of [LOCK_TIMEOUTS].
+    pub lock_timeout: i64,
+    pub verified_devices_only: bool,
+    pub private_read_receipts: bool,
+    pub send_typing: bool,
+
+    // ---- Chats
+    pub chat_avatars: bool,
+    pub show_read_receipts: bool,
+    /// Emoji a double-tap reacts with; empty turns double-tap off.
+    pub double_tap_reaction: String,
+    pub show_state_events: bool,
+    pub send_on_enter: bool,
+    pub link_previews: bool,
+    pub link_previews_encrypted: bool,
+
+    /// Custom servers signed in to before, newest first (at most 5).
+    pub recent_servers: Vec<String>,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { background: true, notification_previews: true, theme: "system".into() }
+        Self {
+            theme: "system".into(),
+            system_accent: false,
+            reduce_transparency: false,
+            bubble_style: "MODERN".into(),
+            notifications: true,
+            background: true,
+            notification_content: None,
+            push_ntfy: false,
+            ntfy_server: "https://ntfy.sh".into(),
+            ntfy_topic: String::new(),
+            app_lock: false,
+            app_lock_fingerprint: false,
+            lock_timeout: 0,
+            verified_devices_only: false,
+            private_read_receipts: false,
+            send_typing: true,
+            chat_avatars: true,
+            show_read_receipts: true,
+            double_tap_reaction: "❤️".into(),
+            show_state_events: true,
+            send_on_enter: false,
+            link_previews: true,
+            link_previews_encrypted: false,
+            recent_servers: Vec::new(),
+        }
     }
 }
 
-fn path() -> PathBuf {
-    gtk::glib::user_config_dir().join("chatctrl").join("settings.json")
+impl Prefs {
+    /// Whether notifications show the sender and the text.
+    pub fn show_notification_content(&self) -> bool {
+        self.notification_content.unwrap_or(!self.app_lock)
+    }
 }
 
+/// The settings directory (a test instance gets its own through XDG_CONFIG_HOME).
+pub fn config_dir() -> PathBuf {
+    gtk::glib::user_config_dir().join("chatctrl")
+}
+
+fn path() -> PathBuf {
+    config_dir().join("settings.json")
+}
+
+static CACHE: std::sync::Mutex<Option<Prefs>> = std::sync::Mutex::new(None);
+
 pub fn load() -> Prefs {
-    std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    if let Some(p) = CACHE.lock().unwrap().clone() {
+        return p;
+    }
+    let p: Prefs = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    *CACHE.lock().unwrap() = Some(p.clone());
+    p
 }
 
 pub fn save(p: &Prefs) {
@@ -39,11 +130,34 @@ pub fn save(p: &Prefs) {
     if let Ok(json) = serde_json::to_vec_pretty(p) {
         let _ = std::fs::write(path, json);
     }
-    set_autostart(p.background);
+    *CACHE.lock().unwrap() = Some(p.clone());
+    set_autostart(p.background && p.notifications);
+}
+
+/// Changes the settings and saves them; returns the new settings.
+pub fn update(f: impl FnOnce(&mut Prefs)) -> Prefs {
+    let mut p = load();
+    f(&mut p);
+    save(&p);
+    p
+}
+
+pub fn remember_server(address: &str) {
+    if crate::data::servers::STANDARD.iter().any(|s| s.address.eq_ignore_ascii_case(address)) {
+        return;
+    }
+    update(|p| {
+        p.recent_servers.retain(|s| !s.eq_ignore_ascii_case(address));
+        p.recent_servers.insert(0, address.to_string());
+        p.recent_servers.truncate(5);
+    });
 }
 
 /// The login autostart entry that starts ChatCtrl in the background (no window).
 pub fn set_autostart(on: bool) {
+    if crate::test_mode() {
+        return; // a test instance never starts at login
+    }
     let dir = gtk::glib::user_config_dir().join("autostart");
     let file = dir.join("com.vknxworks.ChatCtrl.Background.desktop");
     if !on {

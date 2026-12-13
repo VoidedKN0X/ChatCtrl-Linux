@@ -1,144 +1,261 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The You page: your account and Sign out (YouScreen.kt).
+//! The You page (YouScreen.kt): who you're signed in as, your account, Settings, Sign out and
+//! About. Opened from your profile picture at the top right of Chats and Explore.
 
 use std::sync::Arc;
 
 use adw::prelude::*;
+use gtk::{gio, glib};
 use matrix_sdk::encryption::recovery::RecoveryState;
 
+use crate::i18n::{f, t};
 use crate::matrix::session::{self, Session};
 use crate::rt;
-use crate::ui::{avatar, util, window::Window};
+use crate::ui::{avatar, util, widgets::*, window::Window};
 
-pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
-    let page = adw::PreferencesPage::new();
+const SPONSOR_URL: &str = "https://github.com/sponsors/VoidedKN0X";
+const REPO_URL: &str = "https://github.com/VoidedKN0X/ChatCtrl-Linux";
+const ISSUES_URL: &str = "https://github.com/VoidedKN0X/ChatCtrl-Linux/issues";
+const LICENCE_URL: &str = "https://www.gnu.org/licenses/gpl-3.0.html";
 
-    let head = adw::PreferencesGroup::new();
-    let box_ = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    box_.set_margin_top(12);
-    let av = adw::Avatar::new(96, Some(&session.user_id()), true);
-    let name = gtk::Label::builder().label(session.user_id()).css_classes(["title-2"]).build();
-    let uid = gtk::Label::builder().label(session.user_id()).css_classes(["dim-label"]).selectable(true).build();
-    box_.append(&av);
-    box_.append(&name);
-    box_.append(&uid);
-    head.add(&box_);
-    page.add(&head);
-    {
-        let (av, name, client) = (av.clone(), name.clone(), session.client.clone());
-        rt::spawn_local(async move {
-            let c2 = client.clone();
-            if let Some(p) = rt::run(async move { c2.account().fetch_user_profile().await.ok() }).await {
-                if let Some(n) = p.get_static::<matrix_sdk::ruma::profile::DisplayName>().ok().flatten() {
-                    av.set_text(Some(&n));
-                    name.set_label(&n);
-                }
-                avatar::set(&av, &client, p.get_static::<matrix_sdk::ruma::profile::AvatarUrl>().ok().flatten());
-            }
-        });
-    }
-
-    let account = adw::PreferencesGroup::builder().title("Account").build();
-    let hs = adw::ActionRow::builder().title("Homeserver").subtitle(session.client.homeserver().to_string()).activatable(true).build();
-    hs.add_suffix(&gtk::Image::from_icon_name("edit-copy-symbolic"));
-    {
-        let (win, url) = (win.clone(), session.client.homeserver().to_string());
-        hs.connect_activated(move |r| {
-            r.clipboard().set_text(&url);
-            win.toast("Homeserver address copied");
-        });
-    }
-    account.add(&hs);
-    let device = adw::ActionRow::builder()
-        .title("This device")
-        .subtitle(format!("{} · {}", crate::matrix::client::device_name(), session.client.device_id().map(|d| d.to_string()).unwrap_or_default()))
-        .build();
-    account.add(&device);
-    page.add(&account);
-
-    let appearance = adw::PreferencesGroup::builder().title("Appearance").build();
-    let theme_row = adw::ComboRow::builder().title("Theme").model(&gtk::StringList::new(&crate::theme::CHOICES.map(|c| c.1))).build();
-    let current = crate::data::prefs::load().theme;
-    theme_row.set_selected(crate::theme::CHOICES.iter().position(|c| c.0 == current).unwrap_or(0) as u32);
-    theme_row.connect_selected_notify(|r| {
-        let choice = crate::theme::CHOICES[r.selected() as usize].0;
-        let mut p = crate::data::prefs::load();
-        p.theme = choice.to_string();
-        crate::data::prefs::save(&p);
-        crate::theme::apply(choice);
+/// Picks a picture from the phone; [on] gets its bytes (location data removed) and type.
+pub fn pick_picture(win: &Window, on: impl Fn(Vec<u8>, String) + 'static) {
+    let dialog = gtk::FileDialog::builder().modal(true).build();
+    let filters = gio::ListStore::new::<gtk::FileFilter>();
+    let f = gtk::FileFilter::new();
+    f.add_mime_type("image/*");
+    filters.append(&f);
+    dialog.set_filters(Some(&filters));
+    crate::data::lock::expect_return();
+    dialog.open(Some(win.widget()), gio::Cancellable::NONE, move |r| {
+        let Ok(file) = r else { return };
+        let Some(path) = file.path() else { return };
+        let Ok(data) = std::fs::read(&path) else { return };
+        let (ct, _) = gio::content_type_guess(Some(&path), Some(&data[..data.len().min(4096)]));
+        let mime = gio::content_type_get_mime_type(&ct).map(|m| m.to_string()).unwrap_or_else(|| "image/jpeg".into());
+        let data = crate::matrix::exif::strip(&data).unwrap_or(data);
+        on(data, mime);
     });
-    appearance.add(&theme_row);
-    page.add(&appearance);
-
-    let notifications = adw::PreferencesGroup::builder().title("Notifications").build();
-    let bg = adw::SwitchRow::builder()
-        .title("Run in the background")
-        .subtitle("Keep ChatCtrl running when its window is closed and start it at login, so messages and calls reach you")
-        .active(crate::data::prefs::load().background)
-        .build();
-    bg.connect_active_notify(|r| {
-        let mut p = crate::data::prefs::load();
-        p.background = r.is_active();
-        crate::data::prefs::save(&p);
-    });
-    let previews = adw::SwitchRow::builder()
-        .title("Show message text")
-        .subtitle("Show what the message says in notifications")
-        .active(crate::data::prefs::load().notification_previews)
-        .build();
-    previews.connect_active_notify(|r| {
-        let mut p = crate::data::prefs::load();
-        p.notification_previews = r.is_active();
-        crate::data::prefs::save(&p);
-    });
-    notifications.add(&bg);
-    notifications.add(&previews);
-    page.add(&notifications);
-
-    let out = adw::PreferencesGroup::new();
-    let quit = adw::ButtonRow::builder().title("Quit ChatCtrl").action_name("app.quit").build();
-    out.add(&quit);
-    let sign_out = adw::ButtonRow::builder().title("Sign out").css_classes(["destructive-action"]).build();
-    {
-        let (win, session) = (win.clone(), session.clone());
-        sign_out.connect_activated(move |row| confirm_sign_out(&win, row.upcast_ref(), session.clone()));
-    }
-    out.add(&sign_out);
-    page.add(&out);
-
-    let about = adw::PreferencesGroup::builder().title("About").build();
-    about.add(&adw::ActionRow::builder().title("ChatCtrl for Linux").subtitle(concat!("Version ", env!("CARGO_PKG_VERSION"), " · GPL-3.0")).build());
-    page.add(&about);
-
-    let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&adw::HeaderBar::new());
-    toolbar.set_content(Some(&page));
-    adw::NavigationPage::builder().title("You").child(&toolbar).build()
 }
 
-fn confirm_sign_out(win: &Window, parent: &gtk::Widget, session: Arc<Session>) {
+/// CHATCTRL_PAGE: opens a screen directly (for checking screens on a device).
+pub fn open_named(win: &Window, session: Arc<Session>, name: &str) {
+    match name {
+        "you" => win.push(&page(win, session)),
+        "settings" => win.push(&crate::ui::settings::page(win, session)),
+        "security" => crate::ui::security::open(win, session),
+        "devices" => crate::ui::devices::open(win, session),
+        "link" => crate::ui::link_device::open(win, session),
+        "new-chat" => win.push(&crate::ui::new_chat::page(win, session)),
+        "lock-setup" => crate::ui::lock::enable(win, || {}),
+        "bubbles" => crate::ui::settings::bubble_picker(win),
+        "profile" => {
+            if let Some(u) = session.client.user_id().map(|u| u.to_owned()) {
+                crate::ui::room::details::user_page(win, session, u, None);
+            }
+        }
+        other if other.starts_with("room:") => win.open_room_at(&other[5..], None),
+        _ => {}
+    }
+}
+
+pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
+    let content = column();
+
+    // The Ctrl profile header: picture (tap to change), name, Matrix ID and server.
+    let head = hbox(16);
+    head.set_margin_top(8);
+    head.set_margin_bottom(8);
+    let av = adw::Avatar::new(68, Some(&session.user_id()), true);
+    av.add_css_class("profile-tile");
+    let av_button = gtk::Button::builder().child(&av).css_classes(["flat", "avatar-button"]).tooltip_text(t("Change profile picture")).build();
+    head.append(&av_button);
+    let names = vbox(4);
+    names.set_valign(gtk::Align::Center);
+    let name_l = label(&session.user_id(), &["title-2"]);
+    names.append(&name_l);
+    let server = session.client.homeserver().host_str().unwrap_or_default().to_string();
+    let mut ids = vec![session.user_id()];
+    if !session.user_id().ends_with(&format!(":{server}")) {
+        ids.push(server.clone());
+    }
+    names.append(&label(&ids.join("  ·  "), &["dim-label", "monospace", "caption"]));
+    head.append(&names);
+    content.append(&head);
+    let display_name = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    let load_profile = {
+        let (av, name_l, client, dn) = (av.clone(), name_l.clone(), session.client.clone(), display_name.clone());
+        move || {
+            let (av, name_l, client, dn) = (av.clone(), name_l.clone(), client.clone(), dn.clone());
+            rt::spawn_local(async move {
+                let c2 = client.clone();
+                if let Some(p) = rt::run(async move { c2.account().fetch_user_profile().await.ok() }).await {
+                    if let Some(n) = p.get_static::<matrix_sdk::ruma::profile::DisplayName>().ok().flatten() {
+                        av.set_text(Some(&n));
+                        name_l.set_label(&n);
+                        dn.replace(n);
+                    }
+                    avatar::set(&av, &client, p.get_static::<matrix_sdk::ruma::profile::AvatarUrl>().ok().flatten());
+                }
+            });
+        }
+    };
+    load_profile();
+    {
+        let (w, s, lp) = (win.clone(), session.clone(), load_profile.clone());
+        av_button.connect_clicked(move |_| {
+            let (w2, s2, lp) = (w.clone(), s.clone(), lp.clone());
+            pick_picture(&w, move |data, mime| {
+                let (w3, s3, lp) = (w2.clone(), s2.clone(), lp.clone());
+                rt::spawn_local(async move {
+                    let res = rt::run(async move {
+                        let m: mime::Mime = mime.parse()?;
+                        s3.client.account().upload_avatar(&m, data).await?;
+                        anyhow::Ok(())
+                    })
+                    .await;
+                    match res {
+                        Ok(()) => lp(),
+                        Err(e) => w3.toast(&util::humanize(&e)),
+                    }
+                });
+            });
+        });
+    }
+
+    let account = group(Some(t("Account")), None);
+    let name_row = nav_row(t("Display name"), Some(t("Not set")), Some("document-edit-symbolic"), || {});
+    {
+        let (nr, dn) = (name_row.clone(), display_name.clone());
+        glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+            if !dn.borrow().is_empty() {
+                nr.set_subtitle(&dn.borrow());
+                return glib::ControlFlow::Break;
+            }
+            glib::ControlFlow::Continue
+        });
+        let (w, s, dn, lp, nr2) = (win.clone(), session.clone(), display_name.clone(), load_profile.clone(), name_row.clone());
+        name_row.connect_activated(move |_| {
+            let (w2, s2, lp, nr3) = (w.clone(), s.clone(), lp.clone(), nr2.clone());
+            text_input(w.widget(), t("Display name"), &dn.borrow(), None, t("Save"), false, move |v| {
+                let (w3, s3, lp, nr4) = (w2.clone(), s2.clone(), lp.clone(), nr3.clone());
+                let v = v.trim().to_string();
+                rt::spawn_local(async move {
+                    let v2 = v.clone();
+                    match rt::run(async move { s3.client.account().set_display_name(Some(&v2)).await }).await {
+                        Ok(()) => {
+                            nr4.set_subtitle(&v);
+                            lp();
+                        }
+                        Err(e) => w3.toast(&util::humanize(&e.into())),
+                    }
+                });
+            });
+        });
+    }
+    account.add(&name_row);
+    {
+        let (w, s) = (win.clone(), session.clone());
+        account.add(&nav_row(t("Your profile"), Some(t("How others see you")), Some("avatar-default-symbolic"), move || {
+            if let Some(u) = s.client.user_id().map(|u| u.to_owned()) {
+                crate::ui::room::details::user_page(&w, s.clone(), u, None);
+            }
+        }));
+    }
+    let recovery = session.client.encryption().recovery().state();
+    {
+        let (w, s) = (win.clone(), session.clone());
+        let sub = match recovery {
+            RecoveryState::Enabled => t("Recovery is on"),
+            RecoveryState::Disabled => t("Set up recovery to protect your messages"),
+            RecoveryState::Incomplete => t("Enter your recovery key"),
+            RecoveryState::Unknown => t("Verification, recovery key, key backup"),
+        };
+        account.add(&nav_row(t("Security and recovery"), Some(sub), Some("security-high-symbolic"), move || crate::ui::security::open(&w, s.clone())));
+    }
+    {
+        let (w, s) = (win.clone(), session.clone());
+        account.add(&nav_row(t("Devices"), Some(t("Phones and computers signed in to your account")), Some("computer-symbolic"), move || crate::ui::devices::open(&w, s.clone())));
+    }
+    let manage = nav_row(t("Manage account"), Some(t("Password, email and sign-in, on your server's account page")), Some("web-browser-symbolic"), || {});
+    manage.set_visible(false);
+    account.add(&manage);
+    {
+        let (client, m) = (session.client.clone(), manage.clone());
+        rt::spawn_local(async move {
+            let url = rt::run(async move { crate::ui::devices::account_page(&client, None).await }).await;
+            if let Some(u) = url {
+                m.set_visible(true);
+                m.connect_activated(move |_| {
+                    crate::data::lock::expect_return();
+                    util::open_uri(u.clone());
+                });
+            }
+        });
+    }
+    {
+        let (w, url) = (win.clone(), session.client.homeserver().to_string());
+        let hs = action_row(t("Homeserver"), Some(&url.clone()), Some("network-server-symbolic"), move || {
+            copy(&url);
+            w.toast(t("Homeserver address copied"));
+        });
+        if session.client.homeserver().scheme() == "http" {
+            hs.add_suffix(&gtk::Label::builder().label(t("Not encrypted")).css_classes(["caption", "error"]).build());
+        }
+        account.add(&hs);
+    }
+    content.append(&account);
+
+    let g = group(None, None);
+    {
+        let (w, s) = (win.clone(), session.clone());
+        g.add(&nav_row(t("Settings"), Some(t("Appearance, notifications, privacy, chats and more")), Some("emblem-system-symbolic"), move || w.push(&crate::ui::settings::page(&w, s.clone()))));
+    }
+    g.add(&action_row(t("Quit ChatCtrl"), Some(t("Stops notifications until you open ChatCtrl again")), Some("application-exit-symbolic"), {
+        let w = win.clone();
+        move || {
+            let _ = w.app().activate_action("quit", None);
+        }
+    }));
+    {
+        let (w, s) = (win.clone(), session.clone());
+        g.add(&danger_row(t("Sign out"), None, "system-log-out-symbolic", move || confirm_sign_out(&w, s.clone())));
+    }
+    content.append(&g);
+
+    let about = group(Some(t("About")), None);
+    about.add(&nav_row(t("Report a bug"), Some(t("Found a problem or have an idea? Open an issue on GitHub")), Some("dialog-warning-symbolic"), || util::open_uri(ISSUES_URL.into())));
+    about.add(&nav_row(t("Source code"), Some("github.com/VoidedKN0X/ChatCtrl-Linux"), Some("text-x-generic-symbolic"), || util::open_uri(REPO_URL.into())));
+    about.add(&nav_row(t("Licence"), Some(t("GNU General Public License v3.0")), Some("emblem-documents-symbolic"), || util::open_uri(LICENCE_URL.into())));
+    content.append(&about);
+    let support = gtk::Button::builder().css_classes(["suggested-action", "support-button"]).build();
+    support.set_child(Some(&adw::ButtonContent::builder().icon_name("emote-love-symbolic").label(t("Support ChatCtrl")).build()));
+    support.connect_clicked(|_| util::open_uri(SPONSOR_URL.into()));
+    content.append(&support);
+    content.append(&para(t("ChatCtrl is free and open source. Sponsor development on GitHub"), &["dim-label", "caption"]));
+    content.append(&para(t("GOOGLE-FREE · TELEMETRY-FREE · ARM64"), &["footer-badges"]));
+    content.append(&para(&f("ChatCtrl {version} · VKNXWorks", &[("version", &concat!(env!("CARGO_PKG_VERSION"), " (Linux)"))]), &["dim-label", "caption"]));
+
+    let (p, _, _) = crate::ui::widgets::page(t("You"), &scrolled(&content));
+    p
+}
+
+fn confirm_sign_out(win: &Window, session: Arc<Session>) {
     let backed_up = matches!(session.client.encryption().recovery().state(), RecoveryState::Enabled);
     let body = if backed_up {
-        "Your keys are backed up. You'll need your recovery key or another device to read encrypted messages when you sign in again."
+        t("Your keys are backed up. You'll need your recovery key or another device to read encrypted messages when you sign in again.")
     } else {
-        "Recovery isn't set up. If this is your only device, you'll lose access to your encrypted messages."
+        t("Recovery isn't set up. If this is your only device, you'll lose access to your encrypted messages.")
     };
-    let dialog = adw::AlertDialog::new(Some("Sign out?"), Some(body));
-    dialog.add_responses(&[("cancel", "Cancel"), ("out", "Sign out")]);
-    dialog.set_response_appearance("out", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("cancel"));
-    let win2 = win.clone();
-    dialog.connect_response(None, move |_, r| {
-        if r != "out" {
-            return;
-        }
-        let (win, session) = (win2.clone(), session.clone());
+    let w = win.clone();
+    confirm(win.widget(), t("Sign out?"), body, t("Sign out"), true, move || {
+        let (w, session) = (w.clone(), session.clone());
+        w.toast(t("Signing out…"));
         rt::spawn_local(async move {
             if let Err(e) = rt::run(session::sign_out(session)).await {
-                win.toast(&util::humanize(&e));
+                w.toast(&util::humanize(&e));
             }
-            win.signed_out();
+            w.signed_out();
         });
     });
-    dialog.present(Some(parent));
 }

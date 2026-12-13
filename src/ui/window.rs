@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The main window: one navigation stack (onboarding → verification → home → chats)
-//! and the account that is signed in.
+//! The main window: one navigation stack (onboarding → verification → home → chats), the
+//! account that is signed in, and the app lock (MainActivity.kt, MainNav.kt).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use adw::prelude::*;
 
-use crate::data::session_store::{self, StoredSession};
+use crate::data::lock;
+use crate::data::session_store::{self, Loaded, StoredSession};
+use crate::i18n::t;
 use crate::matrix::{session, verification};
 use crate::rt;
 use crate::ui::{home, onboarding, util, verify};
@@ -23,7 +25,13 @@ struct Inner {
     toasts: adw::ToastOverlay,
     session: RefCell<Option<Arc<session::Session>>>,
     current_room: RefCell<Option<String>>,
-    notifying: std::cell::Cell<bool>,
+    notifying: Cell<bool>,
+    /// The right-hand pane for chats on wide screens (tablets), when shown.
+    pane: RefCell<Option<adw::NavigationView>>,
+    /// The account was closed while locked (its sign-in is sealed): open it again after unlocking.
+    closed_by_lock: Cell<bool>,
+    /// What to do once unlocked (open a chat from a notification).
+    after_unlock: RefCell<Vec<Box<dyn FnOnce(&Window)>>>,
 }
 
 thread_local! {
@@ -44,10 +52,18 @@ impl Window {
             .height_request(294)
             .content(&toasts)
             .build();
+        if crate::test_mode() {
+            win.set_title(Some("ChatCtrl (test)"));
+        }
         // With background mode on, closing the window only hides it: sync and notifications go on.
         win.connect_close_request(|w| {
-            if crate::data::prefs::load().background {
+            let p = crate::data::prefs::load();
+            if p.background && p.notifications {
                 w.set_visible(false);
+                lock::left_app();
+                if let Some(s) = Window::current().and_then(|w| w.session()) {
+                    crate::notify::push::window_hidden(&s);
+                }
                 gtk::glib::Propagation::Stop
             } else {
                 gtk::glib::Propagation::Proceed
@@ -60,9 +76,33 @@ impl Window {
             toasts,
             session: RefCell::new(None),
             current_room: RefCell::new(None),
-            notifying: std::cell::Cell::new(false),
+            notifying: Cell::new(false),
+            pane: RefCell::new(None),
+            closed_by_lock: Cell::new(false),
+            after_unlock: RefCell::new(Vec::new()),
         }));
+        // The app lock: leaving the window counts as leaving the app.
+        {
+            let me = this.clone();
+            this.0.win.connect_is_active_notify(move |w| {
+                if !w.is_active() {
+                    if lock::enabled() && !lock::is_locked() {
+                        lock::left_app();
+                    }
+                } else {
+                    if let Some(s) = me.session() {
+                        if crate::notify::push::status() == crate::notify::push::Status::Active {
+                            crate::notify::push::wake(&s);
+                        }
+                    }
+                    if lock::needs_unlock() {
+                        me.show_lock();
+                    }
+                }
+            });
+        }
         CURRENT.with(|c| c.replace(Some(this.clone())));
+        crate::ui::media::clear_open_dir(false);
         this
     }
 
@@ -82,14 +122,22 @@ impl Window {
         self.0.current_room.replace(room_id);
     }
 
+    pub fn current_room(&self) -> Option<String> {
+        self.0.current_room.borrow().clone()
+    }
+
     fn start_notifications(&self, s: Arc<session::Session>) {
         if self.0.notifying.replace(true) {
             return;
         }
         let this = self.clone();
         crate::notify::start(s, move |note| {
+            if !crate::data::prefs::load().notifications && !note.ring {
+                return;
+            }
             let looking = this.0.win.is_visible()
                 && this.0.win.is_active()
+                && !lock::is_locked()
                 && this.0.current_room.borrow().as_deref() == Some(note.room_id.as_str());
             if looking && !note.ring {
                 return;
@@ -98,15 +146,53 @@ impl Window {
         });
     }
 
-    /// Opens a chat (from a notification): back to the chat list, then the chat.
+    /// Runs [f] now, or after the app lock is unlocked.
+    fn when_unlocked(&self, f: impl FnOnce(&Window) + 'static) {
+        if lock::is_locked() || self.session().is_none() {
+            self.0.after_unlock.borrow_mut().push(Box::new(f));
+        } else {
+            f(self);
+        }
+    }
+
+    /// Opens a chat (from a notification or a link): back to the chat list, then the chat.
     pub fn open_room(&self, room_id: &str) {
         self.present();
+        let id = room_id.to_string();
+        self.when_unlocked(move |w| w.open_room_at(&id, None));
+    }
+
+    /// Opens a chat, scrolled to [event] when given.
+    pub fn open_room_at(&self, room_id: &str, event: Option<String>) {
         let Some(s) = self.session() else { return };
         let Ok(id) = matrix_sdk::ruma::RoomId::parse(room_id) else { return };
-        let Some(room) = s.client.get_room(&id) else { return };
-        self.0.nav.pop_to_tag("home");
+        let Some(room) = s.client.get_room(&id) else {
+            self.toast(t("This room isn't available yet. It may still be syncing."));
+            return;
+        };
+        if self.0.pane.borrow().is_none() {
+            self.0.nav.pop_to_tag("home");
+        }
         let name = room.cached_display_name().map(|n| n.to_string()).unwrap_or_else(|| room_id.to_string());
-        self.push(&crate::ui::room::page(self, s, room, name));
+        let page = crate::ui::room::page(self, s, room, name, crate::ui::room::Focus { event, thread: None });
+        self.show_room_page(&page);
+    }
+
+    /// A chat page: in the right-hand pane on wide screens, pushed on phones.
+    pub fn show_room_page(&self, page: &adw::NavigationPage) {
+        if let Some(pane) = self.0.pane.borrow().as_ref() {
+            pane.replace(&[page.clone()]);
+            return;
+        }
+        self.0.nav.push(page);
+    }
+
+    pub fn set_pane(&self, pane: Option<adw::NavigationView>) {
+        self.0.pane.replace(pane);
+    }
+
+    pub fn pane(&self) -> Option<adw::NavigationView> {
+        self.0.pane.borrow().clone()
     }
 
     pub fn answer_call(&self, room_id: &str) {
@@ -115,12 +201,15 @@ impl Window {
         self.present();
         #[cfg(feature = "calls")]
         {
-            let Some(s) = self.session() else { return };
-            let Ok(id) = matrix_sdk::ruma::RoomId::parse(room_id) else { return };
-            let Some(room) = s.client.get_room(&id) else { return };
-            self.0.nav.pop_to_tag("home");
-            let name = room.cached_display_name().map(|n| n.to_string()).unwrap_or_else(|| room_id.to_string());
-            crate::ui::call::open(self, s, room, name, crate::ui::call::CallRequest { audio_only: false });
+            let id = room_id.to_string();
+            self.when_unlocked(move |w| {
+                let Some(s) = w.session() else { return };
+                let Ok(id) = matrix_sdk::ruma::RoomId::parse(&id) else { return };
+                let Some(room) = s.client.get_room(&id) else { return };
+                w.0.nav.pop_to_tag("home");
+                let name = room.cached_display_name().map(|n| n.to_string()).unwrap_or_else(|| id.to_string());
+                crate::ui::call::open(w, s, room, name, crate::ui::call::CallRequest { audio_only: false });
+            });
         }
     }
 
@@ -134,6 +223,21 @@ impl Window {
         rt::rt().spawn(async move {
             let content = serde_json::json!({ "m.relates_to": { "rel_type": "m.reference", "event_id": eid } });
             let _ = room.send_raw("org.matrix.msc4310.rtc.decline", content).await;
+        });
+    }
+
+    /// "Mark as read" from a notification.
+    pub fn mark_read(&self, room_id: &str) {
+        crate::notify::withdraw(&self.0.app, room_id);
+        let Some(s) = self.session() else { return };
+        let Ok(rid) = matrix_sdk::ruma::RoomId::parse(room_id) else { return };
+        let Some(room) = s.client.get_room(&rid) else { return };
+        let private = crate::data::prefs::load().private_read_receipts;
+        rt::rt().spawn(async move {
+            use matrix_sdk_ui::timeline::RoomExt;
+            if let Ok(t) = room.timeline().await {
+                let _ = t.mark_as_read(crate::ui::room::receipt_type(private)).await;
+            }
         });
     }
 
@@ -151,6 +255,20 @@ impl Window {
 
     pub fn push(&self, page: &adw::NavigationPage) {
         self.0.nav.push(page);
+    }
+
+    /// Closes [page] whether it's on top or not.
+    pub fn close_page(&self, page: &adw::NavigationPage) {
+        for nav in [Some(self.0.nav.clone()), self.pane()].into_iter().flatten() {
+            if nav.visible_page().as_ref() == Some(page) {
+                nav.pop();
+                return;
+            }
+            if nav.navigation_stack().iter::<adw::NavigationPage>().flatten().any(|p| &p == page) {
+                nav.remove(page);
+                return;
+            }
+        }
     }
 
     pub fn toast(&self, text: &str) {
@@ -171,12 +289,22 @@ impl Window {
 
     /// First thing after the window opens: restore the saved account, or start onboarding.
     pub fn start(&self) {
-        self.show_only("ChatCtrl", &util::loading_page("Opening ChatCtrl…"));
+        self.show_only("ChatCtrl", &util::loading_page(t("Opening ChatCtrl…")));
         let this = self.clone();
         rt::spawn_local(async move {
             match rt::run(session_store::load()).await {
-                Ok(Some(stored)) => this.open_session(stored, false),
-                Ok(None) => this.show_onboarding(),
+                Ok(Loaded::Session(stored)) => {
+                    this.open_session(stored, false);
+                    if lock::enabled() && lock::needs_unlock() {
+                        this.show_lock();
+                    }
+                }
+                Ok(Loaded::Sealed) => {
+                    this.0.closed_by_lock.set(true);
+                    this.show_lock();
+                }
+                Ok(Loaded::None) if crate::test_mode() && std::env::var("CHATCTRL_TEST_LOGIN").is_ok() => this.test_login(),
+                Ok(Loaded::None) => this.show_onboarding(),
                 Err(e) => {
                     tracing::warn!("keyring: {e:#}");
                     this.toast(&util::humanize(&e));
@@ -186,44 +314,140 @@ impl Window {
         });
     }
 
-    pub fn show_onboarding(&self) {
-        self.0.nav.replace(&[onboarding::server_page(self)]);
-    }
-
-    /// Opens a saved (or just created) session; after a fresh sign-in, asks to verify.
-    pub fn open_session(&self, stored: StoredSession, fresh: bool) {
-        self.show_only("ChatCtrl", &util::loading_page("Loading your chats…"));
+    /// Test instances only (CHATCTRL_TEST=1): CHATCTRL_TEST_LOGIN="server user password" signs in
+    /// with a password, for checking screens against a local test homeserver.
+    fn test_login(&self) {
+        let v = std::env::var("CHATCTRL_TEST_LOGIN").unwrap_or_default();
+        let parts: Vec<String> = v.split_whitespace().map(str::to_string).collect();
+        if parts.len() != 3 {
+            self.show_onboarding();
+            return;
+        }
         let this = self.clone();
         rt::spawn_local(async move {
-            match rt::run(session::restore(stored)).await {
-                Ok(s) => {
-                    this.0.session.replace(Some(s.clone()));
-                    this.start_notifications(s.clone());
-                    let client = s.client.clone();
-                    let verified = rt::run(async move { verification::is_verified(&client).await }).await;
-                    if verified {
-                        this.show_home();
-                    } else {
-                        this.0.nav.replace(&[verify::gate_page(&this, fresh)]);
-                    }
-                }
+            let res = rt::run(async move {
+                let p = crate::matrix::auth::discover(parts[0].clone()).await?;
+                crate::matrix::auth::login_password(&p, &parts[1], &parts[2]).await?;
+                crate::matrix::auth::finish(p).await
+            })
+            .await;
+            match res {
+                Ok(stored) => this.open_session(stored, false),
                 Err(e) => {
-                    tracing::warn!("restore: {e:#}");
-                    this.toast("Couldn't open your saved session. Please sign in again.");
+                    this.toast(&util::humanize(&e));
                     this.show_onboarding();
                 }
             }
         });
     }
 
-    pub fn show_home(&self) {
-        if let Some(s) = self.session() {
-            self.0.nav.replace(&[home::page(self, s)]);
+    pub fn show_onboarding(&self) {
+        self.set_pane(None);
+        self.0.nav.replace(&[onboarding::server_page(self)]);
+    }
+
+    /// Opens a saved (or just created) session; after a fresh sign-in, asks to verify.
+    pub fn open_session(&self, stored: StoredSession, fresh: bool) {
+        self.show_only("ChatCtrl", &util::loading_page(t("Loading your chats…")));
+        let this = self.clone();
+        rt::spawn_local(async move {
+            match rt::run(session::restore(stored)).await {
+                Ok(s) => {
+                    this.0.session.replace(Some(s.clone()));
+                    this.start_notifications(s.clone());
+                    crate::ui::verify::listen_incoming(&this, &s);
+                    crate::notify::push::start(&s);
+                    let client = s.client.clone();
+                    let verified = rt::run(async move { verification::is_verified(&client).await }).await;
+                    if verified || !fresh {
+                        this.show_home();
+                    } else {
+                        this.0.nav.replace(&[verify::gate_page(&this, fresh)]);
+                    }
+                    if lock::is_locked() {
+                        // Opened behind the lock screen (notifications keep the account available).
+                        this.show_lock();
+                    } else {
+                        this.run_after_unlock();
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("restore: {e:#}");
+                    this.toast(t("Couldn't open your saved session. Please sign in again."));
+                    this.show_onboarding();
+                }
+            }
+        });
+    }
+
+    fn run_after_unlock(&self) {
+        let jobs: Vec<_> = self.0.after_unlock.borrow_mut().drain(..).collect();
+        for j in jobs {
+            j(self);
         }
     }
 
+    pub fn show_home(&self) {
+        if let Some(s) = self.session() {
+            self.0.nav.replace(&[home::page(self, s)]);
+            self.open_test_page();
+        }
+    }
+
+    /// CHATCTRL_PAGE=settings|you|security|devices|link|new-chat|create-room|bubbles|lock-setup:
+    /// opens that screen at start (for checking screens on a device).
+    fn open_test_page(&self) {
+        let Ok(page) = std::env::var("CHATCTRL_PAGE") else { return };
+        let Some(s) = self.session() else { return };
+        let w = self.clone();
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || {
+            crate::ui::you::open_named(&w, s, &page);
+        });
+    }
+
     pub fn signed_out(&self) {
-        self.0.session.replace(None);
+        if let Some(s) = self.0.session.replace(None) {
+            crate::notify::push::stop(&s);
+        }
+        self.0.notifying.set(false);
         self.show_onboarding();
+    }
+
+    /// Shows the lock screen (and closes the account when its sign-in is sealed).
+    pub fn show_lock(&self) {
+        if !lock::enabled() {
+            return;
+        }
+        if self.0.nav.visible_page().and_then(|p| p.tag()).as_deref() == Some("lock") {
+            return;
+        }
+        lock::lock();
+        crate::ui::media::clear_open_dir(true);
+        // A call that's running keeps going while ChatCtrl locks.
+        let in_call = self.0.nav.find_page("call").is_some();
+        if session_store::seal_policy() && !in_call {
+            if let Some(s) = self.0.session.replace(None) {
+                // The running client is shut down while locked.
+                self.0.closed_by_lock.set(true);
+                self.0.notifying.set(false);
+                crate::notify::push::stop(&s);
+                rt::rt().spawn(async move {
+                    s.sync.stop().await;
+                    drop(s);
+                });
+                self.set_pane(None);
+                self.show_only("ChatCtrl", &gtk::Box::new(gtk::Orientation::Vertical, 0));
+            }
+        }
+        crate::ui::lock::lock_screen(self);
+    }
+
+    /// After unlocking.
+    pub fn unlocked(&self) {
+        if self.0.closed_by_lock.replace(false) {
+            self.start();
+        } else {
+            self.run_after_unlock();
+        }
     }
 }

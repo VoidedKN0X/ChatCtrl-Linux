@@ -1,0 +1,694 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! A chat (RoomScreen.kt): the live timeline, its banners and the composer. A thread or a
+//! jump to an older message opens the same screen with another timeline focus.
+
+pub mod actions;
+pub mod attach;
+pub mod composer;
+pub mod details;
+pub mod gallery;
+pub mod message;
+pub mod poll;
+pub mod search;
+pub mod stickers;
+pub mod voice;
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use adw::prelude::*;
+use eyeball_im::VectorDiff;
+use futures_util::StreamExt;
+use gtk::{gio, glib};
+use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
+use matrix_sdk::ruma::events::{MessageLikeEventType, StateEventType};
+use matrix_sdk::ruma::{OwnedEventId, OwnedMxcUri, OwnedUserId};
+use matrix_sdk::{Room, RoomMemberships, RoomState};
+use matrix_sdk_ui::timeline::{RoomExt, Timeline, TimelineEventFocusThreadMode, TimelineFocus, TimelineItem, TimelineItemKind};
+
+use crate::i18n::{f, plural, t};
+use crate::matrix::session::Session;
+use crate::rt;
+use crate::ui::{avatar, room_list, util, widgets::*, window::Window};
+
+pub type Item = Arc<TimelineItem>;
+
+/// What the chat opens on: the live end, an older message, or a thread.
+#[derive(Clone, Default)]
+pub struct Focus {
+    pub event: Option<String>,
+    pub thread: Option<OwnedEventId>,
+}
+
+/// What you may do in this room (from its power levels).
+#[derive(Clone, Default)]
+pub struct Perms {
+    pub can_send: bool,
+    pub can_redact_own: bool,
+    pub can_redact_other: bool,
+    pub can_pin: bool,
+    pub can_invite: bool,
+    pub can_kick: bool,
+    pub can_ban: bool,
+    pub can_name: bool,
+    pub can_topic: bool,
+    pub can_avatar: bool,
+    pub can_encrypt: bool,
+}
+
+#[derive(Clone)]
+pub struct Member {
+    pub name: String,
+    pub avatar: Option<OwnedMxcUri>,
+}
+
+pub struct Ctx {
+    pub win: Window,
+    pub session: Arc<Session>,
+    pub room: Room,
+    pub name: RefCell<String>,
+    pub title: adw::WindowTitle,
+    pub timeline: RefCell<Option<Arc<Timeline>>>,
+    pub thread: Option<OwnedEventId>,
+    pub is_dm: Cell<bool>,
+    pub encrypted: Cell<bool>,
+    pub perms: RefCell<Perms>,
+    pub members: RefCell<HashMap<OwnedUserId, Member>>,
+    pub store: gio::ListStore,
+    pub list: gtk::ListView,
+    pub scrolled: gtk::ScrolledWindow,
+    pub stack: gtk::Stack,
+    pub composer: RefCell<Option<Rc<composer::Composer>>>,
+    pub bottom: gtk::Box,
+    pub banners: gtk::Box,
+    /// Showing an older stretch around a message (not the live end).
+    pub focused: Cell<bool>,
+    pub highlight: RefCell<Option<String>>,
+    guard: RefCell<Vec<rt::TaskGuard>>,
+    extra: RefCell<Vec<rt::TaskGuard>>,
+    paginating: Cell<bool>,
+    at_start: Cell<bool>,
+    stick: Cell<bool>,
+    typing: RefCell<Vec<OwnedUserId>>,
+    pub page: RefCell<Option<adw::NavigationPage>>,
+}
+
+impl Ctx {
+    pub fn timeline(&self) -> Option<Arc<Timeline>> {
+        self.timeline.borrow().clone()
+    }
+
+    pub fn me(&self) -> Option<OwnedUserId> {
+        self.session.client.user_id().map(|u| u.to_owned())
+    }
+
+    pub fn member(&self, id: &OwnedUserId) -> Member {
+        self.members.borrow().get(id).cloned().unwrap_or_else(|| Member { name: id.localpart().to_string(), avatar: None })
+    }
+
+    pub fn toast(&self, text: &str) {
+        self.win.toast(text);
+    }
+
+    /// The timeline item at [pos] in the list, if it's an event.
+    pub fn event_at(&self, pos: u32) -> Option<Item> {
+        let obj = self.store.item(pos).and_downcast::<glib::BoxedAnyObject>()?;
+        let item = obj.borrow::<Item>().clone();
+        matches!(item.kind(), TimelineItemKind::Event(_)).then_some(item)
+    }
+
+    fn set_subtitle(&self) {
+        let typing = self.typing.borrow().clone();
+        if !typing.is_empty() {
+            let names: Vec<String> = typing.iter().take(2).map(|u| self.member(u).name).collect();
+            let mut list = names.join(", ");
+            if typing.len() > 2 {
+                list = format!("{list}, {}", t("others"));
+            }
+            self.title.set_subtitle(&if typing.len() == 1 { f("{names} is typing…", &[("names", &list)]) } else { f("{names} are typing…", &[("names", &list)]) });
+            return;
+        }
+        if self.thread.is_some() {
+            self.title.set_subtitle(&self.name.borrow());
+        } else if self.is_dm.get() {
+            self.title.set_subtitle(if self.encrypted.get() { t("Encrypted chat") } else { "" });
+        } else {
+            let n = self.room.joined_members_count();
+            self.title.set_subtitle(&plural(n as i64, "{n} member", "{n} members", &[]));
+        }
+    }
+
+    /// Scrolls to [event] when it's loaded; otherwise opens the stretch of history around it.
+    pub fn jump_to(self: &Rc<Self>, event: &str) {
+        for i in 0..self.store.n_items() {
+            if let Some(item) = self.event_at(i) {
+                if item.as_event().and_then(|e| e.event_id()).map(|e| e.as_str()) == Some(event) {
+                    self.highlight.replace(Some(event.to_string()));
+                    self.stick.set(false);
+                    self.list.scroll_to(i, gtk::ListScrollFlags::NONE, None);
+                    self.rebind_all();
+                    let me = self.clone();
+                    glib::timeout_add_local_once(std::time::Duration::from_secs(2), move || {
+                        me.highlight.replace(None);
+                        me.rebind_all();
+                    });
+                    return;
+                }
+            }
+        }
+        if self.thread.is_some() {
+            self.toast(t("That message isn't loaded. Scroll up to find it."));
+            return;
+        }
+        self.load(Focus { event: Some(event.to_string()), thread: None });
+    }
+
+    /// Draws every row again (after a setting or the highlight changed).
+    pub fn rebind_all(&self) {
+        let n = self.store.n_items();
+        if n > 0 {
+            self.store.items_changed(0, n, n);
+        }
+    }
+
+    /// Back to the live end after looking at older messages.
+    pub fn jump_to_latest(self: &Rc<Self>) {
+        if self.focused.get() {
+            self.load(Focus::default());
+        } else if self.store.n_items() > 0 {
+            self.stick.set(true);
+            self.list.scroll_to(self.store.n_items() - 1, gtk::ListScrollFlags::NONE, None);
+        }
+    }
+
+    fn paginate(self: &Rc<Self>) {
+        if self.paginating.get() || self.at_start.get() {
+            return;
+        }
+        let Some(t) = self.timeline() else { return };
+        self.paginating.set(true);
+        let me = self.clone();
+        rt::spawn_local(async move {
+            let reached = rt::run(async move { t.paginate_backwards(30).await.unwrap_or(false) }).await;
+            me.paginating.set(false);
+            me.at_start.set(reached);
+        });
+    }
+
+    fn paginate_forwards(self: &Rc<Self>) {
+        if !self.focused.get() || self.paginating.get() {
+            return;
+        }
+        let Some(t) = self.timeline() else { return };
+        self.paginating.set(true);
+        let me = self.clone();
+        rt::spawn_local(async move {
+            let reached = rt::run(async move { t.paginate_forwards(30).await.unwrap_or(true) }).await;
+            me.paginating.set(false);
+            if reached {
+                // Caught up with the live end.
+                me.load(Focus::default());
+            }
+        });
+    }
+
+    /// Marks the chat read (privately when "Private read receipts" is on).
+    pub fn mark_read(&self) {
+        if self.focused.get() || !self.win.widget().is_active() {
+            return;
+        }
+        let Some(t) = self.timeline() else { return };
+        let private = crate::data::prefs::load().private_read_receipts;
+        rt::rt().spawn(async move {
+            let _ = t.mark_as_read(receipt_type(private)).await;
+        });
+    }
+
+    /// (Re)builds the timeline for [focus] and follows it.
+    pub fn load(self: &Rc<Self>, focus: Focus) {
+        self.guard.borrow_mut().clear();
+        self.store.remove_all();
+        self.stack.set_visible_child_name("loading");
+        self.at_start.set(false);
+        self.focused.set(focus.event.is_some());
+        self.update_banners();
+        let room = self.room.clone();
+        let thread = self.thread.clone();
+        let me = self.clone();
+        let target = focus.event.clone();
+        rt::spawn_local(async move {
+            let built = rt::run(async move {
+                let tl_focus = if let Some(thread_id) = thread {
+                    TimelineFocus::Thread { thread_id }
+                } else if let Some(ev) = focus.event.as_deref().and_then(|e| OwnedEventId::try_from(e).ok()) {
+                    TimelineFocus::Event { target: ev, num_context_events: 30, thread_mode: TimelineEventFocusThreadMode::Automatic { hide_threaded_events: true } }
+                } else {
+                    TimelineFocus::Live { hide_threaded_events: true }
+                };
+                room.timeline_builder().with_focus(tl_focus).build().await.map(Arc::new).map_err(anyhow::Error::from)
+            })
+            .await;
+            let timeline = match built {
+                Ok(t) => t,
+                Err(e) => {
+                    me.toast(&util::humanize(&e));
+                    me.stack.set_visible_child_name("timeline");
+                    return;
+                }
+            };
+            me.timeline.replace(Some(timeline.clone()));
+            let t2 = timeline.clone();
+            let first = Rc::new(Cell::new(true));
+            let g = rt::forward(move || stream_from(t2), {
+                let me = me.clone();
+                let target = target.clone();
+                move |d: VectorDiff<Item>| {
+                    room_list::apply(&me.store, d);
+                    me.stack.set_visible_child_name("timeline");
+                    if first.replace(false) {
+                        if let Some(ev) = &target {
+                            let (me, ev) = (me.clone(), ev.clone());
+                            glib::idle_add_local_once(move || me.jump_to(&ev));
+                        }
+                    }
+                }
+            });
+            me.guard.borrow_mut().push(g);
+            if !me.focused.get() {
+                me.paginate();
+                me.mark_read();
+            }
+        });
+    }
+
+    pub fn update_banners(self: &Rc<Self>) {
+        clear(&self.banners);
+        // Upgraded room.
+        if let Some(successor) = self.room.successor_room() {
+            let b = banner(t("This room has been upgraded."), Some(t("Go to new room")));
+            let (w, id) = (self.win.clone(), successor.room_id.to_string());
+            b.1.connect_clicked(move |_| w.open_room_at(&id, None));
+            self.banners.append(&b.0);
+        }
+        #[cfg(feature = "calls")]
+        if self.room.has_active_room_call() && self.thread.is_none() {
+            let b = banner(t("Call in progress"), Some(t("Join")));
+            let (win, session, room, name) = (self.win.clone(), self.session.clone(), self.room.clone(), self.name.borrow().clone());
+            b.1.connect_clicked(move |_| crate::ui::call::open(&win, session.clone(), room.clone(), name.clone(), crate::ui::call::CallRequest { audio_only: false }));
+            self.banners.append(&b.0);
+        }
+        if self.focused.get() {
+            let b = banner(t("Viewing earlier messages"), Some(t("Jump to latest")));
+            let me = self.clone();
+            b.1.connect_clicked(move |_| me.jump_to_latest());
+            self.banners.append(&b.0);
+        }
+        // Pinned messages: the latest one; a tap jumps to it and shows the next.
+        let pinned = self.room.pinned_event_ids().unwrap_or_default();
+        if !pinned.is_empty() && self.thread.is_none() {
+            let idx = Rc::new(Cell::new(pinned.len() - 1));
+            let row = hbox(8);
+            row.add_css_class("pinned-banner");
+            row.append(&gtk::Image::from_icon_name("view-pin-symbolic"));
+            let col = vbox(0);
+            col.set_hexpand(true);
+            let head = label(&plural(pinned.len() as i64, "{n} pinned message", "{n} pinned messages", &[]), &["caption", "accent"]);
+            let text = label("", &["caption"]);
+            text.set_wrap(false);
+            text.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            col.append(&head);
+            col.append(&text);
+            row.append(&col);
+            let load_text = {
+                let (room, text) = (self.room.clone(), text.clone());
+                let pinned = pinned.clone();
+                move |i: usize| {
+                    let (room, text, id) = (room.clone(), text.clone(), pinned[i].clone());
+                    rt::spawn_local(async move {
+                        let body = rt::run(async move {
+                            let ev = room.load_or_fetch_event(&id, None).await.ok()?;
+                            let raw = ev.raw().json().get().to_string();
+                            let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+                            v.pointer("/content/body").and_then(|b| b.as_str()).map(str::to_string)
+                        })
+                        .await;
+                        text.set_label(&body.unwrap_or_else(|| t("Message").to_string()).replace('\n', " "));
+                    });
+                }
+            };
+            load_text(idx.get());
+            let click = gtk::GestureClick::new();
+            {
+                let me = self.clone();
+                click.connect_released(move |_, _, _, _| {
+                    let i = idx.get();
+                    me.jump_to(pinned[i].as_str());
+                    let next = if i == 0 { pinned.len() - 1 } else { i - 1 };
+                    idx.set(next);
+                    load_text(next);
+                });
+            }
+            row.add_controller(click);
+            self.banners.append(&row);
+        }
+        self.banners.set_visible(self.banners.first_child().is_some());
+    }
+
+    /// The bottom of the screen: the composer, or why you can't post, or the invite.
+    pub fn update_bottom(self: &Rc<Self>) {
+        clear(&self.bottom);
+        match self.room.state() {
+            RoomState::Invited => {
+                let b = vbox(8);
+                b.add_css_class("composer-island");
+                let who = self.name.borrow().clone();
+                b.append(&para(&f("{name} invited you to join.", &[("name", &who)]), &[]));
+                let row = hbox(8);
+                row.set_homogeneous(true);
+                let me = self.clone();
+                row.append(&pill(t("Decline"), false, move |_| {
+                    let (me2, room) = (me.clone(), me.room.clone());
+                    rt::spawn_local(async move {
+                        let _ = rt::run(async move { room.leave().await }).await;
+                        if let Some(p) = me2.page.borrow().as_ref() {
+                            me2.win.close_page(p);
+                        }
+                    });
+                }));
+                let me = self.clone();
+                row.append(&pill(t("Accept"), true, move |_| {
+                    let (me2, room) = (me.clone(), me.room.clone());
+                    rt::spawn_local(async move {
+                        match rt::run(async move { room.join().await }).await {
+                            Ok(()) => {
+                                me2.update_bottom();
+                                me2.load(Focus::default());
+                            }
+                            Err(e) => me2.toast(&util::humanize(&e.into())),
+                        }
+                    });
+                }));
+                b.append(&row);
+                self.bottom.append(&b);
+            }
+            RoomState::Left | RoomState::Banned => {
+                let banned = self.room.state() == RoomState::Banned;
+                self.bottom.append(&note(if banned { t("You were banned from this room.") } else { t("You left this room.") }));
+            }
+            _ if !self.perms.borrow().can_send => self.bottom.append(&note(t("You don't have permission to post here."))),
+            _ => {
+                if let Some(c) = self.composer.borrow().as_ref() {
+                    self.bottom.append(&c.root);
+                }
+            }
+        }
+    }
+}
+
+pub fn receipt_type(private: bool) -> ReceiptType {
+    if private { ReceiptType::ReadPrivate } else { ReceiptType::Read }
+}
+
+fn banner(text: &str, action: Option<&str>) -> (gtk::Box, gtk::Button) {
+    let row = hbox(8);
+    row.add_css_class("room-banner");
+    let l = label(text, &[]);
+    l.set_hexpand(true);
+    row.append(&l);
+    let b = gtk::Button::builder().label(action.unwrap_or("")).css_classes(["flat"]).valign(gtk::Align::Center).build();
+    b.set_visible(action.is_some());
+    row.append(&b);
+    (row, b)
+}
+
+fn note(text: &str) -> gtk::Widget {
+    let l = para(text, &["dim-label"]);
+    l.add_css_class("composer-island");
+    l.upcast()
+}
+
+/// The timeline's items followed by its live changes, as one stream.
+fn stream_from(timeline: Arc<Timeline>) -> impl futures_util::Stream<Item = VectorDiff<Item>> + Send {
+    futures_util::stream::once(async move {
+        let (items, stream) = timeline.subscribe().await;
+        let first = futures_util::stream::iter(vec![VectorDiff::Reset { values: items }]);
+        let rest = stream.flat_map(futures_util::stream::iter);
+        first.chain(rest).map(move |d| {
+            let _keep = &timeline;
+            d
+        })
+    })
+    .flatten()
+}
+
+async fn load_perms(room: &Room) -> Perms {
+    let Some(me) = room.client().user_id().map(|u| u.to_owned()) else { return Perms::default() };
+    let Ok(Some(m)) = room.get_member_no_sync(&me).await else {
+        return Perms { can_send: room.state() == RoomState::Joined, can_redact_own: true, ..Default::default() };
+    };
+    Perms {
+        can_send: m.can_send_message(MessageLikeEventType::RoomMessage),
+        can_redact_own: m.can_redact_own(),
+        can_redact_other: m.can_redact_other(),
+        can_pin: m.can_pin_or_unpin_event(),
+        can_invite: m.can_invite(),
+        can_kick: m.can_kick(),
+        can_ban: m.can_ban(),
+        can_name: m.can_send_state(StateEventType::RoomName),
+        can_topic: m.can_send_state(StateEventType::RoomTopic),
+        can_avatar: m.can_send_state(StateEventType::RoomAvatar),
+        can_encrypt: m.can_send_state(StateEventType::RoomEncryption),
+    }
+}
+
+/// Opens a chat page.
+pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus: Focus) -> adw::NavigationPage {
+    let store = gio::ListStore::new::<glib::BoxedAnyObject>();
+    let factory = gtk::SignalListItemFactory::new();
+    let list = gtk::ListView::builder().model(&gtk::NoSelection::new(Some(store.clone()))).factory(&factory).css_classes(["background", "timeline"]).build();
+    let scrolled = gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
+    let stack = gtk::Stack::new();
+    stack.add_named(&util::loading_page(t("Loading messages…")), Some("loading"));
+    stack.add_named(&scrolled, Some("timeline"));
+    let title = adw::WindowTitle::new(if focus.thread.is_some() { t("Thread") } else { &name }, "");
+    let ctx = Rc::new(Ctx {
+        win: win.clone(),
+        session: session.clone(),
+        room: room.clone(),
+        name: RefCell::new(name.clone()),
+        title: title.clone(),
+        timeline: RefCell::new(None),
+        thread: focus.thread.clone(),
+        is_dm: Cell::new(false),
+        encrypted: Cell::new(false),
+        perms: RefCell::new(Perms { can_send: true, can_redact_own: true, ..Default::default() }),
+        members: RefCell::new(HashMap::new()),
+        store: store.clone(),
+        list: list.clone(),
+        scrolled: scrolled.clone(),
+        stack: stack.clone(),
+        composer: RefCell::new(None),
+        bottom: vbox(0),
+        banners: vbox(0),
+        focused: Cell::new(false),
+        highlight: RefCell::new(None),
+        guard: RefCell::new(Vec::new()),
+        extra: RefCell::new(Vec::new()),
+        paginating: Cell::new(false),
+        at_start: Cell::new(false),
+        stick: Cell::new(true),
+        typing: RefCell::new(Vec::new()),
+        page: RefCell::new(None),
+    });
+
+    {
+        let ctx = ctx.clone();
+        factory.connect_bind(move |_, li| {
+            let li = li.downcast_ref::<gtk::ListItem>().unwrap();
+            let Some(obj) = li.item().and_downcast::<glib::BoxedAnyObject>() else { return };
+            let item = obj.borrow::<Item>().clone();
+            li.set_child(Some(&message::build(&ctx, &item, li.position())));
+        });
+    }
+    factory.connect_unbind(|_, li| {
+        li.downcast_ref::<gtk::ListItem>().unwrap().set_child(None::<&gtk::Widget>);
+    });
+
+    // Stick to the bottom while the reader is there; load more at either end.
+    let to_bottom = gtk::Button::builder().icon_name("go-bottom-symbolic").css_classes(["circular", "osd", "jump-bottom"]).halign(gtk::Align::End).valign(gtk::Align::End).tooltip_text(t("Jump to latest")).visible(false).build();
+    {
+        let (ctx, to_bottom) = (ctx.clone(), to_bottom.clone());
+        scrolled.vadjustment().connect_value_changed(move |adj| {
+            let at_bottom = adj.value() + adj.page_size() >= adj.upper() - 60.0;
+            ctx.stick.set(at_bottom && !ctx.focused.get());
+            to_bottom.set_visible(!at_bottom || ctx.focused.get());
+            if adj.value() < 600.0 {
+                ctx.paginate();
+            }
+            if at_bottom {
+                ctx.paginate_forwards();
+            }
+        });
+    }
+    {
+        let ctx2 = ctx.clone();
+        to_bottom.connect_clicked(move |_| ctx2.jump_to_latest());
+    }
+    {
+        let ctx = ctx.clone();
+        store.connect_items_changed(move |s, _, _, added| {
+            if ctx.stick.get() && s.n_items() > 0 && ctx.highlight.borrow().is_none() {
+                let list = ctx.list.clone();
+                let last = s.n_items() - 1;
+                glib::idle_add_local_once(move || list.scroll_to(last, gtk::ListScrollFlags::NONE, None));
+                if added > 0 {
+                    ctx.mark_read();
+                }
+            }
+        });
+    }
+    let overlay = gtk::Overlay::new();
+    overlay.set_child(Some(&stack));
+    to_bottom.set_margin_end(14);
+    to_bottom.set_margin_bottom(14);
+    overlay.add_overlay(&to_bottom);
+
+    // ---- header
+    let header = adw::HeaderBar::new();
+    let title_box = hbox(8);
+    let room_avatar = adw::Avatar::new(32, Some(&name), true);
+    avatar::set(&room_avatar, &session.client, room.avatar_url());
+    if focus.thread.is_none() {
+        title_box.append(&room_avatar);
+    }
+    title_box.append(&title);
+    let title_button = gtk::Button::builder().child(&title_box).css_classes(["flat"]).build();
+    header.set_title_widget(Some(&title_button));
+    if focus.thread.is_none() {
+        let ctx2 = ctx.clone();
+        title_button.connect_clicked(move |_| details::open(&ctx2));
+        let info = gtk::Button::builder().icon_name("help-about-symbolic").tooltip_text(t("Room info")).build();
+        let ctx2 = ctx.clone();
+        info.connect_clicked(move |_| details::open(&ctx2));
+        header.pack_end(&info);
+    }
+    let search_b = gtk::Button::builder().icon_name("system-search-symbolic").tooltip_text(t("Search messages")).build();
+    {
+        let ctx2 = ctx.clone();
+        search_b.connect_clicked(move |_| search::open(&ctx2));
+    }
+    header.pack_end(&search_b);
+    #[cfg(feature = "calls")]
+    if focus.thread.is_none() {
+        let video = gtk::Button::builder().icon_name("camera-web-symbolic").tooltip_text(t("Video call")).build();
+        let voice = gtk::Button::builder().icon_name("call-start-symbolic").tooltip_text(t("Voice call")).build();
+        header.pack_end(&video);
+        header.pack_end(&voice);
+        for (b, audio_only) in [(&voice, true), (&video, false)] {
+            let (win, session, room, name) = (win.clone(), session.clone(), room.clone(), name.clone());
+            b.connect_clicked(move |_| {
+                crate::ui::call::open(&win, session.clone(), room.clone(), name.clone(), crate::ui::call::CallRequest { audio_only });
+            });
+        }
+    }
+
+    let toolbar = adw::ToolbarView::new();
+    toolbar.add_top_bar(&header);
+    toolbar.add_top_bar(&ctx.banners);
+    toolbar.set_content(Some(&overlay));
+    toolbar.add_bottom_bar(&ctx.bottom);
+    let page = adw::NavigationPage::builder().title(if focus.thread.is_some() { t("Thread") } else { &name }).child(&toolbar).build();
+    ctx.page.replace(Some(page.clone()));
+
+    // ---- composer
+    let composer = composer::Composer::new(&ctx);
+    ctx.composer.replace(Some(composer.clone()));
+    ctx.update_bottom();
+
+    {
+        let (win, id) = (win.clone(), room.room_id().to_string());
+        page.connect_shown(move |_| win.set_current_room(Some(id.clone())));
+    }
+    {
+        let ctx = ctx.clone();
+        page.connect_hidden(move |_| {
+            ctx.win.set_current_room(None);
+            if let Some(c) = ctx.composer.borrow().as_ref() {
+                c.save_draft();
+            }
+            ctx.mark_read();
+        });
+    }
+    {
+        // Stop following the room once the page is gone.
+        let ctx = ctx.clone();
+        page.connect_unrealize(move |_| {
+            ctx.guard.borrow_mut().clear();
+            ctx.extra.borrow_mut().clear();
+        });
+    }
+
+    // ---- room facts, members, typing
+    {
+        let ctx = ctx.clone();
+        rt::spawn_local(async move {
+            let r = ctx.room.clone();
+            let (is_dm, encrypted, perms, members) = rt::run(async move {
+                let is_dm = r.is_direct().await.unwrap_or(false);
+                let encrypted = r.latest_encryption_state().await.map(|s| s.is_encrypted()).unwrap_or(false);
+                let perms = load_perms(&r).await;
+                let members: Vec<(OwnedUserId, Member)> = r
+                    .members_no_sync(RoomMemberships::JOIN | RoomMemberships::INVITE)
+                    .await
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|m| (m.user_id().to_owned(), Member { name: m.display_name().unwrap_or(m.user_id().localpart()).to_string(), avatar: m.avatar_url().map(|a| a.to_owned()) }))
+                    .collect();
+                (is_dm, encrypted, perms, members)
+            })
+            .await;
+            ctx.is_dm.set(is_dm);
+            ctx.encrypted.set(encrypted);
+            ctx.perms.replace(perms);
+            ctx.members.borrow_mut().extend(members);
+            ctx.set_subtitle();
+            ctx.update_bottom();
+            ctx.rebind_all();
+            // The full member list in the background (names for receipts and mentions).
+            let r = ctx.room.clone();
+            let more = rt::run(async move {
+                r.members(RoomMemberships::JOIN)
+                    .await
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|m| (m.user_id().to_owned(), Member { name: m.display_name().unwrap_or(m.user_id().localpart()).to_string(), avatar: m.avatar_url().map(|a| a.to_owned()) }))
+                    .collect::<Vec<_>>()
+            })
+            .await;
+            ctx.members.borrow_mut().extend(more);
+        });
+    }
+    {
+        let ctx2 = ctx.clone();
+        let room = room.clone();
+        let me = session.client.user_id().map(|u| u.to_owned());
+        let g = rt::forward(
+            move || {
+                let (guard, rx) = room.subscribe_to_typing_notifications();
+                let s = futures_util::stream::unfold((guard, rx), |(guard, mut rx)| async move { rx.recv().await.ok().map(|v| (v, (guard, rx))) });
+                Box::pin(s)
+            },
+            move |users: Vec<OwnedUserId>| {
+                ctx2.typing.replace(users.into_iter().filter(|u| Some(u) != me.as_ref()).collect());
+                ctx2.set_subtitle();
+            },
+        );
+        ctx.extra.borrow_mut().push(g);
+    }
+    ctx.set_subtitle();
+    ctx.update_banners();
+    ctx.load(focus);
+    page
+}
