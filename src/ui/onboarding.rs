@@ -16,7 +16,7 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
 
     let intro = adw::PreferencesGroup::new();
     let status = adw::StatusPage::builder()
-        .icon_name("chat-bubbles-text-symbolic")
+        .icon_name("com.vknxworks.ChatCtrl")
         .title("Welcome to ChatCtrl")
         .description("A Matrix chat app for matrix.org and your own server.")
         .build();
