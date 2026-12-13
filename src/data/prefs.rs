@@ -13,11 +13,13 @@ pub struct Prefs {
     pub background: bool,
     /// Show message text in notifications.
     pub notification_previews: bool,
+    /// "system", "light", "dark" or "black" (as on Android).
+    pub theme: String,
 }
 
 impl Default for Prefs {
     fn default() -> Self {
-        Self { background: true, notification_previews: true }
+        Self { background: true, notification_previews: true, theme: "system".into() }
     }
 }
 

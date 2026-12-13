@@ -56,6 +56,20 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     account.add(&device);
     page.add(&account);
 
+    let appearance = adw::PreferencesGroup::builder().title("Appearance").build();
+    let theme_row = adw::ComboRow::builder().title("Theme").model(&gtk::StringList::new(&crate::theme::CHOICES.map(|c| c.1))).build();
+    let current = crate::data::prefs::load().theme;
+    theme_row.set_selected(crate::theme::CHOICES.iter().position(|c| c.0 == current).unwrap_or(0) as u32);
+    theme_row.connect_selected_notify(|r| {
+        let choice = crate::theme::CHOICES[r.selected() as usize].0;
+        let mut p = crate::data::prefs::load();
+        p.theme = choice.to_string();
+        crate::data::prefs::save(&p);
+        crate::theme::apply(choice);
+    });
+    appearance.add(&theme_row);
+    page.add(&appearance);
+
     let notifications = adw::PreferencesGroup::builder().title("Notifications").build();
     let bg = adw::SwitchRow::builder()
         .title("Run in the background")

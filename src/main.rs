@@ -5,6 +5,7 @@ mod data;
 mod matrix;
 mod notify;
 mod rt;
+mod theme;
 mod ui;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,13 +34,7 @@ fn main() -> gtk::glib::ExitCode {
         // Icons ship inside the binary, so the phone's icon theme needn't have them.
         gtk::IconTheme::for_display(&gtk::gdk::Display::default().expect("no display"))
             .add_resource_path("/com/vknxworks/ChatCtrl/icons");
-        let css = gtk::CssProvider::new();
-        css.load_from_resource("/com/vknxworks/ChatCtrl/style.css");
-        gtk::style_context_add_provider_for_display(
-            &gtk::gdk::Display::default().expect("no display"),
-            &css,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
+        theme::init("/com/vknxworks/ChatCtrl", &data::prefs::load().theme);
     });
     app.connect_activate(|app| {
         let background = BACKGROUND.swap(false, Ordering::SeqCst);

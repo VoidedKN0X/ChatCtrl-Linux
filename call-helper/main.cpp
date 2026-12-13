@@ -110,7 +110,9 @@ public:
 
 protected:
     void javaScriptConsoleMessage(JavaScriptConsoleMessageLevel, const QString &message, int, const QString &source) override {
-        if (message.startsWith(MARK) && source.startsWith(SCHEME)) out("W " + message.mid(MARK.size()).toUtf8());
+        // The bridge script (injected at document creation) logs the page's widget API
+        // messages with MARK; its source is the script, not the page URL, so don't filter on it.
+        if (message.startsWith(MARK)) out("W " + message.mid(MARK.size()).toUtf8());
         else if (qEnvironmentVariableIsSet("CHATCTRL_CALL_DEBUG")) fprintf(stderr, "[page] %s\n", qPrintable(message.left(300)));
     }
     bool acceptNavigationRequest(const QUrl &url, NavigationType, bool) override {
@@ -131,6 +133,8 @@ protected:
 };
 
 int main(int argc, char **argv) {
+    // Part of ChatCtrl, not a browser: no Qt window frame, and a dark start.
+    qputenv("QT_WAYLAND_DISABLE_WINDOWDECORATION", "1");
     QWebEngineUrlScheme scheme(SCHEME);
     scheme.setSyntax(QWebEngineUrlScheme::Syntax::Host);
     // A secure context, so the page may use the microphone and camera.
@@ -182,9 +186,11 @@ int main(int argc, char **argv) {
 
     Window win;
     win.setWindowTitle(title);
+    win.setStyleSheet("background: #000000;");
     auto *view = new QWebEngineView(&win);
     auto *page = new Page(profile, view);
     view->setPage(page);
+    page->setBackgroundColor(Qt::black);
     page->settings()->setAttribute(QWebEngineSettings::PlaybackRequiresUserGesture, false);
     page->settings()->setAttribute(QWebEngineSettings::ScreenCaptureEnabled, false);
     page->settings()->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, false);
