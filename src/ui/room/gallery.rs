@@ -70,9 +70,17 @@ pub fn open(ctx: &Rc<Ctx>) {
                             _ => unreachable!(),
                         };
                         let ov = gtk::Overlay::builder().width_request(110).height_request(110).halign(gtk::Align::Start).valign(gtk::Align::Start).overflow(gtk::Overflow::Hidden).build();
-                        let pic = media::picture(&ctx.session.client, thumb, 240);
-                        pic.set_size_request(110, 110);
-                        pic.set_can_shrink(true);
+                        // A fixed square: gtk::Image draws the picture at the given size.
+                        let pic = gtk::Image::builder().pixel_size(110).css_classes(["media-loading"]).build();
+                        {
+                            let weak = pic.downgrade();
+                            media::load(&ctx.session.client, thumb, 240, move |d| {
+                                if let (Some(p), Some(d)) = (weak.upgrade(), d) {
+                                    p.remove_css_class("media-loading");
+                                    p.set_paintable(Some(&d.first()));
+                                }
+                            });
+                        }
                         ov.set_child(Some(&pic));
                         if video {
                             ov.add_overlay(&gtk::Image::builder().icon_name("media-playback-start-symbolic").css_classes(["play-overlay"]).halign(gtk::Align::Center).valign(gtk::Align::Center).build());
