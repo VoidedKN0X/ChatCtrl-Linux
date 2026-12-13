@@ -186,7 +186,11 @@ fn make_filter(f: Filter, space: Option<Vec<OwnedRoomId>>, query: &str) -> filte
     let mut list: Vec<filters::BoxedFilterFn> = vec![Box::new(filters::new_filter_non_left()), Box::new(filters::new_filter_deduplicate_versions())];
     match f {
         Filter::All => list.push(Box::new(filters::new_filter_not(Box::new(filters::new_filter_space())))),
-        Filter::Unread => list.push(Box::new(filters::new_filter_read_receipts(filters::ReadReceiptsCategory::Notifications))),
+        Filter::Unread => {
+            // Unread messages, or marked unread by hand (as on Android).
+            let receipts = filters::new_filter_read_receipts(filters::ReadReceiptsCategory::Notifications);
+            list.push(Box::new(move |room: &_| receipts(room) || room.is_marked_unread()));
+        }
         Filter::People => list.push(Box::new(filters::new_filter_category(filters::RoomCategory::People))),
         Filter::Rooms => {
             list.push(Box::new(filters::new_filter_category(filters::RoomCategory::Group)));

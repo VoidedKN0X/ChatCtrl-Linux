@@ -13,7 +13,7 @@ cp -R data/element-call data/licenses data/com.vknxworks.ChatCtrl.desktop data/i
 cat > "$R/install.sh" <<'INST'
 #!/bin/sh
 # Installs ChatCtrl for the current user. Run on the phone:  sh install.sh
-# Needs: sudo apk add gtk4.0 libadwaita gnome-keyring gst-plugins-good gst-plugins-bad zstd
+# Needs: sudo apk add gtk4.0 libadwaita libshumate gnome-keyring gst-plugins-good gst-plugins-bad zstd
 # Calls use ChatCtrl's own WebKitGTK (with WebRTC) in /opt/chatctrl/webkit: that step asks
 # for your password (sudo). Nothing else needs root.
 set -eu
