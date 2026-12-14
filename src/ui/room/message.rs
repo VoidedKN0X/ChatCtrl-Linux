@@ -124,7 +124,7 @@ fn formatted(msgtype: &MessageType) -> Option<String> {
 
 /// A label for message text with tappable links; links that show another address ask first.
 pub fn text_label(ctx: &Rc<Ctx>, markup_text: &str, big: bool) -> gtk::Label {
-    let l = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).selectable(false).max_width_chars(38).build();
+    let l = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).selectable(false).build();
     l.set_markup(markup_text);
     if big {
         l.add_css_class("big-emoji");
@@ -377,7 +377,14 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
         }
     }
 
-    outer.append(&column);
+    // Bubbles are at most 320 wide (Android's widthIn(max = 320.dp)) and otherwise reach the row's edge,
+    // so long messages from others end as close to the right as yours do to the left.
+    if flat {
+        outer.append(&column);
+    } else {
+        let clamp = adw::Clamp::builder().maximum_size(320).tightening_threshold(320).child(&column).hexpand(true).halign(if own { gtk::Align::End } else { gtk::Align::Start }).build();
+        outer.append(&clamp);
+    }
     if with_avatar && own {
         outer.append(&if avatar_here { make_avatar() } else { spacer(32) });
     }

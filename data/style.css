@@ -100,8 +100,10 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 .ctrl-island { margin-bottom: 18px; padding: 4px 8px; border-radius: 999px; background: var(--ctrl-bar); border: 1px solid var(--ctrl-bar-edge); }
 
 /* Main screen: CtrlTopBar with the wordmark, the tab title, the profile square. */
+/* "home-top", not "top-bar": libadwaita gives every toolbar view's top bar slot (revealer.top-bar) that
+   class, so a rule on .top-bar indented every top bar of the app a second time. */
 .tab-head { padding: 0 0 4px 0; }
-.top-bar { padding: 12px 16px 8px 20px; min-height: 44px; }
+.home-top { padding: 12px 20px 8px 20px; min-height: 44px; }
 /* CtrlWordmark: "ChatCtrl", titleSmall in the muted tone. */
 .wordmark { font-weight: 600; font-size: 14px; letter-spacing: 0; color: var(--ctrl-muted); }
 .tab-head .tab-title { margin: 10px 20px 6px 20px; }
@@ -116,7 +118,7 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 
 /* The room's top bar (CtrlSubBar): back square, the room's picture and its name on the left, the
    actions on the right. */
-.ctrl-subbar { padding: 12px 4px 8px 16px; min-height: 48px; background: var(--window-bg-color); }
+.ctrl-subbar { padding: 12px 8px 8px 16px; min-height: 48px; background: var(--window-bg-color); }
 .ctrl-subbar > .square-button { margin-right: 12px; }
 .ctrl-subbar > .square-button image { -gtk-icon-size: 20px; }
 .room-bar .room-title-button { padding: 0 6px 0 0; border-radius: 8px; background: transparent; }
@@ -127,10 +129,11 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 
 /* Chat list. */
 .room-list row { padding: 0; }
-.room-row { padding: 8px 12px; }
-.room-row.selected { background: alpha(var(--accent-bg-color), 0.15); border-radius: 16px; }
+/* Rows reach the edges (no sidebar inset), their content 20 in from both, as on Android. */
+.room-list > row { margin: 0; border-radius: 0; }
+.room-row { padding: 8px 20px; }
+.room-row.selected { background: alpha(var(--accent-bg-color), 0.15); }
 .room-list { background: transparent; }
-.room-list > row { border-radius: 0; }
 .room-row .room-name { font-weight: 600; }
 .room-row .room-preview { color: var(--ctrl-muted); }
 .room-row .room-preview.draft { color: var(--error-color); }
@@ -212,7 +215,7 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 
 /* Composer: a floating island, as on Android. */
 .composer-island {
-  margin: 6px 8px 8px 8px; padding: 4px 6px; border-radius: 26px;
+  margin: 6px 12px 10px 12px; padding: 4px 6px; border-radius: 26px;
   background: var(--card-bg-color);
   border: none;
 }
@@ -234,8 +237,13 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 
 /* Sub screen top bars (CtrlBackBar): a 44 square back button with a thin edge, the title on the left in
    bold (20), a mono subtitle under it. */
-headerbar.ctrl-backbar { padding: 12px 12px 8px 16px; min-height: 48px; background: var(--window-bg-color); box-shadow: none; }
+/* A header bar adds 7 of its own on each side (and sits 1 outside the window): the back square lands
+   16 from the left edge and the last action 8 from the right, as CtrlSubBar has them. */
+headerbar.ctrl-backbar { padding: 12px 2px 8px 10px; min-height: 48px; background: var(--window-bg-color); box-shadow: none; }
 headerbar.ctrl-backbar .square-button { margin-right: 14px; }
 headerbar.ctrl-backbar .square-button image { -gtk-icon-size: 20px; }
 .back-title { font-size: 20px; font-weight: 700; letter-spacing: -0.2px; }
 .back-sub { font-family: monospace; font-size: 12px; color: var(--ctrl-muted); }
+
+/* Onboarding and the verify screens (preferences pages): content 20 in from both edges. */
+preferencespage > scrolledwindow > viewport > clamp > box { margin-left: 20px; margin-right: 20px; }

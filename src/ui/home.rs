@@ -13,7 +13,7 @@ use crate::matrix::session::Session;
 use crate::ui::{avatar, explore, room_list, window::Window, you};
 
 thread_local! {
-    static WIDE: RefCell<Option<(gtk::Box, adw::NavigationView)>> = const { RefCell::new(None) };
+    static WIDE: RefCell<Option<(adw::ToolbarView, gtk::Box, adw::NavigationView)>> = const { RefCell::new(None) };
     static BREAKPOINT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -25,7 +25,9 @@ pub fn empty_pane() -> adw::NavigationPage {
 
 fn set_wide(win: &Window, wide: bool) {
     WIDE.with(|w| {
-        if let Some((pane_box, pane)) = w.borrow().as_ref() {
+        if let Some((list, pane_box, pane)) = w.borrow().as_ref() {
+            // On a phone the chat list takes the whole width; beside the pane it keeps its own.
+            list.set_hexpand(!wide);
             pane_box.set_visible(wide);
             win.set_pane(if wide { Some(pane.clone()) } else { None });
             if wide {
@@ -130,7 +132,7 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     }
     // CtrlTopBar: the wordmark on the left, search and your picture on the right, then the tab title.
     let top = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-    top.add_css_class("top-bar");
+    top.add_css_class("home-top");
     top.append(&gtk::Label::builder().label("ChatCtrl").xalign(0.0).hexpand(true).css_classes(["wordmark"]).build());
     top.append(&search_b);
     top.append(&me_button);
@@ -175,10 +177,13 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     pane_box.set_hexpand(true);
     pane_box.set_visible(false);
     toolbar.set_width_request(340);
+    // Without this the list only gets its natural width, and a phone wider than that shows an empty
+    // strip on the right (the hidden pane beside it is what's meant to take the rest).
+    toolbar.set_hexpand(true);
     let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     split.append(&toolbar);
     split.append(&pane_box);
-    WIDE.with(|w| w.replace(Some((pane_box.clone(), pane.clone()))));
+    WIDE.with(|w| w.replace(Some((toolbar.clone(), pane_box.clone(), pane.clone()))));
     if !BREAKPOINT.with(|b| b.replace(true)) {
         let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MinWidth, 840.0, adw::LengthUnit::Sp));
         let (w1, w2) = (win.clone(), win.clone());

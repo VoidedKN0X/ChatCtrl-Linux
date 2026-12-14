@@ -115,8 +115,8 @@ pub fn other_device_page(win: &Window) -> adw::NavigationPage {
 
     let compare = gtk::Box::new(gtk::Orientation::Vertical, 18);
     compare.set_margin_top(24);
-    compare.set_margin_start(12);
-    compare.set_margin_end(12);
+    compare.set_margin_start(crate::ui::widgets::GUTTER);
+    compare.set_margin_end(crate::ui::widgets::GUTTER);
     let title = gtk::Label::builder().label("Compare the emoji").css_classes(["title-2"]).build();
     let desc = gtk::Label::builder()
         .label(crate::i18n::t("Check that these emoji appear in the same order on your other device."))

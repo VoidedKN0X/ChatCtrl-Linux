@@ -103,7 +103,7 @@ pub fn open(ctx: &Rc<Ctx>) {
                         if m != fm || flist.is_none() {
                             fm = m.clone();
                             files.append(&label(&m, &["grid-header"]));
-                            let l = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(12).margin_end(12).build();
+                            let l = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(crate::ui::widgets::GUTTER).margin_end(crate::ui::widgets::GUTTER).build();
                             files.append(&l);
                             flist = Some(l);
                         }

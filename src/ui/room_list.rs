@@ -307,9 +307,9 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     });
 
     // Filters, spaces and search above the list.
+    // The chips scroll from edge to edge with their first and last 20 in (LazyRow contentPadding);
+    // the search field sits 20 in.
     let top = vbox(6);
-    top.set_margin_start(10);
-    top.set_margin_end(10);
     top.set_margin_top(4);
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search chats")).visible(false).build();
     {
@@ -319,8 +319,12 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
             st.push();
         });
     }
+    search.set_margin_start(GUTTER);
+    search.set_margin_end(GUTTER);
     top.append(&search);
     let chips_row = hbox(6);
+    chips_row.set_margin_start(GUTTER);
+    chips_row.set_margin_end(GUTTER);
     let space_b = gtk::Button::builder().css_classes(["chip", "space-chip"]).build();
     let space_label = gtk::Label::new(Some(t("Spaces")));
     let sb = hbox(4);
@@ -415,8 +419,8 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     }
 
     let banners = vbox(6);
-    banners.set_margin_start(10);
-    banners.set_margin_end(10);
+    banners.set_margin_start(GUTTER);
+    banners.set_margin_end(GUTTER);
     sync_banner(&session, &banners);
     security_banner(win, &session, &banners);
 

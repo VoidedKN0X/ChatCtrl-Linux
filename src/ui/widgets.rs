@@ -31,10 +31,13 @@ pub fn scrolled(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).vexpand(true).child(&clamp).build()
 }
 
+/// The space between a page's content and the screen's left and right edges (Android's Gutter).
+pub const GUTTER: i32 = 20;
+
 pub fn column() -> gtk::Box {
     let b = vbox(12);
-    b.set_margin_start(12);
-    b.set_margin_end(12);
+    b.set_margin_start(GUTTER);
+    b.set_margin_end(GUTTER);
     b.set_margin_top(8);
     b.set_margin_bottom(24);
     b

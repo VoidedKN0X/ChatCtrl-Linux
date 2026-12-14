@@ -10,13 +10,13 @@ use matrix_sdk::ruma::{OwnedRoomOrAliasId, OwnedServerName};
 
 use crate::matrix::session::Session;
 use crate::rt;
-use crate::ui::{avatar, util, window::Window};
+use crate::ui::{avatar, util, widgets::GUTTER, window::Window};
 
 pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    let search = gtk::SearchEntry::builder().placeholder_text(crate::i18n::t("Search rooms")).margin_start(12).margin_end(12).margin_top(6).build();
-    let server = gtk::Entry::builder().placeholder_text(crate::i18n::t("Server (blank for yours), e.g. matrix.org")).margin_start(12).margin_end(12).margin_top(6).build();
-    let results = gtk::ListBox::builder().css_classes(["boxed-list"]).margin_start(12).margin_end(12).margin_top(12).margin_bottom(88).selection_mode(gtk::SelectionMode::None).build();
+    let search = gtk::SearchEntry::builder().placeholder_text(crate::i18n::t("Search rooms")).margin_start(GUTTER).margin_end(GUTTER).margin_top(6).build();
+    let server = gtk::Entry::builder().placeholder_text(crate::i18n::t("Server (blank for yours), e.g. matrix.org")).margin_start(GUTTER).margin_end(GUTTER).margin_top(6).build();
+    let results = gtk::ListBox::builder().css_classes(["boxed-list"]).margin_start(GUTTER).margin_end(GUTTER).margin_top(12).margin_bottom(88).selection_mode(gtk::SelectionMode::None).build();
     let empty = adw::StatusPage::builder()
         .icon_name("system-search-symbolic")
         .title(crate::i18n::t("Explore public rooms"))

@@ -15,12 +15,14 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
     let page = adw::PreferencesPage::new();
 
     let intro = adw::PreferencesGroup::new();
-    let status = adw::StatusPage::builder()
-        .icon_name("com.vknxworks.ChatCtrl")
-        .title(crate::i18n::t("Welcome to ChatCtrl"))
-        .description(crate::i18n::t("A Matrix chat app for matrix.org and your own server."))
-        .build();
-    status.add_css_class("compact");
+    // A plain column rather than a status page: inside a group, a status page's own scrolling cut its
+    // second line of text off on phones.
+    let status = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    status.set_margin_top(24);
+    status.set_margin_bottom(12);
+    status.append(&gtk::Image::builder().icon_name("com.vknxworks.ChatCtrl").pixel_size(96).margin_bottom(12).build());
+    status.append(&gtk::Label::builder().label(crate::i18n::t("Welcome to ChatCtrl")).wrap(true).justify(gtk::Justification::Center).css_classes(["title-2"]).build());
+    status.append(&gtk::Label::builder().label(crate::i18n::t("A Matrix chat app for matrix.org and your own server.")).wrap(true).justify(gtk::Justification::Center).build());
     intro.add(&status);
     page.add(&intro);
 
