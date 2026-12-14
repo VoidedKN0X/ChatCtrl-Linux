@@ -29,6 +29,8 @@ pub enum Status {
 static STATUS: Mutex<Status> = Mutex::new(Status::Off);
 static LISTENER: Mutex<Option<tokio::task::JoinHandle<()>>> = Mutex::new(None);
 static RESTING: Mutex<Option<tokio::task::JoinHandle<()>>> = Mutex::new(None);
+/// The signed-in session, for pushes that come through NtfyCtrl.
+static SESSION: Mutex<Option<Arc<Session>>> = Mutex::new(None);
 
 pub fn status() -> Status {
     STATUS.lock().unwrap().clone()
@@ -52,15 +54,49 @@ fn gateway(server: &str) -> String {
 
 /// Starts listening when push is on (at sign-in and start).
 pub fn start(session: &Arc<Session>) {
+    *SESSION.lock().unwrap() = Some(session.clone());
     let p = crate::data::prefs::load();
     if !p.push_ntfy || p.ntfy_topic.is_empty() {
+        crate::ntfyctrl::unregister();
         return;
     }
     set_status(Status::Active);
     listen(session.clone(), server(), p.ntfy_topic);
 }
 
+/// NtfyCtrl listens instead of ChatCtrl's own stream: with background mode on (ChatCtrl keeps
+/// running for its sync anyway) and NtfyCtrl switched on.
+fn handed_over(p: &crate::data::prefs::Prefs) -> bool {
+    p.background && p.notifications && crate::ntfyctrl::in_use()
+}
+
+fn register_topic(server: &str, topic: &str) {
+    crate::ntfyctrl::register(&crate::ntfyctrl::Registration {
+        name: "ChatCtrl",
+        enabled: true,
+        topics: vec![(server.to_string(), topic.to_string())],
+        check_every_min: 0,
+        first_check_after_s: 0,
+        push_min_gap_s: 0,
+        extra_checks: vec![],
+        // ChatCtrl's background mode (its sync) starts it at login itself.
+        resident: false,
+        background_args: vec![],
+        categories: vec![],
+        settings_action: String::new(),
+    });
+}
+
+/// A push NtfyCtrl handed over (the ntfy message's text). False when no session is up yet.
+pub fn pushed(body: &str) -> bool {
+    let Some(session) = SESSION.lock().unwrap().clone() else { return false };
+    let body = body.to_string();
+    rt::rt().spawn(async move { handle_body(&session, &body).await });
+    true
+}
+
 pub fn stop(_session: &Arc<Session>) {
+    crate::ntfyctrl::unregister();
     if let Some(h) = LISTENER.lock().unwrap().take() {
         h.abort();
     }
@@ -73,6 +109,11 @@ fn listen(session: Arc<Session>, server: String, topic: String) {
     if let Some(h) = LISTENER.lock().unwrap().take() {
         h.abort();
     }
+    if handed_over(&crate::data::prefs::load()) {
+        register_topic(&server, &topic);
+        return;
+    }
+    crate::ntfyctrl::unregister();
     let handle = rt::rt().spawn(async move {
         let http = matrix_sdk::reqwest::Client::builder().user_agent(crate::matrix::client::USER_AGENT).build().unwrap_or_default();
         let mut backoff = 2u64;
@@ -106,6 +147,10 @@ async fn handle_line(session: &Arc<Session>, line: &[u8]) {
         return;
     }
     let Some(body) = msg.get("message").and_then(|m| m.as_str()) else { return };
+    handle_body(session, body).await;
+}
+
+async fn handle_body(session: &Arc<Session>, body: &str) {
     let Ok(push) = serde_json::from_str::<serde_json::Value>(body) else { return };
     let n = push.get("notification").unwrap_or(&push);
     let room = n.get("room_id").and_then(|v| v.as_str()).and_then(|s| OwnedRoomId::try_from(s).ok());

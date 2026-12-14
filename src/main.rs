@@ -5,6 +5,7 @@ mod data;
 mod i18n;
 mod matrix;
 mod notify;
+mod ntfyctrl;
 mod rt;
 mod theme;
 mod ui;
@@ -59,6 +60,20 @@ fn main() -> gtk::glib::ExitCode {
             .add_resource_path("/com/vknxworks/ChatCtrl/icons");
         let p = data::prefs::load();
         theme::init("/com/vknxworks/ChatCtrl", &p.theme, p.wallpaper_colour, p.reduce_transparency);
+    });
+    // NtfyCtrl holds ChatCtrl's ntfy stream (only that: sync and notifications stay ChatCtrl's own)
+    // and hands it each push. Started by NtfyCtrl for a push, ChatCtrl starts as at login with
+    // --background, and the sync then brings the message.
+    ntfyctrl::install_action(&app, |trigger, work| {
+        if let ntfyctrl::Trigger::Push { message, .. } = trigger {
+            if !notify::push::pushed(&message) {
+                if let Some(app) = gio::Application::default() {
+                    BACKGROUND.store(true, Ordering::SeqCst);
+                    app.activate();
+                }
+            }
+        }
+        work.finish();
     });
     app.connect_activate(|app| {
         let background = BACKGROUND.swap(false, Ordering::SeqCst);
