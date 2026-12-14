@@ -20,8 +20,8 @@ pub fn gate_page(win: &Window, _fresh: bool) -> adw::NavigationPage {
     page.add(&g0);
 
     let group = adw::PreferencesGroup::new();
-    let other = adw::ButtonRow::builder().title("Use another device").start_icon_name("phone-symbolic").build();
-    let key = adw::ButtonRow::builder().title("Use your recovery key").start_icon_name("key-symbolic").build();
+    let other = adw::ButtonRow::builder().title(crate::i18n::t("Use another device")).start_icon_name("phone-symbolic").build();
+    let key = adw::ButtonRow::builder().title(crate::i18n::t("Use your recovery key")).start_icon_name("key-symbolic").build();
     group.add(&other);
     group.add(&key);
     page.add(&group);
@@ -63,7 +63,7 @@ fn recovery_page(win: &Window) -> adw::NavigationPage {
     group.add(&entry);
     page.add(&group);
     let bg = adw::PreferencesGroup::new();
-    let confirm = gtk::Button::builder().label("Continue").css_classes(["suggested-action", "pill"]).build();
+    let confirm = gtk::Button::builder().label(crate::i18n::t("Continue")).css_classes(["suggested-action", "pill"]).build();
     bg.add(&confirm);
     page.add(&bg);
 
@@ -117,7 +117,7 @@ pub fn other_device_page(win: &Window) -> adw::NavigationPage {
     compare.set_margin_top(24);
     compare.set_margin_start(crate::ui::widgets::GUTTER);
     compare.set_margin_end(crate::ui::widgets::GUTTER);
-    let title = gtk::Label::builder().label("Compare the emoji").css_classes(["title-2"]).build();
+    let title = gtk::Label::builder().label(crate::i18n::t("Compare the emoji")).css_classes(["title-2"]).build();
     let desc = gtk::Label::builder()
         .label(crate::i18n::t("Check that these emoji appear in the same order on your other device."))
         .wrap(true)
@@ -126,8 +126,8 @@ pub fn other_device_page(win: &Window) -> adw::NavigationPage {
     let grid = gtk::FlowBox::builder().max_children_per_line(4).min_children_per_line(4).selection_mode(gtk::SelectionMode::None).homogeneous(true).build();
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     buttons.set_halign(gtk::Align::Center);
-    let no = gtk::Button::builder().label("They don't match").css_classes(["destructive-action", "pill"]).build();
-    let yes = gtk::Button::builder().label("They match").css_classes(["suggested-action", "pill"]).build();
+    let no = gtk::Button::builder().label(crate::i18n::t("They don't match")).css_classes(["destructive-action", "pill"]).build();
+    let yes = gtk::Button::builder().label(crate::i18n::t("They match")).css_classes(["suggested-action", "pill"]).build();
     buttons.append(&no);
     buttons.append(&yes);
     compare.append(&title);

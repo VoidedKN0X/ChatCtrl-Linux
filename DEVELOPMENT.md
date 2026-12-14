@@ -1,0 +1,43 @@
+# Developing ChatCtrl for Linux
+
+## Build here, install on the phone
+
+```sh
+scripts/make-sysroot.sh          # once: the phone's libraries (Alpine aarch64), no root needed
+scripts/build-phone.sh --release --features maps,calls   # cross-build for the phone
+scripts/build-webkit.sh          # once: the call engine (WebKitGTK with WebRTC), takes a while
+PHONE=user@172.16.42.1 scripts/install-webkit.sh   # once: put it in /opt/chatctrl/webkit (sudo)
+PHONE=user@172.16.42.1 scripts/install-phone.sh    # build + install into the phone's ~/.local
+cargo run                        # run on this computer (x86_64) for testing
+```
+
+## Test builds
+
+Test and measuring hooks exist only in builds with the `testhooks` feature (off by default, never
+used by `scripts/make-release.sh` or `scripts/install-phone.sh`):
+
+```sh
+scripts/build-phone.sh --profile phonetest --features maps,calls,testhooks
+CHATCTRL_TEST=1 HOME=/tmp/t XDG_DATA_HOME=/tmp/t/data XDG_CONFIG_HOME=/tmp/t/config XDG_CACHE_HOME=/tmp/t/cache chatctrl
+```
+
+A test instance has its own app ID and keyring items and never touches your account;
+`CHATCTRL_TAB=explore`, `CHATCTRL_PAGE=settings|you|security|devices|link|new-chat|bubbles|room:<id>` and
+`CHATCTRL_ROOM_OPEN=details|people|search|gallery|stickers|poll|location|actions` open screens
+directly for checking (`CHATCTRL_ROOM_OPEN=frames` scrolls the chat under the blurred composer and
+prints the frame times; `CTRL_BLUR=0` turns the blur off, `CTRL_BLUR_RADIUS=<px>` scales it).
+`CHATCTRL_TEST_LOGIN="http://127.0.0.1:8008 user password"` signs a test instance in with a password
+(a local Synapse 1.114+ has the Simplified Sliding Sync ChatCtrl needs), `CHATCTRL_TEST_FRAMES=12`
+scrolls the chat list after 12 s and prints the frame times, `CHATCTRL_AUTO=ok` answers the next
+dialog, `CHATCTRL_CALL_DEBUG=1` turns on the call page's web inspector.
+
+Needs Rust (rustup, target `aarch64-unknown-linux-musl`), clang and lld on this computer.
+Calls run inside ChatCtrl's window in its own WebKitGTK 2.54 with WebRTC, built by
+`scripts/build-webkit.sh` (Alpine's WebKitGTK has no WebRTC, and its GStreamer lacks
+`webrtcbin`, so ChatCtrl ships those with libnice 0.1.24 in `/opt/chatctrl/webkit`, apart
+from the system's). Check it (test builds) with `CHATCTRL_WEBRTC_SELFTEST=1 chatctrl` (two connections
+talk to each other: ICE, DTLS, SRTP, a data channel and the microphone) and
+`CHATCTRL_WEBRTC_SELFTEST=page chatctrl` (loads the bundled Element Call).
+The phone build links dynamically against the phone's musl, GTK 4, libadwaita and friends.
+
+Logging is quiet by default (warnings and errors only); `RUST_LOG=chatctrl=debug` shows more.

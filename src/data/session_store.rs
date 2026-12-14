@@ -87,7 +87,7 @@ fn attributes() -> HashMap<&'static str, &'static str> {
 }
 
 async fn keyring() -> Result<oo7::Keyring> {
-    oo7::Keyring::new().await.context("the keyring (Secret Service) is not available")
+    crate::keyring_open().await.context("the keyring (Secret Service) is not available")
 }
 
 /// Whether the saved sign-in is sealed with the app PIN: with the app lock on, unless

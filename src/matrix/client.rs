@@ -36,6 +36,10 @@ fn common(paths: &SessionPaths) -> ClientBuilder {
             sender_device_trust_requirement: if strict { TrustRequirement::CrossSignedOrLegacy } else { TrustRequirement::Untrusted },
         })
         .sqlite_store_with_cache_path(&paths.data_dir, &paths.cache_dir, Some(&paths.passphrase))
+        // One process uses the stores (pushes from NtfyCtrl reach this same process over D-Bus).
+        // The SDK's default cross-process lock renews a lease in SQLite every 50 ms while held,
+        // which kept the phone awake ~20 times a second even with the window closed.
+        .cross_process_store_config(matrix_sdk::cross_process_lock::CrossProcessLockConfig::SingleProcess)
         .user_agent(USER_AGENT)
         .with_encryption_settings(EncryptionSettings {
             auto_enable_cross_signing: true,

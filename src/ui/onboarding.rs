@@ -145,10 +145,10 @@ fn sign_in_page(win: &Window, pending: PendingLogin) -> adw::NavigationPage {
         let group = adw::PreferencesGroup::builder()
             .description(crate::i18n::t("This server signs you in through its own secure page."))
             .build();
-        let cont = gtk::Button::builder().label("Continue to sign in").css_classes(["suggested-action", "pill"]).build();
+        let cont = gtk::Button::builder().label(crate::i18n::t("Continue to sign in")).css_classes(["suggested-action", "pill"]).build();
         group.add(&cont);
         if d.can_register {
-            let create = gtk::Button::builder().label("Create an account").css_classes(["pill"]).margin_top(12).build();
+            let create = gtk::Button::builder().label(crate::i18n::t("Create an account")).css_classes(["pill"]).margin_top(12).build();
             group.add(&create);
             connect_browser(win, &create, &pending, &busy, Method::OAuth { register: true });
         }
@@ -163,7 +163,7 @@ fn sign_in_page(win: &Window, pending: PendingLogin) -> adw::NavigationPage {
         group.add(&pass);
         page.add(&group);
         let button_group = adw::PreferencesGroup::new();
-        let sign_in = gtk::Button::builder().label("Sign in").css_classes(["suggested-action", "pill"]).build();
+        let sign_in = gtk::Button::builder().label(crate::i18n::t("Sign in")).css_classes(["suggested-action", "pill"]).build();
         button_group.add(&sign_in);
         page.add(&button_group);
         let submit = {
@@ -202,7 +202,7 @@ fn sign_in_page(win: &Window, pending: PendingLogin) -> adw::NavigationPage {
     }
     if d.supports_sso && !d.supports_oauth {
         let group = adw::PreferencesGroup::new();
-        let sso = gtk::Button::builder().label("Continue with single sign-on").css_classes(["pill"]).build();
+        let sso = gtk::Button::builder().label(crate::i18n::t("Continue with single sign-on")).css_classes(["pill"]).build();
         group.add(&sso);
         connect_browser(win, &sso, &pending, &busy, Method::Sso);
         page.add(&group);

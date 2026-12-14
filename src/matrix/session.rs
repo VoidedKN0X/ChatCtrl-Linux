@@ -48,7 +48,34 @@ pub async fn restore(stored: StoredSession) -> Result<Arc<Session>> {
     keep_tokens_saved(&client, stored);
     let sync = Arc::new(SyncService::builder(client.clone()).build().await.context("starting sync")?);
     sync.start().await;
+    keep_syncing(&sync);
     Ok(Arc::new(Session { client, sync, paths, spaces: tokio::sync::OnceCell::new() }))
+}
+
+/// The sync service stops on an error (the server down, a bad gateway, no network): start it
+/// again after a growing pause (5 s up to 5 minutes), as Android's sync supervisor does. Only
+/// errors are retried; a sync stopped on purpose (resting for push, the app lock) stays stopped.
+fn keep_syncing(sync: &Arc<SyncService>) {
+    use matrix_sdk_ui::sync_service::State;
+    let weak = Arc::downgrade(sync);
+    let mut states = sync.state();
+    tokio::spawn(async move {
+        let mut pause = 5u64;
+        while let Some(state) = states.next().await {
+            match state {
+                State::Error(_) | State::Offline => {
+                    tokio::time::sleep(std::time::Duration::from_secs(pause)).await;
+                    pause = (pause * 2).min(300);
+                    let Some(sync) = weak.upgrade() else { break };
+                    if matches!(sync.state().get(), State::Error(_) | State::Offline) {
+                        sync.start().await;
+                    }
+                }
+                State::Running => pause = 5,
+                _ => {}
+            }
+        }
+    });
 }
 
 /// OAuth servers rotate tokens: save the new ones so the next start can restore the session.
@@ -58,6 +85,17 @@ fn keep_tokens_saved(client: &Client, stored: StoredSession) {
     tokio::spawn(async move {
         let mut stored = stored;
         while let Ok(change) = changes.recv().await {
+            if let matrix_sdk::SessionChange::UnknownToken(_) = change {
+                // The server ended this sign-in (signed out elsewhere, or the token expired): the
+                // saved sign-in is useless now, so it goes and you're asked to sign in again.
+                let _ = session_store::clear().await;
+                gtk::glib::MainContext::default().invoke(|| {
+                    if let Some(w) = crate::ui::window::Window::current() {
+                        w.session_ended();
+                    }
+                });
+                break;
+            }
             if !matches!(change, matrix_sdk::SessionChange::TokensRefreshed) {
                 continue;
             }

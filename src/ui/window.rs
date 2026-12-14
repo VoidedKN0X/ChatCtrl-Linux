@@ -56,6 +56,7 @@ impl Window {
             .height_request(294)
             .content(&toasts)
             .build();
+        #[cfg(feature = "testhooks")]
         if crate::test_mode() {
             win.set_title(Some("ChatCtrl (test)"));
         }
@@ -185,7 +186,9 @@ impl Window {
 
     /// A chat page: in the right-hand pane on wide screens, pushed on phones.
     pub fn show_room_page(&self, page: &adw::NavigationPage) {
-        if let Some(pane) = self.0.pane.borrow().as_ref() {
+        // Cloned out first: replacing pages runs handlers that may set the pane again.
+        let pane = self.0.pane.borrow().clone();
+        if let Some(pane) = pane {
             pane.replace(&[page.clone()]);
             return;
         }
@@ -313,7 +316,8 @@ impl Window {
                     this.0.closed_by_lock.set(true);
                     this.show_lock();
                 }
-                Ok(Loaded::None) if crate::test_mode() && std::env::var("CHATCTRL_TEST_LOGIN").is_ok() => this.test_login(),
+                #[cfg(feature = "testhooks")]
+                Ok(Loaded::None) if crate::test_mode() && crate::hook!("CHATCTRL_TEST_LOGIN").is_ok() => this.test_login(),
                 Ok(Loaded::None) => this.show_onboarding(),
                 Err(e) => {
                     tracing::warn!("keyring: {e:#}");
@@ -326,8 +330,9 @@ impl Window {
 
     /// Test instances only (CHATCTRL_TEST=1): CHATCTRL_TEST_LOGIN="server user password" signs in
     /// with a password, for checking screens against a local test homeserver.
+    #[cfg(feature = "testhooks")]
     fn test_login(&self) {
-        let v = std::env::var("CHATCTRL_TEST_LOGIN").unwrap_or_default();
+        let v = crate::hook!("CHATCTRL_TEST_LOGIN").unwrap_or_default();
         let parts: Vec<String> = v.split_whitespace().map(str::to_string).collect();
         if parts.len() != 3 {
             self.show_onboarding();
@@ -365,6 +370,17 @@ impl Window {
                 Ok(s) => {
                     this.0.session.replace(Some(s.clone()));
                     this.start_notifications(s.clone());
+                    // The network came back: sync again now rather than after the retry pause.
+                    {
+                        let weak = std::sync::Arc::downgrade(&s);
+                        gtk::gio::NetworkMonitor::default().connect_network_changed(move |_, up| {
+                            use matrix_sdk_ui::sync_service::State;
+                            let Some(s) = weak.upgrade() else { return };
+                            if up && matches!(s.sync.state().get(), State::Error(_) | State::Offline) {
+                                rt::rt().spawn(async move { s.sync.start().await });
+                            }
+                        });
+                    }
                     crate::ui::verify::listen_incoming(&this, &s);
                     crate::notify::push::start(&s);
                     let client = s.client.clone();
@@ -407,12 +423,25 @@ impl Window {
     /// CHATCTRL_PAGE=settings|you|security|devices|link|new-chat|create-room|bubbles|lock-setup:
     /// opens that screen at start (for checking screens on a device).
     fn open_test_page(&self) {
-        let Ok(page) = std::env::var("CHATCTRL_PAGE") else { return };
+        let Ok(page) = crate::hook!("CHATCTRL_PAGE") else { return };
         let Some(s) = self.session() else { return };
         let w = self.clone();
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || {
             crate::ui::you::open_named(&w, s, &page);
         });
+    }
+
+    /// The server ended the sign-in: stop syncing, forget it and sign in again.
+    pub fn session_ended(&self) {
+        if let Some(s) = self.session() {
+            let s2 = s.clone();
+            rt::rt().spawn(async move {
+                s2.sync.stop().await;
+                s2.paths.delete_all();
+            });
+        }
+        self.signed_out();
+        self.toast(t("You were signed out. Please sign in again."));
     }
 
     pub fn signed_out(&self) {

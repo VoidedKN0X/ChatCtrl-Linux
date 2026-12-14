@@ -175,12 +175,6 @@ pub fn choice_row<T: Clone + PartialEq + 'static>(title: &str, options: Vec<(T, 
     r
 }
 
-/// A row of filter chips (toggle buttons), one selected.
-pub fn chips<T: Clone + PartialEq + 'static>(items: Vec<(T, String)>, selected: Option<T>, on: impl Fn(T) + 'static) -> gtk::ScrolledWindow {
-    let b = chip_row(items, selected, on);
-    gtk::ScrolledWindow::builder().child(&b).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).propagate_natural_height(true).build()
-}
-
 /// The chips without their own scrolling.
 pub fn chip_row<T: Clone + PartialEq + 'static>(items: Vec<(T, String)>, selected: Option<T>, on: impl Fn(T) + 'static) -> gtk::Box {
     let b = hbox(8);
@@ -232,20 +226,6 @@ pub fn flat(text: &str, on: impl Fn(&gtk::Button) + 'static) -> gtk::Button {
     b
 }
 
-/// A box of buttons that wraps to the next line.
-pub fn flow() -> gtk::FlowBox {
-    gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).column_spacing(8).row_spacing(8).homogeneous(false).max_children_per_line(4).build()
-}
-
-pub fn code(text: &str, remove: bool) -> gtk::Label {
-    let l = label(text, &["code"]);
-    if remove {
-        l.add_css_class("remove");
-    }
-    l.set_selectable(true);
-    l
-}
-
 pub fn spinner() -> adw::Spinner {
     let s = adw::Spinner::new();
     s.set_size_request(32, 32);
@@ -291,11 +271,6 @@ pub fn sheet_h(parent: &impl IsA<gtk::Widget>, title: &str, content: &impl IsA<g
     (d, hb)
 }
 
-pub fn entry_row(title: &str, text: &str) -> adw::EntryRow {
-    let e = adw::EntryRow::builder().title(title).text(text).build();
-    e
-}
-
 /// A multi-line text field with a title and a note below (the DNS server lists, client IDs).
 pub fn text_area(text: &str, mono: bool, min_lines: i32) -> (gtk::Frame, gtk::TextView) {
     let tv = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).top_margin(10).bottom_margin(10).left_margin(12).right_margin(12).accepts_tab(false).build();
@@ -326,20 +301,12 @@ pub fn copy(text: &str) {
     }
 }
 
-/// A short label that never wraps (numbers next to a row).
-pub fn nowrap(text: &str, classes: &[&str]) -> gtk::Label {
-    let l = gtk::Label::new(Some(text));
-    for c in classes {
-        l.add_css_class(c);
-    }
-    l
-}
-
 /// For checking flows on a device: CHATCTRL_AUTO=ok answers the next dialog with "ok" after 3 seconds.
 pub fn auto_respond(d: &adw::AlertDialog) {
-    if std::env::var("CHATCTRL_AUTO").as_deref() != Ok("ok") {
+    if crate::hook!("CHATCTRL_AUTO").as_deref() != Ok("ok") {
         return;
     }
+    #[cfg(feature = "testhooks")]
     unsafe { std::env::remove_var("CHATCTRL_AUTO") };
     let d = d.clone();
     glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || {
@@ -418,11 +385,6 @@ fn page_with(title: &str, show_title: bool, content: &impl IsA<gtk::Widget>) -> 
     tv.set_content(Some(content));
     let p = adw::NavigationPage::builder().title(title).child(&tv).build();
     (p, hb, tv)
-}
-
-/// A toast on the nearest overlay of [w].
-pub fn toast(w: &impl IsA<gtk::Widget>, text: &str) {
-    crate::ui::util::toast(w, text);
 }
 
 /// Shows [back] only where there is a page to go back to (not on a first page or in the chat pane);

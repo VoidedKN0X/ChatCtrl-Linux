@@ -383,7 +383,8 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     // Invites (n) on its chip.
     {
         let (client, chips, ic) = (session.client.clone(), chips.clone(), invites_count.clone());
-        glib::timeout_add_seconds_local(3, move || {
+        let chips2 = chips.clone();
+        util::every_while_mapped(&chips2, 3, move || {
             let n = client.invited_rooms().len();
             if n != ic.get() {
                 ic.set(n);
@@ -391,7 +392,6 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
                     last.set_label(&if n > 0 { f("Invites ({n})", &[("n", &n)]) } else { t("Invites").to_string() });
                 }
             }
-            glib::ControlFlow::Continue
         });
     }
 
@@ -412,10 +412,7 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
         scrolled.vadjustment().connect_value_changed(move |_| u3());
         let u4 = u.clone();
         search.connect_visible_notify(move |_| u4());
-        glib::timeout_add_seconds_local(3, move || {
-            u();
-            glib::ControlFlow::Continue
-        });
+        util::every_while_mapped(&scrolled, 3, move || u());
     }
 
     let banners = vbox(6);
@@ -737,8 +734,11 @@ impl Hero {
         inner.set_valign(gtk::Align::Center);
         inner.append(&value);
         inner.append(&gtk::Label::builder().label(t("Unread")).css_classes(["hero-label"]).build());
+        // The glow: the lit arc again, blurred 14 dp under the ring (Compose's blur on a copy).
+        let sh2 = shown.clone();
+        let glow = crate::ui::glow::Glow::new(&area, 14.0, move |cr, w, h| draw_glow(cr, w, h, sh2.get()));
         let o = gtk::Overlay::new();
-        o.set_child(Some(&area));
+        o.set_child(Some(&glow));
         o.add_overlay(&inner);
         o.set_halign(gtk::Align::Center);
         let line = gtk::Label::builder().css_classes(["hero-line"]).build();
@@ -772,6 +772,24 @@ impl Hero {
     }
 }
 
+/// What the glow blurs: the lit arc at 55% (dark) or 35% (light), as Pulse.kt's blurred copy.
+fn draw_glow(cr: &gtk::cairo::Context, w: i32, h: i32, frac: f64) {
+    use std::f64::consts::{FRAC_PI_2, TAU};
+    const STROKE: f64 = 18.0;
+    if frac <= 0.0 {
+        return;
+    }
+    let pal = crate::theme::palette();
+    let (cx, cy) = (w as f64 / 2.0, h as f64 / 2.0);
+    let r = w.min(h) as f64 / 2.0 - (STROKE / 2.0 + 8.0);
+    let a = if pal.dark { 0.55 } else { 0.35 };
+    cr.set_source_rgba(pal.accent.0 as f64, pal.accent.1 as f64, pal.accent.2 as f64, a);
+    cr.set_line_width(STROKE);
+    cr.set_line_cap(gtk::cairo::LineCap::Round);
+    cr.arc(cx, cy, r, -FRAC_PI_2, -FRAC_PI_2 + frac * TAU);
+    let _ = cr.stroke();
+}
+
 fn draw_ring(cr: &gtk::cairo::Context, w: i32, h: i32, frac: f64) {
     use std::f64::consts::{FRAC_PI_2, TAU};
     const STROKE: f64 = 18.0;
@@ -790,15 +808,6 @@ fn draw_ring(cr: &gtk::cairo::Context, w: i32, h: i32, frac: f64) {
     }
     let start = -FRAC_PI_2;
     let light = pal.accent.lerp(crate::theme::Rgb(1.0, 1.0, 1.0), 0.45);
-    // The glow: wide, faint strokes under the ring, in place of Compose's 14dp blur.
-    let glow = if pal.dark { 0.55 } else { 0.35 };
-    cr.set_line_cap(gtk::cairo::LineCap::Round);
-    for (extra, a) in [(26.0, 0.10), (16.0, 0.16), (8.0, 0.24)] {
-        set(pal.accent, glow * a);
-        cr.set_line_width(STROKE + extra);
-        cr.arc(cx, cy, r, start, start + sweep);
-        let _ = cr.stroke();
-    }
     // Drawn in short pieces so the colour runs along the ring: accent, lighter halfway round, accent.
     cr.set_line_width(STROKE);
     let n = (frac * 120.0).ceil().max(1.0) as usize;

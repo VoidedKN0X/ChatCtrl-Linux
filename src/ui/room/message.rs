@@ -13,7 +13,7 @@ use matrix_sdk::ruma::events::room::message::MessageType;
 use matrix_sdk::ruma::events::room::MediaSource;
 use matrix_sdk::ruma::events::sticker::StickerMediaSource;
 use matrix_sdk_ui::timeline::{
-    EventSendState, EventTimelineItem, LiveLocationState, MsgLikeKind, PollState, TimelineDetails, TimelineItemKind,
+    EventSendState, EventTimelineItem, LiveLocationState, MsgLikeKind, TimelineDetails, TimelineItemKind,
     VirtualTimelineItem,
 };
 
@@ -78,7 +78,6 @@ pub fn build(ctx: &Rc<Ctx>, item: &Item, pos: u32) -> gtk::Widget {
             let last = !next.as_ref().and_then(|n| n.as_event()).is_some_and(|n| same_run(ev, n));
             message_row(ctx, ev, first, last)
         }
-        _ => gtk::Box::new(gtk::Orientation::Vertical, 0).upcast(),
     }
 }
 
@@ -731,9 +730,4 @@ fn link_preview(ctx: &Rc<Ctx>, into: &gtk::Box, url: String) {
         PREVIEWS.with(|c| c.borrow_mut().insert(url, p.clone()));
         fill(&p);
     });
-}
-
-/// For the read-only poll view of [PollState] in other places.
-pub fn poll_question(p: &PollState) -> String {
-    p.results().question
 }

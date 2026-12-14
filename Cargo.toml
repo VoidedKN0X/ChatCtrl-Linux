@@ -12,6 +12,9 @@ maps = ["dep:shumate"]
 # Calls (Element Call via the chatctrl-call QtWebEngine helper, MatrixRTC).
 # In-app calls: a private WebKitGTK with WebRTC in /opt/chatctrl/webkit (scripts/install-webkit.sh).
 calls = ["dep:webkit6"]
+# Test and measuring hooks (CHATCTRL_TEST, CHATCTRL_PAGE, frame timing, the call self-test…) for
+# checking screens on a device. Off in release builds; never enabled by the release scripts.
+testhooks = []
 
 [dependencies]
 webkit6 = { version = "0.6.1", features = ["v2_50"], optional = true }

@@ -38,8 +38,6 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
   border: 1px solid var(--ctrl-bar-edge);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
-/* No blur (Reduce transparency, cairo, slow frames): the solid bar tone (blurbar.rs). */
-.ctrl-tabbar.solid { background: var(--ctrl-highest); }
 /* What a floating bar blurs gets the page colour, as Haze's backgroundColor does (blurbar.rs). */
 .ctrl-blur-source { background-color: var(--window-bg-color); }
 .ctrl-tab { min-width: 48px; min-height: 48px; padding: 0; margin: 6px 0; border-radius: 999px; background: transparent; color: var(--ctrl-muted); box-shadow: none; transition: background 200ms, color 200ms; }
@@ -219,10 +217,14 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 
 /* Composer: a floating island, as on Android. */
 .composer-island {
-  margin: 6px 12px 10px 12px; padding: 4px 6px; border-radius: 26px;
-  background: var(--card-bg-color);
-  border: none;
+  margin: 6px 12px 10px 12px; padding: 4px 6px; border-radius: 22px;
+  background: var(--ctrl-surface);
+  border: 1px solid var(--ctrl-border);
 }
+/* Over the timeline, the island is the surface at 92% over a 20 dp blur of what scrolls under it
+   (glassIsland); solid without blur (Reduce transparency, cairo, slow frames: blurbar.rs). */
+.composer-dock > .composer-island { background: alpha(var(--ctrl-surface), 0.92); }
+.composer-dock.solid > .composer-island { background: var(--ctrl-surface); }
 .composer-field textview, .composer-field text { background: none; }
 .mode-bar { padding: 4px 6px 0 12px; }
 .send-button { min-width: 40px; min-height: 40px; }

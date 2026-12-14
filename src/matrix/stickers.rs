@@ -30,8 +30,6 @@ pub struct Sticker {
 
 #[derive(Clone, Debug)]
 pub struct Pack {
-    /// "mine" for your own pack, otherwise room ID + "|" + state key.
-    pub key: String,
     pub name: String,
     pub own: bool,
     pub stickers: Vec<Sticker>,
@@ -92,7 +90,7 @@ async fn room_packs(room: &Room, only: Option<&[String]>) -> Vec<(String, Value)
 pub async fn packs(client: &Client, room: Option<&Room>) -> Vec<Pack> {
     let mut out = Vec::new();
     let mine = account_json(client, USER).await;
-    out.push(Pack { key: "mine".into(), name: "".into(), own: true, stickers: parse_images(&mine) });
+    out.push(Pack { name: "".into(), own: true, stickers: parse_images(&mine) });
     let enabled = account_json(client, ENABLED).await;
     let mut seen = std::collections::HashSet::new();
     if let Some(rooms) = enabled.get("rooms").and_then(|r| r.as_object()) {
@@ -102,9 +100,9 @@ pub async fn packs(client: &Client, room: Option<&Room>) -> Vec<Pack> {
             let keys: Vec<String> = keys.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
             for (key, content) in room_packs(&r, Some(&keys)).await {
                 let k = format!("{room_id}|{key}");
-                if seen.insert(k.clone()) {
+                if seen.insert(k) {
                     let name = content.pointer("/pack/display_name").and_then(|n| n.as_str()).map(str::to_string).or_else(|| r.cached_display_name().map(|n| n.to_string())).unwrap_or_else(|| key.clone());
-                    out.push(Pack { key: k, name, own: false, stickers: parse_images(&content) });
+                    out.push(Pack { name, own: false, stickers: parse_images(&content) });
                 }
             }
         }
@@ -112,9 +110,9 @@ pub async fn packs(client: &Client, room: Option<&Room>) -> Vec<Pack> {
     if let Some(room) = room {
         for (key, content) in room_packs(room, None).await {
             let k = format!("{}|{key}", room.room_id());
-            if seen.insert(k.clone()) {
+            if seen.insert(k) {
                 let name = content.pointer("/pack/display_name").and_then(|n| n.as_str()).map(str::to_string).unwrap_or_default();
-                out.push(Pack { key: k, name, own: false, stickers: parse_images(&content) });
+                out.push(Pack { name, own: false, stickers: parse_images(&content) });
             }
         }
     }
@@ -151,7 +149,7 @@ async fn save_mine(client: &Client, pack: Value) -> Result<()> {
 /// Adds a picture that is already on a homeserver (a sticker someone sent) to your own pack.
 pub async fn add_existing(client: &Client, url: &str, body: &str, info: Value) -> Result<()> {
     if !url.starts_with("mxc://") {
-        bail!("Couldn't add the sticker");
+        bail!("{}", crate::i18n::t("Couldn't add the sticker"));
     }
     let mut pack = account_json(client, USER).await;
     if !pack.is_object() {
@@ -170,10 +168,10 @@ pub async fn add_existing(client: &Client, url: &str, body: &str, info: Value) -
 /// Uploads a picture from the phone (pack pictures are never encrypted) into your own pack.
 pub async fn add_file(client: &Client, data: Vec<u8>, mime: &str, name: &str, width: u32, height: u32) -> Result<()> {
     if !mime.starts_with("image/") {
-        bail!("That file isn't a picture");
+        bail!("{}", crate::i18n::t("That file isn't a picture"));
     }
     if data.len() > MAX_BYTES {
-        bail!("That picture is too big for a sticker (2 MB at most)");
+        bail!("{}", crate::i18n::t("That picture is too big for a sticker (2 MB at most)"));
     }
     let m: mime::Mime = mime.parse()?;
     let size = data.len();

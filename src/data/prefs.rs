@@ -130,7 +130,13 @@ pub fn save(p: &Prefs) {
         let _ = std::fs::create_dir_all(dir);
     }
     if let Ok(json) = serde_json::to_vec_pretty(p) {
-        let _ = std::fs::write(path, json);
+        // Only for you: it holds the ntfy topic, which is enough to read ChatCtrl's pushes.
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        if let Ok(mut f) = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&path) {
+            let _ = f.write_all(&json);
+        }
+        let _ = std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600));
     }
     *CACHE.lock().unwrap() = Some(p.clone());
     set_autostart(p.background && p.notifications);
@@ -166,7 +172,7 @@ pub fn set_autostart(on: bool) {
         let _ = std::fs::remove_file(file);
         return;
     }
-    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "chatctrl".into());
+    let exe = crate::exe_path();
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::write(
         file,

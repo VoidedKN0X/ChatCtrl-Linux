@@ -78,7 +78,6 @@ pub struct Ctx {
     pub members: RefCell<HashMap<OwnedUserId, Member>>,
     pub store: gio::ListStore,
     pub list: gtk::ListView,
-    pub scrolled: gtk::ScrolledWindow,
     pub stack: gtk::Stack,
     pub composer: RefCell<Option<Rc<composer::Composer>>>,
     pub bottom: gtk::Box,
@@ -487,7 +486,6 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         members: RefCell::new(HashMap::new()),
         store: store.clone(),
         list: list.clone(),
-        scrolled: scrolled.clone(),
         stack: stack.clone(),
         composer: RefCell::new(None),
         bottom: vbox(0),
@@ -571,6 +569,28 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     to_bottom.set_margin_end(14);
     to_bottom.set_margin_bottom(14);
     overlay.add_overlay(&to_bottom);
+    // The composer floats over the timeline, which scrolls on under it, blurred (glassIsland: 20 dp,
+    // the surface at 92%). The timeline keeps room at its end for it, so the last message clears it.
+    ctx.bottom.add_css_class("composer-dock");
+    let dock = crate::ui::blurbar::BlurBar::new(&ctx.bottom, &stack, 22.0, true);
+    dock.set_valign(gtk::Align::End);
+    overlay.add_overlay(&dock);
+    {
+        let (list, to_bottom, dock2) = (list.clone(), to_bottom.clone(), dock.clone());
+        overlay.connect_get_child_position(move |o, w| {
+            if w == dock2.upcast_ref::<gtk::Widget>() {
+                let (_, h, _, _) = w.measure(gtk::Orientation::Vertical, o.width());
+                if list.margin_bottom() != h {
+                    let (list, to_bottom) = (list.clone(), to_bottom.clone());
+                    glib::idle_add_local_once(move || {
+                        list.set_margin_bottom(h);
+                        to_bottom.set_margin_bottom(h + 14);
+                    });
+                }
+            }
+            None
+        });
+    }
 
     // ---- header
     // CtrlSubBar: the square back button, then the room's picture and name on the left.
@@ -638,7 +658,6 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     toolbar.add_top_bar(&header);
     toolbar.add_top_bar(&ctx.banners);
     toolbar.set_content(Some(&overlay));
-    toolbar.add_bottom_bar(&ctx.bottom);
     let page = adw::NavigationPage::builder().title(if focus.thread.is_some() { t("Thread") } else { &name }).child(&toolbar).build();
     ctx.page.replace(Some(page.clone()));
 
@@ -732,7 +751,7 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     ctx.load(focus);
     // CHATCTRL_ROOM_OPEN=details|people|search|gallery|stickers|poll|location|actions: opens that
     // screen of the chat (for checking screens on a device).
-    if let Ok(what) = std::env::var("CHATCTRL_ROOM_OPEN") {
+    if let Ok(what) = crate::hook!("CHATCTRL_ROOM_OPEN") {
         let ctx = ctx.clone();
         glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || match what.as_str() {
             "details" => details::open(&ctx),
@@ -742,6 +761,9 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
             "stickers" => stickers::open(&ctx),
             "poll" => poll::create(&ctx),
             "location" => crate::ui::location::pick(&ctx),
+            // Scrolls the timeline under the blurred composer and prints the frame times.
+            #[cfg(feature = "testhooks")]
+            "frames" => crate::ui::frametest::schedule(&ctx.stack, "CHATCTRL_ROOM_FRAMES"),
             w if w.starts_with("send:") || w.starts_with("reply:") || w.starts_with("edit:") || w == "react" || w == "vote" => {
                 let n = ctx.store.n_items();
                 let last_other = (0..n).rev().filter_map(|i| ctx.event_at(i)).find(|i| i.as_event().is_some_and(|e| !e.is_own() && e.content().as_msglike().is_some()));

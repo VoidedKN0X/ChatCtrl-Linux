@@ -24,8 +24,10 @@ pub fn empty_pane() -> adw::NavigationPage {
 }
 
 fn set_wide(win: &Window, wide: bool) {
-    WIDE.with(|w| {
-        if let Some((list, pane_box, pane)) = w.borrow().as_ref() {
+    // Cloned out first: the calls below run handlers that may come back here.
+    let parts = WIDE.with(|w| w.borrow().clone());
+    {
+        if let Some((list, pane_box, pane)) = parts.as_ref() {
             // On a phone the chat list takes the whole width; beside the pane it keeps its own.
             list.set_hexpand(!wide);
             pane_box.set_visible(wide);
@@ -34,7 +36,7 @@ fn set_wide(win: &Window, wide: bool) {
                 pane.replace(&[empty_pane()]);
             }
         }
-    });
+    }
 }
 
 /// The floating tab bar (CtrlBottomBar): a pill only as wide as its tabs, centred, in the see-through
@@ -154,26 +156,23 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     }
 
     // CHATCTRL_TAB=explore opens that tab at start (for checking screens on a device).
-    if let Ok(tab) = std::env::var("CHATCTRL_TAB") {
+    if let Ok(tab) = crate::hook!("CHATCTRL_TAB") {
         stack.set_visible_child_name(&tab);
     }
 
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&stack));
-    // The bar floats over the list with the list blurred behind it (blurbar.rs).
-    // What the bar blurs gets the page colour, so nothing sharp shows through the blur.
-    stack.add_css_class("ctrl-blur-source");
-    let bar_blur = crate::ui::blurbar::BlurBar::new(&tabbar, &stack, 999.0, false);
-    bar_blur.set_halign(gtk::Align::Center);
-    bar_blur.set_valign(gtk::Align::End);
-    overlay.add_overlay(&bar_blur);
+    // The bar floats over the list in the 42% bar tone, unblurred, as on Android (ChatCtrl's
+    // islandBar has no haze source there).
+    tabbar.set_halign(gtk::Align::Center);
+    tabbar.set_valign(gtk::Align::End);
+    overlay.add_overlay(&tabbar);
     overlay.add_overlay(&new_chat);
     // CHATCTRL_TEST_FRAMES=12 (test instances): after 12 s, scrolls the list for 4 s and prints the
     // frame times (with or without blur: CTRL_BLUR=0).
+    #[cfg(feature = "testhooks")]
     if crate::test_mode() {
-        if let Some(secs) = std::env::var("CHATCTRL_TEST_FRAMES").ok().and_then(|v| v.parse().ok()) {
-            crate::ui::frametest::schedule(&stack, secs);
-        }
+        crate::ui::frametest::schedule(&stack, "CHATCTRL_TEST_FRAMES");
     }
 
     let toolbar = adw::ToolbarView::new();

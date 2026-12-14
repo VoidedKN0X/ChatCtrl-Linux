@@ -4,25 +4,151 @@
 use adw::prelude::*;
 use gtk::{gio, glib};
 
-/// Turns an SDK/network error into a sentence (wording from the Android app's Errors.kt).
+/// Turns an SDK/network error into a sentence (wording from the Android app's Errors.kt). Anything
+/// it doesn't recognise is shown as the server said it, without secrets and at most 300 characters.
 pub fn humanize(err: &anyhow::Error) -> String {
+    use crate::i18n::t;
     let text = format!("{err:#}");
     let lower = text.to_lowercase();
-    if lower.contains("m_forbidden") || lower.contains("invalid username or password") {
-        crate::i18n::t("Wrong username or password.").into()
+    if lower.contains("m_forbidden") || lower.contains("invalid username or password") || lower.contains("invalid password") {
+        t("Wrong username or password.").into()
+    } else if lower.contains("m_user_deactivated") {
+        t("This account has been deactivated.").into()
+    } else if lower.contains("m_limit_exceeded") || lower.contains("429") && lower.contains("too many") {
+        t("Too many attempts. Wait a moment and try again.").into()
     } else if lower.contains("cancelled") || lower.contains("canceled") {
-        crate::i18n::t("Sign-in was cancelled.").into()
+        t("Sign-in was cancelled.").into()
     } else if lower.contains("certificate") {
-        crate::i18n::t("The server's TLS certificate isn't trusted. If it uses your own CA, install that certificate on the phone.").into()
+        t("The server's TLS certificate isn't trusted. If it uses your own CA, install that certificate on the phone.").into()
     } else if lower.contains("sliding sync") || lower.contains("simplified_msc3575") {
-        crate::i18n::t("Your server needs Simplified Sliding Sync (built into Synapse 1.114+).").into()
-    } else if lower.contains("dns") || lower.contains("connect") || lower.contains("could not be reached") {
-        crate::i18n::t("Couldn't reach the server. Check the address and your connection.").into()
+        t("Your server needs Simplified Sliding Sync (built into Synapse 1.114+).").into()
+    } else if lower.contains("dns") || lower.contains("connect") || lower.contains("could not be reached") || lower.contains("error sending request") || lower.contains("timed out") {
+        t("Couldn't reach the server. Check the address and your connection.").into()
     } else if lower.contains("well-known") || lower.contains("not a matrix") || lower.contains("404") {
-        "Couldn't find a Matrix server at that address. Try the full URL, like https://matrix.example.com.".into()
+        t("Couldn't find a Matrix server at that address. Try the full URL, like https://matrix.example.com.").into()
+    } else if text.trim().is_empty() {
+        t("Something went wrong").into()
     } else {
-        text
+        tracing::warn!("{}", redact_secrets(&text));
+        redact_secrets(&text).chars().take(300).collect()
     }
+}
+
+/// Strips anything that looks like a credential from text that may be shown or logged (Errors.kt's
+/// redactSecrets): token=/password= values, JWTs, bearer tokens, Synapse/MAS tokens, user info in URLs.
+pub fn redact_secrets(text: &str) -> String {
+    const KEYS: [&str; 11] = ["access_token", "refresh_token", "id_token", "login_token", "token", "password", "passwd", "passphrase", "secret", "recovery_key", "key"];
+    let mut out = String::with_capacity(text.len());
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let rest: String = chars[i..chars.len().min(i + 40)].iter().collect::<String>().to_lowercase();
+        let word_start = i == 0 || !(chars[i - 1].is_alphanumeric() || chars[i - 1] == '_');
+        // name=value, "name": "value", name: value
+        if word_start {
+            if let Some(k) = KEYS.iter().find(|k| rest.starts_with(**k) && rest[k.len()..].trim_start_matches('"').trim_start().starts_with(['=', ':'])) {
+                let mut j = i + k.chars().count();
+                while j < chars.len() && (chars[j] == '"' || chars[j] == ' ') {
+                    j += 1;
+                }
+                if j < chars.len() && (chars[j] == '=' || chars[j] == ':') {
+                    j += 1;
+                    while j < chars.len() && (chars[j] == ' ' || chars[j] == '"') {
+                        j += 1;
+                    }
+                    out.extend(&chars[i..j]);
+                    let mut v = j;
+                    while v < chars.len() && !matches!(chars[v], '&' | '"' | '\'' | ',' | ';' | '}') && !chars[v].is_whitespace() {
+                        v += 1;
+                    }
+                    if v > j {
+                        out.push('…');
+                    }
+                    i = v;
+                    continue;
+                }
+            }
+            // Bearer tokens.
+            if rest.starts_with("bearer ") {
+                out.push_str("Bearer …");
+                let mut v = i + 7;
+                while v < chars.len() && !chars[v].is_whitespace() {
+                    v += 1;
+                }
+                i = v;
+                continue;
+            }
+            // JWTs and Synapse/MAS tokens (syt_…, mat_…).
+            let token: String = chars[i..].iter().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')).collect();
+            let is_jwt = token.starts_with("eyJ") && token.matches('.').count() >= 2 && token.len() > 20;
+            let is_mx = ["syt_", "syr_", "mat_", "mar_", "mct_", "mcr_"].iter().any(|p| token.starts_with(p)) && token.len() >= 12;
+            if is_jwt || is_mx {
+                out.push('…');
+                i += token.chars().count();
+                continue;
+            }
+        }
+        // user:password@ in URLs.
+        if rest.starts_with("://") {
+            out.push_str("://");
+            i += 3;
+            let host: String = chars[i..].iter().take_while(|c| !c.is_whitespace() && **c != '/').collect();
+            if let Some(at) = host.find('@') {
+                i += host[..=at].chars().count();
+            }
+            continue;
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redact_secrets;
+
+    #[test]
+    fn redacts_credentials() {
+        assert_eq!(redact_secrets("GET /x?access_token=abc123&b=1"), "GET /x?access_token=…&b=1");
+        assert_eq!(redact_secrets(r#"{"password": "hunter2", "user": "a"}"#), r#"{"password": "…", "user": "a"}"#);
+        assert_eq!(redact_secrets("Authorization: Bearer syt_YWxpY2U_abcdefghijk"), "Authorization: Bearer …");
+        assert_eq!(redact_secrets("token syt_YWxpY2U_abcdefghij_1x2y3z leaked"), "token … leaked");
+        assert_eq!(redact_secrets("https://bob:pw@example.org/path"), "https://example.org/path");
+        assert_eq!(redact_secrets("jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.sig ok"), "jwt … ok");
+        assert_eq!(redact_secrets("monkey keyboard: fine"), "monkey keyboard: fine");
+        assert_eq!(redact_secrets("ünïcödé 🎉 שלום"), "ünïcödé 🎉 שלום");
+        assert_eq!(redact_secrets(""), "");
+    }
+}
+
+/// Runs `f` every `secs` seconds while `w` is on screen (mapped); no timer at all while it's hidden,
+/// so a closed window doesn't wake the phone.
+pub fn every_while_mapped(w: &impl IsA<gtk::Widget>, secs: u32, f: impl Fn() + 'static) {
+    let f = std::rc::Rc::new(f);
+    let src: std::rc::Rc<std::cell::RefCell<Option<glib::SourceId>>> = Default::default();
+    let start = {
+        let (f, src) = (f.clone(), src.clone());
+        move || {
+            if src.borrow().is_none() {
+                let f = f.clone();
+                let id = glib::timeout_add_seconds_local(secs, move || {
+                    f();
+                    glib::ControlFlow::Continue
+                });
+                src.replace(Some(id));
+            }
+        }
+    };
+    if w.is_mapped() {
+        start();
+    }
+    w.connect_map(move |_| start());
+    w.connect_unmap(move |_| {
+        if let Some(id) = src.take() {
+            id.remove();
+        }
+    });
 }
 
 pub fn toast(widget: &impl IsA<gtk::Widget>, text: &str) {

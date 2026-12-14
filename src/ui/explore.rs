@@ -93,13 +93,13 @@ fn result_row(win: &Window, session: &Arc<Session>, r: PublicRoomsChunk) -> adw:
     let av = adw::Avatar::new(40, Some(&name), true);
     avatar::set(&av, &session.client, r.avatar_url.clone());
     row.add_prefix(&av);
-    let join = gtk::Button::builder().label("Join").valign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
+    let join = gtk::Button::builder().label(crate::i18n::t("Join")).valign(gtk::Align::Center).css_classes(["pill", "suggested-action"]).build();
     row.add_suffix(&join);
     let target: OwnedRoomOrAliasId = r.canonical_alias.clone().map(Into::into).unwrap_or_else(|| r.room_id.clone().into());
     let (win, session) = (win.clone(), session.clone());
     join.connect_clicked(move |b| {
         b.set_sensitive(false);
-        let (win, session, target, name, b) = (win.clone(), session.clone(), target.clone(), name.clone(), b.clone());
+        let (win, session, target, b) = (win.clone(), session.clone(), target.clone(), b.clone());
         rt::spawn_local(async move {
             let client = session.client.clone();
             let joined = rt::run(async move { client.join_room_by_id_or_alias(&target, &[]).await.map_err(anyhow::Error::from) }).await;

@@ -16,8 +16,11 @@ static RT: OnceLock<Runtime> = OnceLock::new();
 
 pub fn rt() -> &'static Runtime {
     RT.get_or_init(|| {
+        // Two workers are plenty for a chat client (the UI runs on GTK's thread); every extra
+        // worker only adds wake-ups when tasks hop between threads.
         tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(4)
+            .worker_threads(2)
+            .max_blocking_threads(16)
             .thread_name("chatctrl-rt")
             .enable_all()
             .build()

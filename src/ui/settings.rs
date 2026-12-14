@@ -82,16 +82,28 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
     g.add(&switch_row(t("Notifications on this device"), Some(t("Show new messages and invites")), Some("preferences-system-notifications-symbolic"), pr.notifications, {
         let s = session.clone();
         move |on| {
-            prefs::update(|p| p.notifications = on);
-            let s = s.clone();
+            let p = prefs::update(|p| p.notifications = on);
             rt::rt().spawn(async move { crate::data::session_store::apply_sealing().await });
-            let _ = s;
+            crate::set_resident(p.background && on);
+            crate::notify::push::start(&s);
         }
     }));
-    g.add(&switch_row(t("Run in the background"), Some(t("Keep ChatCtrl running when its window is closed and start it at login, so messages and calls reach you")), Some("system-run-symbolic"), pr.background, |on| {
-        prefs::update(|p| p.background = on);
-        rt::rt().spawn(async move { crate::data::session_store::apply_sealing().await });
-    }));
+    let bg_sub = |on: bool| if on { t("Keep ChatCtrl running when its window is closed and start it at login, so messages and calls reach you") } else { t("Off: ChatCtrl quits when you close it and doesn't start at login, so no messages or calls reach you until you open it") };
+    let bg_row = switch_row(t("Run in the background"), Some(bg_sub(pr.background)), Some("system-run-symbolic"), pr.background, {
+        let s = session.clone();
+        move |on| {
+            prefs::update(|p| p.background = on);
+            rt::rt().spawn(async move { crate::data::session_store::apply_sealing().await });
+            // Autostart (prefs::save), staying resident and the NtfyCtrl hand-over follow the switch.
+            crate::set_resident(on && prefs::load().notifications);
+            crate::notify::push::start(&s);
+        }
+    });
+    {
+        let r = bg_row.clone();
+        bg_row.connect_active_notify(move |row| r.set_subtitle(&gtk::glib::markup_escape_text(bg_sub(row.is_active()))));
+    }
+    g.add(&bg_row);
     // Delivery: a constant connection, or instant push through ntfy.
     let status = crate::notify::push::status();
     let delivery_sub = match &status {

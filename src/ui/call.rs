@@ -70,19 +70,19 @@ thread_local! {
 pub fn open(win: &Window, session: Arc<Session>, room: Room, title: String, req: CallRequest) {
     crate::notify::ring_stop();
     if ACTIVE.with(|a| a.borrow().is_some()) {
-        win.toast("You're already in a call");
+        win.toast(crate::i18n::t("You're already in a call"));
         return;
     }
     let status = adw::StatusPage::builder()
         .icon_name("call-start-symbolic")
         .title(&title)
-        .description("Joining the call…")
+        .description(crate::i18n::t("Joining the call…"))
         .build();
     let stack = gtk::Stack::new();
     stack.add_named(&status, Some("wait"));
     let hang = gtk::Button::builder()
         .icon_name("call-stop-symbolic")
-        .tooltip_text("Hang up")
+        .tooltip_text(crate::i18n::t("Hang up"))
         .css_classes(["destructive-action", "circular"])
         .build();
     let header = adw::HeaderBar::new();
@@ -103,7 +103,7 @@ pub fn open(win: &Window, session: Arc<Session>, room: Room, title: String, req:
             let (url, settings, domains) = match prepared {
                 Ok(p) => p,
                 Err(e) => {
-                    win.toast(&format!("{}: {}", "Couldn't start the call", util::humanize(&e)));
+                    win.toast(&format!("{}: {}", crate::i18n::t("Couldn't start the call"), util::humanize(&e)));
                     win.nav().pop();
                     return;
                 }
@@ -115,7 +115,7 @@ pub fn open(win: &Window, session: Arc<Session>, room: Room, title: String, req:
                     ACTIVE.with(|a| a.replace(Some(call)));
                 }
                 Err(e) => {
-                    win.toast(&format!("{}: {e}", "Couldn't open the call screen"));
+                    win.toast(&format!("{}: {e}", crate::i18n::t("Couldn't open the call screen")));
                     win.nav().pop();
                 }
             }
@@ -298,7 +298,7 @@ fn make_view(assets: PathBuf, domains: &[String]) -> (webkit6::WebView, webkit6:
     wk.set_enable_mediasource(true);
     wk.set_media_playback_requires_user_gesture(false);
     wk.set_javascript_can_open_windows_automatically(false);
-    wk.set_enable_developer_extras(std::env::var_os("CHATCTRL_CALL_DEBUG").is_some());
+    wk.set_enable_developer_extras(crate::hook!("CHATCTRL_CALL_DEBUG").is_ok());
 
     let view = webkit6::WebView::builder()
         .network_session(&network)
@@ -335,7 +335,7 @@ impl Call {
                 return false;
             }
             let Some(nav) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>() else { return false };
-            let uri = nav.navigation_action().and_then(|mut a| a.request()).and_then(|r| r.uri()).map(|u| u.to_string()).unwrap_or_default();
+            let uri = nav.navigation_action().and_then(|a| a.request()).and_then(|r| r.uri()).map(|u| u.to_string()).unwrap_or_default();
             if uri.starts_with(&format!("{SCHEME}:")) && kind == webkit6::PolicyDecisionType::NavigationAction {
                 return false;
             }
@@ -349,7 +349,7 @@ impl Call {
         {
             let win = win.clone();
             view.connect_web_process_terminated(move |_, _| {
-                win.toast("The call ended unexpectedly");
+                win.toast(crate::i18n::t("The call ended unexpectedly"));
                 close_screen();
             });
         }
@@ -437,8 +437,9 @@ fn close_screen() {
 /// `CHATCTRL_WEBRTC_SELFTEST=1 chatctrl`: checks the call engine without calling anyone.
 /// Two peer connections in one page connect to each other (ICE, DTLS, SRTP, a data
 /// channel and an audio track), the result is printed and ChatCtrl quits.
+#[cfg(feature = "testhooks")]
 pub fn selftest(app: &adw::Application) {
-    if std::env::var("CHATCTRL_WEBRTC_SELFTEST").as_deref() == Ok("page") {
+    if crate::hook!("CHATCTRL_WEBRTC_SELFTEST").as_deref() == Ok("page") {
         return page_test(app);
     }
     const PAGE: &str = r#"<!doctype html><html><body style="background:#000;color:#fff"><pre id=o></pre><script>
@@ -499,6 +500,7 @@ function say(m){ window.webkit.messageHandlers.chatctrl.postMessage(String(m)); 
 
 /// `CHATCTRL_WEBRTC_SELFTEST=page`: loads the bundled Element Call the way a call does (no
 /// room, no account) and prints the widget API messages it sends.
+#[cfg(feature = "testhooks")]
 fn page_test(app: &adw::Application) {
     let (view, content) = make_view(assets_dir(), &[]);
     let app2 = app.clone();

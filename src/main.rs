@@ -1,6 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! ChatCtrl for Linux phones: a Matrix chat app on GTK4/libadwaita and the Matrix Rust SDK.
 
+/// A test or debug hook from the environment (`CHATCTRL_PAGE`, …): only in builds with the
+/// `testhooks` feature; release builds neither read nor contain them.
+#[macro_export]
+macro_rules! hook {
+    ($name:literal) => {{
+        #[cfg(feature = "testhooks")]
+        let v = std::env::var($name);
+        #[cfg(not(feature = "testhooks"))]
+        let v: Result<String, std::env::VarError> = Err(std::env::VarError::NotPresent);
+        v
+    }};
+}
+
 mod data;
 mod i18n;
 mod matrix;
@@ -20,34 +33,62 @@ static BACKGROUND: AtomicBool = AtomicBool::new(false);
 
 const APP_ID: &str = "com.vknxworks.ChatCtrl";
 
-/// CHATCTRL_TEST=1: a separate instance for testing (its own app ID and keyring items; point
-/// XDG_DATA_HOME, XDG_CONFIG_HOME and XDG_CACHE_HOME at a temporary folder too). It never
-/// touches the account of the ChatCtrl you use.
+/// CHATCTRL_TEST=1 (`testhooks` builds only): a separate instance for testing (its own app ID and
+/// keyring items; point HOME and the XDG folders at a temporary folder too). It never touches the
+/// account of the ChatCtrl you use.
 pub fn test_mode() -> bool {
     static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *T.get_or_init(|| std::env::var_os("CHATCTRL_TEST").is_some())
+    *T.get_or_init(|| hook!("CHATCTRL_TEST").is_ok())
+}
+
+/// The command that starts ChatCtrl, for autostart and NtfyCtrl: the installed
+/// ~/.local/bin/chatctrl when it's there (never "/path (deleted)", which /proc/self/exe gives
+/// while an update replaces the binary), otherwise this binary.
+pub fn exe_path() -> String {
+    let installed = glib::home_dir().join(".local/bin/chatctrl");
+    if installed.is_file() && !test_mode() {
+        return installed.display().to_string();
+    }
+    let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "chatctrl".into());
+    exe.strip_suffix(" (deleted)").unwrap_or(&exe).to_string()
 }
 
 /// The application ID (also the keyring items' "application" attribute).
 pub fn app_id() -> &'static str {
-    if test_mode() { "com.vknxworks.ChatCtrl.Test" } else { APP_ID }
+    #[cfg(feature = "testhooks")]
+    if test_mode() {
+        return "com.vknxworks.ChatCtrl.Test";
+    }
+    APP_ID
+}
+
+/// How long a keyring (Secret Service) call may take before giving up, instead of hanging the
+/// window when the keyring is locked and its prompt never shows.
+pub const KEYRING_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// The keyring, opened and unlocked, or None after [KEYRING_WAIT].
+pub async fn keyring_open() -> Option<oo7::Keyring> {
+    let kr = tokio::time::timeout(KEYRING_WAIT, oo7::Keyring::new()).await.ok()?.ok()?;
+    let _ = tokio::time::timeout(KEYRING_WAIT, kr.unlock()).await;
+    Some(kr)
 }
 
 fn main() -> gtk::glib::ExitCode {
     #[cfg(feature = "calls")]
     ui::call::init_env();
-    #[cfg(feature = "calls")]
-    if std::env::var_os("CHATCTRL_WEBRTC_SELFTEST").is_some() {
+    #[cfg(all(feature = "calls", feature = "testhooks"))]
+    if hook!("CHATCTRL_WEBRTC_SELFTEST").is_ok() {
         // A separate, non-unique app: never touches a running ChatCtrl or its account.
         let app = adw::Application::builder().flags(gio::ApplicationFlags::NON_UNIQUE).build();
         app.connect_activate(ui::call::selftest);
         return app.run_with_args::<&str>(&[]);
     }
+    // Quiet by default: only warnings and errors (RUST_LOG=chatctrl=debug for more).
     tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_env("CHATCTRL_LOG")
-                .unwrap_or_else(|_| "warn,chatctrl=info".into()),
-        )
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+            // The SDK logs expected answers (404 for account data not set yet, …) as errors.
+            "warn,matrix_sdk=off,matrix_sdk_base=off,matrix_sdk_ui=off,matrix_sdk_crypto=off,matrix_sdk_common=off".into()
+        }))
         .init();
     // Start the runtime before any SDK call.
     let _ = rt::rt();
@@ -86,10 +127,15 @@ fn main() -> gtk::glib::ExitCode {
         let win = ui::window::Window::new(app);
         install_actions(app, &win);
         let p = data::prefs::load();
-        if p.background && p.notifications {
-            // Keep running (and notifying) with the window closed.
-            std::mem::forget(app.hold());
-            data::prefs::set_autostart(true);
+        // Keep running (and notifying) with the window closed; the login entry is rewritten too,
+        // so a stale one (an old path) is fixed at every start.
+        set_resident(p.background && p.notifications);
+        data::prefs::set_autostart(p.background && p.notifications);
+        if background && !(p.background && p.notifications) {
+            // Started in the background (an old login entry, a push) with "Run in the background"
+            // off: nothing to do without a window.
+            app.quit();
+            return;
         }
         if !background {
             win.present();
@@ -102,6 +148,29 @@ fn main() -> gtk::glib::ExitCode {
         BACKGROUND.store(true, Ordering::SeqCst);
     }
     app.run_with_args(&args)
+}
+
+thread_local! {
+    static HOLD: std::cell::RefCell<Option<gio::ApplicationHoldGuard>> = const { std::cell::RefCell::new(None) };
+}
+
+/// "Run in the background": on, ChatCtrl stays running with its window closed; off, it quits
+/// when the window is closed (or right away, when the window is already closed).
+pub fn set_resident(on: bool) {
+    let Some(app) = gio::Application::default() else { return };
+    let old = HOLD.with(|h| {
+        let mut h = h.borrow_mut();
+        if on && h.is_none() {
+            *h = Some(app.hold());
+            None
+        } else if !on {
+            h.take()
+        } else {
+            None
+        }
+    });
+    // Dropped outside the borrow: releasing the last hold can quit the app.
+    drop(old);
 }
 
 fn install_actions(app: &adw::Application, win: &ui::window::Window) {
