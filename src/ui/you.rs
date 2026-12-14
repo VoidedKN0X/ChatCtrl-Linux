@@ -226,7 +226,7 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     let about = group(Some(t("About")), None);
     about.add(&nav_row(t("Report a bug"), Some(t("Found a problem or have an idea? Open an issue on GitHub")), Some("dialog-warning-symbolic"), || util::open_uri(ISSUES_URL.into())));
     about.add(&nav_row(t("Source code"), Some("github.com/VoidedKN0X/ChatCtrl-Linux"), Some("text-x-generic-symbolic"), || util::open_uri(REPO_URL.into())));
-    about.add(&nav_row(t("Licence"), Some(t("GNU General Public License v3.0")), Some("emblem-documents-symbolic"), || util::open_uri(LICENCE_URL.into())));
+    about.add(&nav_row(t("Licence"), Some(t("GNU General Public License v3.0")), Some("folder-documents-symbolic"), || util::open_uri(LICENCE_URL.into())));
     content.append(&about);
     let support = gtk::Button::builder().css_classes(["suggested-action", "support-button"]).build();
     support.set_child(Some(&adw::ButtonContent::builder().icon_name("emote-love-symbolic").label(t("Support ChatCtrl")).build()));

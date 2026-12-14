@@ -77,7 +77,7 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
         RecoveryState::Disabled => t("Off. Set up recovery so you don't lose messages if you lose your devices."),
         RecoveryState::Unknown => t("Checking…"),
     };
-    g.add(&row(t("Key storage"), Some(storage), Some(if recovery == RecoveryState::Enabled { "emblem-ok-symbolic" } else { "dialog-warning-symbolic" })));
+    g.add(&row(t("Key storage"), Some(storage), Some(if recovery == RecoveryState::Enabled { "object-select-symbolic" } else { "dialog-warning-symbolic" })));
     match recovery {
         RecoveryState::Disabled => {
             let (w, s) = (win.clone(), session.clone());
@@ -122,7 +122,7 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
     let device_id = session.client.device_id().map(|d| d.to_string()).unwrap_or_default();
     {
         let (w, d) = (win.clone(), device_id.clone());
-        dev.add(&action_row(t("Session ID"), Some(&device_id), Some("fingerprint-symbolic"), move || {
+        dev.add(&action_row(t("Session ID"), Some(&device_id), Some("auth-fingerprint-symbolic"), move || {
             copy(&d);
             w.toast(t("Copied"));
         }));
