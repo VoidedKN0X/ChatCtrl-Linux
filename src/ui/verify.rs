@@ -8,7 +8,6 @@ use crate::rt;
 use crate::ui::{util, window::Window};
 
 pub fn gate_page(win: &Window, _fresh: bool) -> adw::NavigationPage {
-    use crate::i18n::t;
     let page = adw::PreferencesPage::new();
     let status = adw::StatusPage::builder()
         .icon_name("security-high-symbolic")
@@ -49,7 +48,7 @@ pub fn gate_page(win: &Window, _fresh: bool) -> adw::NavigationPage {
     }
 
     let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&adw::HeaderBar::new());
+    toolbar.add_top_bar(&crate::ui::widgets::BackBar::new("", None, None).hb);
     toolbar.set_content(Some(&page));
     adw::NavigationPage::builder().title(crate::i18n::t("Verify")).child(&toolbar).build()
 }
@@ -97,7 +96,7 @@ fn recovery_page(win: &Window) -> adw::NavigationPage {
     entry.connect_entry_activated(move |e| go(e.upcast_ref()));
 
     let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&adw::HeaderBar::new());
+    toolbar.add_top_bar(&crate::ui::widgets::BackBar::new(crate::i18n::t("Recovery key"), None, None).hb);
     toolbar.set_content(Some(&page));
     adw::NavigationPage::builder().title(crate::i18n::t("Recovery key")).child(&toolbar).build()
 }
@@ -138,7 +137,7 @@ pub fn other_device_page(win: &Window) -> adw::NavigationPage {
     stack.add_named(&compare, Some("compare"));
 
     let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&adw::HeaderBar::new());
+    toolbar.add_top_bar(&crate::ui::widgets::BackBar::new(crate::i18n::t("Use another device"), None, None).hb);
     toolbar.set_content(Some(&stack));
     let page = adw::NavigationPage::builder().title(crate::i18n::t("Use another device")).child(&toolbar).build();
 

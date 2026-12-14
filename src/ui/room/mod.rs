@@ -573,36 +573,59 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     overlay.add_overlay(&to_bottom);
 
     // ---- header
-    let header = adw::HeaderBar::new();
-    let title_box = hbox(8);
-    let room_avatar = adw::Avatar::new(32, Some(&name), true);
+    // CtrlSubBar: the square back button, then the room's picture and name on the left.
+    // A plain row rather than a header bar: a header bar keeps its title slot centred, which made the
+    // bar ask for more than a phone's width.
+    let header = hbox(0);
+    header.add_css_class("ctrl-subbar");
+    header.add_css_class("room-bar");
+    let back = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text(t("Back")).css_classes(["square-button"]).valign(gtk::Align::Center).action_name("navigation.pop").build();
+    crate::ui::widgets::auto_back(&header, &back);
+    header.append(&back);
+    let actions = hbox(0);
+    actions.set_valign(gtk::Align::Center);
+    let title_box = hbox(12);
+    // The name and the line under it, on the left (titleLarge, then the mono meta line); they follow the
+    // window title kept in the context, which the rest of the chat updates.
+    let name_l = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["title"]).build();
+    let sub_l = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["subtitle"]).build();
+    title.bind_property("title", &name_l, "label").sync_create().build();
+    title.bind_property("subtitle", &sub_l, "label").sync_create().build();
+    title.bind_property("subtitle", &sub_l, "visible").transform_to(|_, s: String| Some(!s.is_empty())).sync_create().build();
+    let names = vbox(0);
+    names.add_css_class("room-title");
+    names.set_valign(gtk::Align::Center);
+    names.append(&name_l);
+    names.append(&sub_l);
+    let room_avatar = adw::Avatar::new(40, Some(&name), true);
     avatar::set(&room_avatar, &session.client, room.avatar_url());
     if focus.thread.is_none() {
         title_box.append(&room_avatar);
     }
-    title_box.append(&title);
-    let title_button = gtk::Button::builder().child(&title_box).css_classes(["flat"]).build();
-    header.set_title_widget(Some(&title_button));
+    title_box.append(&names);
+    let title_button = gtk::Button::builder().child(&title_box).css_classes(["flat", "room-title-button"]).hexpand(true).halign(gtk::Align::Start).build();
+    header.append(&title_button);
+    header.append(&actions);
     if focus.thread.is_none() {
         let ctx2 = ctx.clone();
         title_button.connect_clicked(move |_| details::open(&ctx2));
-        let info = gtk::Button::builder().icon_name("help-about-symbolic").tooltip_text(t("Room info")).build();
+        let info = gtk::Button::builder().icon_name("help-about-symbolic").css_classes(["flat"]).tooltip_text(t("Room info")).build();
         let ctx2 = ctx.clone();
         info.connect_clicked(move |_| details::open(&ctx2));
-        header.pack_end(&info);
+        actions.prepend(&info);
     }
-    let search_b = gtk::Button::builder().icon_name("system-search-symbolic").tooltip_text(t("Search messages")).build();
+    let search_b = gtk::Button::builder().icon_name("system-search-symbolic").css_classes(["flat"]).tooltip_text(t("Search messages")).build();
     {
         let ctx2 = ctx.clone();
         search_b.connect_clicked(move |_| search::open(&ctx2));
     }
-    header.pack_end(&search_b);
+    actions.prepend(&search_b);
     #[cfg(feature = "calls")]
     if focus.thread.is_none() {
-        let video = gtk::Button::builder().icon_name("camera-web-symbolic").tooltip_text(t("Video call")).build();
-        let voice = gtk::Button::builder().icon_name("call-start-symbolic").tooltip_text(t("Voice call")).build();
-        header.pack_end(&video);
-        header.pack_end(&voice);
+        let video = gtk::Button::builder().icon_name("camera-web-symbolic").css_classes(["flat"]).tooltip_text(t("Video call")).build();
+        let voice = gtk::Button::builder().icon_name("call-start-symbolic").css_classes(["flat"]).tooltip_text(t("Voice call")).build();
+        actions.prepend(&video);
+        actions.prepend(&voice);
         for (b, audio_only) in [(&voice, true), (&video, false)] {
             let (win, session, room, name) = (win.clone(), session.clone(), room.clone(), name.clone());
             b.connect_clicked(move |_| {

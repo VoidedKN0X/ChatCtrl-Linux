@@ -3,6 +3,7 @@ pub mod avatar;
 #[cfg(feature = "calls")]
 pub mod call;
 pub mod devices;
+pub mod egg;
 pub mod explore;
 pub mod home;
 pub mod link_device;

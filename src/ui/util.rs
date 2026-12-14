@@ -82,3 +82,27 @@ pub fn loading_page(text: &str) -> adw::StatusPage {
     spinner.set_size_request(48, 48);
     adw::StatusPage::builder().title(text).child(&spinner).build()
 }
+
+thread_local! {
+    static FEEDBACK: std::cell::RefCell<Option<gio::DBusProxy>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A light haptic tick through feedbackd (switches, tab changes), like Android's haptics.
+pub fn haptic(event: &'static str) {
+    let have = FEEDBACK.with(|f| f.borrow().clone());
+    let send = move |p: &gio::DBusProxy| {
+        let hints = glib::VariantDict::new(None).end();
+        p.call("TriggerFeedback", Some(&(crate::app_id(), event, hints, -1i32).to_variant()), gio::DBusCallFlags::NONE, 1000, gio::Cancellable::NONE, |_| {});
+    };
+    match have {
+        Some(p) => send(&p),
+        None => {
+            gio::DBusProxy::for_bus(gio::BusType::Session, gio::DBusProxyFlags::DO_NOT_LOAD_PROPERTIES | gio::DBusProxyFlags::DO_NOT_CONNECT_SIGNALS, None, "org.sigxcpu.Feedback", "/org/sigxcpu/Feedback", "org.sigxcpu.Feedback", gio::Cancellable::NONE, move |r| {
+                if let Ok(p) = r {
+                    send(&p);
+                    FEEDBACK.with(|f| f.replace(Some(p)));
+                }
+            });
+        }
+    }
+}

@@ -23,6 +23,8 @@ struct Inner {
     win: adw::ApplicationWindow,
     nav: adw::NavigationView,
     toasts: adw::ToastOverlay,
+    /// Over everything: the easter eggs' confetti.
+    fx: gtk::Overlay,
     session: RefCell<Option<Arc<session::Session>>>,
     current_room: RefCell<Option<String>>,
     notifying: Cell<bool>,
@@ -42,7 +44,9 @@ impl Window {
     pub fn new(app: &adw::Application) -> Self {
         let nav = adw::NavigationView::new();
         let toasts = adw::ToastOverlay::new();
-        toasts.set_child(Some(&nav));
+        let fx = gtk::Overlay::new();
+        fx.set_child(Some(&nav));
+        toasts.set_child(Some(&fx));
         let win = adw::ApplicationWindow::builder()
             .application(app)
             .title("ChatCtrl")
@@ -74,6 +78,7 @@ impl Window {
             win,
             nav,
             toasts,
+            fx,
             session: RefCell::new(None),
             current_room: RefCell::new(None),
             notifying: Cell::new(false),
@@ -269,6 +274,11 @@ impl Window {
                 return;
             }
         }
+    }
+
+    /// The overlay over the whole window (easter eggs).
+    pub fn fx(&self) -> gtk::Overlay {
+        self.0.fx.clone()
     }
 
     pub fn toast(&self, text: &str) {

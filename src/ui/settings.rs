@@ -70,14 +70,6 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
             crate::theme::apply(&v);
         },
     ));
-    g.add(&switch_row(t("Colour from the system"), Some(t("Use your phone's accent colour instead of ChatCtrl's violet")), Some("preferences-color-symbolic"), pr.system_accent, |on| {
-        let p = prefs::update(|p| p.system_accent = on);
-        crate::theme::set_options(p.system_accent, p.reduce_transparency);
-    }));
-    g.add(&switch_row(t("Reduce transparency"), Some(t("Solid panels instead of glass")), Some("view-reveal-symbolic"), pr.reduce_transparency, |on| {
-        let p = prefs::update(|p| p.reduce_transparency = on);
-        crate::theme::set_options(p.system_accent, p.reduce_transparency);
-    }));
     let (bn, bd) = bubble_name(&pr.bubble_style);
     {
         let w = win.clone();
@@ -182,6 +174,18 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
     } else {
         t("While ChatCtrl is locked, your saved sign-in is encrypted with your app PIN and the connection to your homeserver is closed.")
     };
+    // As on Android, the look's two switches get their own group just before Privacy and security.
+    let g = group(Some(t("Appearance")), None);
+    g.add(&switch_row(t("Colour from wallpaper"), Some(t("Use your wallpaper's colour as the accent instead of this app's own")), Some("preferences-color-symbolic"), pr.wallpaper_colour, |on| {
+        let p = prefs::update(|p| p.wallpaper_colour = on);
+        crate::theme::set_options(p.wallpaper_colour, p.reduce_transparency);
+    }));
+    g.add(&switch_row(t("Reduce transparency"), Some(t("Solid panels instead of glass, nothing blurred")), Some("view-reveal-symbolic"), pr.reduce_transparency, |on| {
+        let p = prefs::update(|p| p.reduce_transparency = on);
+        crate::theme::set_options(p.wallpaper_colour, p.reduce_transparency);
+    }));
+    content.append(&g);
+
     let g = group(Some(t("Privacy and security")), Some(footer));
     {
         let (w, s, c) = (win.clone(), session.clone(), content.clone());

@@ -32,7 +32,7 @@ CHATCTRL_TEST=1 XDG_DATA_HOME=/tmp/t XDG_CONFIG_HOME=/tmp/t XDG_CACHE_HOME=/tmp/
 ```
 
 A test instance has its own app ID and keyring items and never touches your account;
-`CHATCTRL_PAGE=settings|you|security|devices|link|new-chat|bubbles|room:<id>` and
+`CHATCTRL_TAB=explore`, `CHATCTRL_PAGE=settings|you|security|devices|link|new-chat|bubbles|room:<id>` and
 `CHATCTRL_ROOM_OPEN=details|people|search|gallery|stickers|poll|location|actions` open screens
 directly for checking.
 
@@ -109,15 +109,21 @@ wrong-PIN waits that survive restarts) and fingerprint unlock through fprintd, l
 1, 5, 15 minutes, an hour or only at restart; with notifications off the saved sign-in is
 encrypted with the PIN while locked and the client is shut down; decrypted attachments are
 deleted when ChatCtrl locks. Back up and restore settings to a file (the Android format).
-Themes System, Light, Dark and Black, colour from the system and reduce transparency, a second
-pane for chats on tablets, and English, Dutch, French and German.
+The Ctrl Tonal look of ChatCtrl 2.12 for Android: every screen built from tones of one colour,
+worked out from the phone's accent colour ("Colour from wallpaper", on by default) or ChatCtrl's
+violet, with solid rounded cards, the unread ring on the chat list, the floating pill tab bar and
+"Reduce transparency"; themes System, Light, Dark and Black, the system fonts, the /shrug and
+/tableflip easter egg (with confetti), a second pane for chats on tablets, and English, Dutch,
+French and German.
 
 Not possible on Phosh: hiding ChatCtrl in screenshots and in the app switcher (Phosh has no such
 feature for apps), the Android battery-optimisation and vendor warnings (Linux has no per-app
 battery limits), typing a reply inside the notification (Phosh notifications have no text field,
 so Reply opens the chat), and the full-screen ringing over the lock screen (an incoming call is
 an urgent notification with Answer and Decline and the phone's ringtone through feedbackd).
-Reading a QR code with the camera needs a camera GStreamer can open; otherwise open a picture or
+GTK can't blur what scrolls under the floating tab bar, so it is see-through without the blur
+(solid with "Reduce transparency"), and the colours follow Phosh's accent colour, as Phosh has no
+wallpaper colours. Reading a QR code with the camera needs a camera GStreamer can open; otherwise open a picture or
 screenshot of the code.
 
 License: GPL-3.0-only, like ChatCtrl.

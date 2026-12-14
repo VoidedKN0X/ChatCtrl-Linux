@@ -28,7 +28,7 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
     {
         let w = win.clone();
         let row = adw::ActionRow::builder().title(crate::i18n::t("Sign in with QR code")).subtitle(crate::i18n::t("Scan a code from a phone or computer that's already signed in")).activatable(true).build();
-        row.add_prefix(&gtk::Image::from_icon_name("camera-photo-symbolic"));
+        row.add_prefix(&crate::ui::widgets::row_tile("camera-photo-symbolic"));
         row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         row.connect_activated(move |_| qr_sign_in(&w));
         qr.add(&row);
@@ -40,7 +40,7 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
         let g = adw::PreferencesGroup::builder().title(crate::i18n::t("Your servers")).build();
         for address in recent {
             let row = adw::ActionRow::builder().title(gtk::glib::markup_escape_text(&address)).subtitle(crate::i18n::t("Signed in here before")).activatable(true).build();
-            row.add_prefix(&gtk::Image::from_icon_name("document-open-recent-symbolic"));
+            row.add_prefix(&crate::ui::widgets::row_tile("document-open-recent-symbolic"));
             row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
             let win = win.clone();
             row.connect_activated(move |row| choose(&win, row.upcast_ref(), address.clone()));
@@ -56,6 +56,7 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
             .subtitle(s.description)
             .activatable(true)
             .build();
+        row.add_prefix(&crate::ui::widgets::row_tile("web-browser-symbolic"));
         row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
         let win = win.clone();
         let address = s.address.to_string();
@@ -85,7 +86,7 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
     page.add(&own);
 
     let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&adw::HeaderBar::new());
+    toolbar.add_top_bar(&crate::ui::widgets::BackBar::new("", None, None).hb);
     toolbar.set_content(Some(&page));
     adw::NavigationPage::builder().title("ChatCtrl").tag("servers").child(&toolbar).build()
 }
@@ -212,7 +213,7 @@ fn sign_in_page(win: &Window, pending: PendingLogin) -> adw::NavigationPage {
     }
 
     let toolbar = adw::ToolbarView::new();
-    let header = adw::HeaderBar::new();
+    let header = crate::ui::widgets::BackBar::new(crate::i18n::t("Sign in"), None, None).hb;
     header.pack_end(&busy);
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&page));

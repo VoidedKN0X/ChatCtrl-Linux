@@ -49,8 +49,10 @@ pub fn clear(b: &gtk::Box) {
 pub fn group(title: Option<&str>, footer: Option<&str>) -> adw::PreferencesGroup {
     let g = adw::PreferencesGroup::new();
     if let Some(t) = title {
-        g.set_title(&glib::markup_escape_text(t));
+        // CtrlSectionLabel: mono, upper case, in the muted tone.
+        g.set_title(&glib::markup_escape_text(&t.to_uppercase()));
     }
+    g.add_css_class("ctrl-group");
     if let Some(f) = footer {
         let l = label(f, &["dim-label", "caption"]);
         l.set_margin_top(8);
@@ -61,9 +63,17 @@ pub fn group(title: Option<&str>, footer: Option<&str>) -> adw::PreferencesGroup
     g
 }
 
+/// A row's icon in its small rounded tile (GroupRow: 36dp, 12dp corners, the raised tone).
+pub fn row_tile(name: &str) -> gtk::Image {
+    let i = gtk::Image::from_icon_name(name);
+    i.add_css_class("row-tile");
+    i.set_valign(gtk::Align::Center);
+    i
+}
+
 fn icon(row: &adw::ActionRow, name: Option<&str>, class: Option<&str>) {
     if let Some(n) = name {
-        let i = gtk::Image::from_icon_name(n);
+        let i = row_tile(n);
         if let Some(c) = class {
             i.add_css_class(c);
         }
@@ -121,10 +131,12 @@ pub fn switch_row(title: &str, subtitle: Option<&str>, icon_name: Option<&str>, 
         r.set_subtitle_lines(0);
     }
     if let Some(n) = icon_name {
-        r.add_prefix(&gtk::Image::from_icon_name(n));
+        r.add_prefix(&row_tile(n));
     }
     r.connect_active_notify(move |r| {
         if r.widget_name() != "quiet" {
+            // A light tick when flipped, like the system switches (islandToggle).
+            crate::ui::util::haptic(if r.is_active() { "button-pressed" } else { "button-released" });
             on(r.is_active());
         }
     });
@@ -145,7 +157,7 @@ pub fn choice_row<T: Clone + PartialEq + 'static>(title: &str, options: Vec<(T, 
     let r = adw::ComboRow::builder().title(glib::markup_escape_text(title)).model(&model).build();
     r.set_title_lines(0);
     if let Some(n) = icon_name {
-        r.add_prefix(&gtk::Image::from_icon_name(n));
+        r.add_prefix(&row_tile(n));
     }
     let idx = selected.and_then(|s| options.iter().position(|(v, _)| *v == s)).unwrap_or(gtk::INVALID_LIST_POSITION as usize);
     r.set_selected(idx as u32);
@@ -386,10 +398,19 @@ pub fn para(text: &str, classes: &[&str]) -> gtk::Label {
     l
 }
 
-/// A page with a header bar and a back button (pushed screens).
+/// A pushed screen with Android's CtrlBackBar (square back button, bold title on the left).
 pub fn page(title: &str, content: &impl IsA<gtk::Widget>) -> (adw::NavigationPage, adw::HeaderBar, adw::ToolbarView) {
+    page_with(title, true, content)
+}
+
+/// A pushed screen whose top bar gets its own title widget (a search field, a switcher).
+pub fn page_bare(title: &str, content: &impl IsA<gtk::Widget>) -> (adw::NavigationPage, adw::HeaderBar, adw::ToolbarView) {
+    page_with(title, false, content)
+}
+
+fn page_with(title: &str, show_title: bool, content: &impl IsA<gtk::Widget>) -> (adw::NavigationPage, adw::HeaderBar, adw::ToolbarView) {
     let tv = adw::ToolbarView::new();
-    let hb = adw::HeaderBar::new();
+    let hb = BackBar::new(if show_title { title } else { "" }, None, None).hb;
     tv.add_top_bar(&hb);
     tv.set_content(Some(content));
     let p = adw::NavigationPage::builder().title(title).child(&tv).build();
@@ -399,4 +420,69 @@ pub fn page(title: &str, content: &impl IsA<gtk::Widget>) -> (adw::NavigationPag
 /// A toast on the nearest overlay of [w].
 pub fn toast(w: &impl IsA<gtk::Widget>, text: &str) {
     crate::ui::util::toast(w, text);
+}
+
+/// Shows [back] only where there is a page to go back to (not on a first page or in the chat pane);
+/// checked when [bar] is shown.
+pub fn auto_back(bar: &impl IsA<gtk::Widget>, back: &gtk::Button) {
+    let b = back.clone();
+    bar.connect_map(move |bar| {
+        let can = bar
+            .ancestor(adw::NavigationPage::static_type())
+            .and_downcast::<adw::NavigationPage>()
+            .and_then(|p| p.ancestor(adw::NavigationView::static_type()).and_downcast::<adw::NavigationView>().map(|n| n.previous_page(&p).is_some()))
+            .unwrap_or(true);
+        b.set_visible(can);
+    });
+}
+
+/// A sub screen's top bar (CtrlBackBar): a 44 square back button with a thin edge, then the title in
+/// bold on the left with an optional mono subtitle under it, and actions on the right (pack_end).
+#[derive(Clone)]
+pub struct BackBar {
+    pub hb: adw::HeaderBar,
+    #[allow(dead_code)]
+    pub back: gtk::Button,
+    title: gtk::Label,
+    pub subtitle: gtk::Label,
+}
+
+impl BackBar {
+    /// [on_back]: None goes back a page (navigation.pop).
+    pub fn new(title: &str, subtitle: Option<&str>, on_back: Option<Box<dyn Fn()>>) -> BackBar {
+        let hb = adw::HeaderBar::builder().show_back_button(false).show_start_title_buttons(false).show_end_title_buttons(false).css_classes(["ctrl-backbar"]).build();
+        hb.set_title_widget(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
+        let back = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text(t("Back")).css_classes(["square-button"]).valign(gtk::Align::Center).build();
+        match on_back {
+            Some(f) => {
+                back.connect_clicked(move |_| f());
+            }
+            None => {
+                back.set_action_name(Some("navigation.pop"));
+                auto_back(&hb, &back);
+            }
+        }
+        hb.pack_start(&back);
+        let tl = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["back-title"]).build();
+        let sl = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["back-sub"]).build();
+        let tb = vbox(0);
+        tb.set_valign(gtk::Align::Center);
+        tb.append(&tl);
+        tb.append(&sl);
+        hb.pack_start(&tb);
+        let me = BackBar { hb, back, title: tl, subtitle: sl };
+        me.set_title(title);
+        me.set_subtitle(subtitle.unwrap_or(""));
+        me
+    }
+
+    pub fn set_title(&self, text: &str) {
+        self.title.set_label(text);
+        self.title.set_visible(!text.is_empty());
+    }
+
+    pub fn set_subtitle(&self, text: &str) {
+        self.subtitle.set_label(text);
+        self.subtitle.set_visible(!text.is_empty());
+    }
 }

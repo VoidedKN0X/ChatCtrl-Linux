@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Home (HomeScreen.kt, MainNav.kt): Chats and Explore on a floating glass tab bar, your picture
+//! Home (HomeScreen.kt, MainNav.kt): Chats and Explore on the floating pill tab bar, your picture
 //! at the top right opens You, and New chat. On wide screens (tablets, 840 sp and wider) the
 //! chat opens in a second pane beside the list.
 
@@ -35,6 +35,53 @@ fn set_wide(win: &Window, wide: bool) {
     });
 }
 
+/// The floating tab bar (CtrlBottomBar): a pill only as wide as its tabs, centred, in the see-through
+/// bar tone with a thin edge and a soft shadow. The selected tab is a soft pill of a deeper accent tone
+/// with its icon and name; the others show just their icon.
+fn tab_bar(stack: &adw::ViewStack, tabs: &[(&'static str, &'static str, &'static str)]) -> gtk::Box {
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    bar.add_css_class("ctrl-tabbar");
+    bar.set_halign(gtk::Align::Center);
+    bar.set_valign(gtk::Align::End);
+    let mut parts: Vec<(&'static str, gtk::Button, gtk::Image, gtk::Label)> = vec![];
+    for (name, title, icon_name) in tabs {
+        let img = gtk::Image::from_icon_name(icon_name);
+        let label = gtk::Label::builder().label(*title).css_classes(["ctrl-tab-label"]).build();
+        let inner = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        inner.set_halign(gtk::Align::Center);
+        inner.append(&img);
+        inner.append(&label);
+        let b = gtk::Button::builder().child(&inner).css_classes(["ctrl-tab"]).tooltip_text(*title).build();
+        b.update_property(&[gtk::accessible::Property::Label(title)]);
+        let (st, n) = (stack.clone(), *name);
+        b.connect_clicked(move |_| {
+            if st.visible_child_name().as_deref() != Some(n) {
+                crate::ui::util::haptic("button-pressed");
+            }
+            st.set_visible_child_name(n);
+        });
+        bar.append(&b);
+        parts.push((name, b, img, label));
+    }
+    let update = move |st: &adw::ViewStack| {
+        let cur = st.visible_child_name();
+        for (name, b, img, label) in &parts {
+            let sel = cur.as_deref() == Some(*name);
+            if sel {
+                b.add_css_class("selected");
+            } else {
+                b.remove_css_class("selected");
+            }
+            img.set_pixel_size(if sel { 18 } else { 20 });
+            label.set_visible(sel);
+            b.set_has_tooltip(!sel);
+        }
+    };
+    update(stack);
+    stack.connect_visible_child_name_notify(update);
+    bar
+}
+
 pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     let stack = adw::ViewStack::new();
     let chats = room_list::view(win, session.clone());
@@ -42,15 +89,11 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     let ex = explore::view(win, session.clone());
     stack.add_titled_with_icon(&ex, Some("explore"), t("Explore"), "system-search-symbolic");
 
-    let switcher = adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Narrow).build();
-    let tabbar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    tabbar.add_css_class("ctrl-tabbar");
-    tabbar.set_halign(gtk::Align::Center);
-    tabbar.append(&switcher);
+    let tabbar = tab_bar(&stack, &[("chats", t("Chats"), "chat-bubbles-text-symbolic"), ("explore", t("Explore"), "system-search-symbolic")]);
 
-    // Your profile picture opens the You page.
-    let me = adw::Avatar::new(32, Some(&session.user_id()), true);
-    let me_button = gtk::Button::builder().child(&me).css_classes(["flat", "circular"]).tooltip_text(t("You")).build();
+    // Your profile picture in the Ctrl square (ProfileButton) opens the You page.
+    let me = adw::Avatar::new(42, Some(&session.user_id()), true);
+    let me_button = gtk::Button::builder().child(&me).css_classes(["profile-button"]).valign(gtk::Align::Center).tooltip_text(t("You")).build();
     {
         let (win, session) = (win.clone(), session.clone());
         me_button.connect_clicked(move |_| win.push(&you::page(&win, session.clone())));
@@ -70,8 +113,9 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
         });
     }
 
-    let title = adw::WindowTitle::new(t("Chats"), "");
-    let search_b = gtk::Button::builder().icon_name("system-search-symbolic").tooltip_text(t("Search")).build();
+    // TabTitle: the 24 semibold title under the "ChatCtrl" wordmark.
+    let title = gtk::Label::builder().label(t("Chats")).xalign(0.0).css_classes(["tab-title"]).build();
+    let search_b = gtk::Button::builder().icon_name("system-search-symbolic").css_classes(["bar-button"]).valign(gtk::Align::Center).tooltip_text(t("Search")).build();
     {
         let chats = chats.clone();
         search_b.connect_clicked(move |_| room_list::toggle_search(&chats));
@@ -80,17 +124,24 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
         let (title, search_b) = (title.clone(), search_b.clone());
         stack.connect_visible_child_name_notify(move |s| {
             let explore = s.visible_child_name().as_deref() == Some("explore");
-            title.set_title(if explore { t("Explore") } else { t("Chats") });
+            title.set_label(if explore { t("Explore") } else { t("Chats") });
             search_b.set_visible(!explore);
         });
     }
-    let header = adw::HeaderBar::builder().title_widget(&title).build();
-    header.pack_end(&me_button);
-    header.pack_end(&search_b);
+    // CtrlTopBar: the wordmark on the left, search and your picture on the right, then the tab title.
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+    top.add_css_class("top-bar");
+    top.append(&gtk::Label::builder().label("ChatCtrl").xalign(0.0).hexpand(true).css_classes(["wordmark"]).build());
+    top.append(&search_b);
+    top.append(&me_button);
+    let header = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    header.add_css_class("tab-head");
+    header.append(&top);
+    header.append(&title);
 
-    // "New chat", floating above the tab bar.
-    let new_chat = gtk::Button::builder().css_classes(["suggested-action", "new-chat"]).halign(gtk::Align::End).valign(gtk::Align::End).tooltip_text(t("New chat")).build();
-    new_chat.set_child(Some(&adw::ButtonContent::builder().icon_name("list-add-symbolic").label(t("New chat")).build()));
+    // "New chat", floating above the tab bar (an accent extended FAB).
+    let new_chat = gtk::Button::builder().css_classes(["new-chat"]).halign(gtk::Align::End).valign(gtk::Align::End).tooltip_text(t("New chat")).build();
+    new_chat.set_child(Some(&adw::ButtonContent::builder().icon_name("document-edit-symbolic").label(t("New chat")).build()));
     {
         let (win, session) = (win.clone(), session.clone());
         new_chat.connect_clicked(move |_| win.push(&crate::ui::new_chat::page(&win, session.clone())));
@@ -98,6 +149,11 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     {
         let nc = new_chat.clone();
         stack.connect_visible_child_name_notify(move |s| nc.set_visible(s.visible_child_name().as_deref() != Some("explore")));
+    }
+
+    // CHATCTRL_TAB=explore opens that tab at start (for checking screens on a device).
+    if let Ok(tab) = std::env::var("CHATCTRL_TAB") {
+        stack.set_visible_child_name(&tab);
     }
 
     let overlay = gtk::Overlay::new();

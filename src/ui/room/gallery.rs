@@ -36,7 +36,7 @@ pub fn open(ctx: &Rc<Ctx>) {
     stack.add_titled_with_icon(&media_scroll, Some("media"), t("Media"), "image-x-generic-symbolic");
     stack.add_titled_with_icon(&files_scroll, Some("files"), t("Files"), "text-x-generic-symbolic");
     let switcher = adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).build();
-    let (page, header, _) = page(t("Media and files"), &stack);
+    let (page, header, _) = crate::ui::widgets::page_bare(t("Media and files"), &stack);
     header.set_title_widget(Some(&switcher));
 
     let entries: Rc<RefCell<Vec<Entry>>> = Default::default();

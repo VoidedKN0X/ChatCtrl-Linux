@@ -64,7 +64,7 @@ pub fn open(ctx: &Rc<Ctx>) {
     stack.add_named(&scrolled(&results), Some("results"));
     root.append(&progress);
     root.append(&stack);
-    let (page, header, _) = page(t("Search messages"), &root);
+    let (page, header, _) = crate::ui::widgets::page_bare(t("Search messages"), &root);
     header.set_title_widget(Some(&entry));
 
     let hits: Rc<RefCell<Vec<Hit>>> = Default::default();

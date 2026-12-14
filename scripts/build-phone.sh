@@ -11,4 +11,4 @@ export PKG_CONFIG_LIBDIR="$SR/opt/chatctrl/webkit/lib/pkgconfig:$SR/usr/lib/pkgc
 export CC_aarch64_unknown_linux_musl="$PWD/scripts/aarch64-cc"
 export AR_aarch64_unknown_linux_musl=llvm-ar
 export CFLAGS_aarch64_unknown_linux_musl="-O2"
-exec cargo build --target aarch64-unknown-linux-musl "$@"
+exec nice -n 10 cargo build -j 6 --target aarch64-unknown-linux-musl "$@"

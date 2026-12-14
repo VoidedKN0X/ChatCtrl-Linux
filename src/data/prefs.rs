@@ -18,8 +18,10 @@ pub struct Prefs {
     // ---- Appearance
     /// "system", "light", "dark" or "black".
     pub theme: String,
-    /// The phone's accent colour instead of the Ctrl violet ("Colour from wallpaper").
-    pub system_accent: bool,
+    /// "Colour from wallpaper" (on by default since Ctrl Island): the tones come from the phone's
+    /// accent colour instead of ChatCtrl's violet. A new key, so the old switch (off by default
+    /// before) doesn't carry over.
+    pub wallpaper_colour: bool,
     /// Solid panels instead of glass.
     pub reduce_transparency: bool,
     /// One of [BUBBLE_STYLES].
@@ -68,7 +70,7 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             theme: "system".into(),
-            system_accent: false,
+            wallpaper_colour: true,
             reduce_transparency: false,
             bubble_style: "MODERN".into(),
             notifications: true,

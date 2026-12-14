@@ -57,7 +57,8 @@ fn main() -> gtk::glib::ExitCode {
         // Icons ship inside the binary, so the phone's icon theme needn't have them.
         gtk::IconTheme::for_display(&gtk::gdk::Display::default().expect("no display"))
             .add_resource_path("/com/vknxworks/ChatCtrl/icons");
-        theme::init("/com/vknxworks/ChatCtrl", &data::prefs::load().theme);
+        let p = data::prefs::load();
+        theme::init("/com/vknxworks/ChatCtrl", &p.theme, p.wallpaper_colour, p.reduce_transparency);
     });
     app.connect_activate(|app| {
         let background = BACKGROUND.swap(false, Ordering::SeqCst);
@@ -70,7 +71,6 @@ fn main() -> gtk::glib::ExitCode {
         let win = ui::window::Window::new(app);
         install_actions(app, &win);
         let p = data::prefs::load();
-        theme::set_options(p.system_accent, p.reduce_transparency);
         if p.background && p.notifications {
             // Keep running (and notifying) with the window closed.
             std::mem::forget(app.hold());

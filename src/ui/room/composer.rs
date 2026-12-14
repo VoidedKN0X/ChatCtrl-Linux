@@ -306,6 +306,18 @@ impl Composer {
             return;
         }
         let Some(tl) = ctx.timeline() else { return };
+        // Easter egg, as in Element: /shrug and /tableflip put their face in front of the message.
+        let (body, egg_face) = {
+            let (text, flip) = crate::ui::egg::expand(body.trim());
+            let face = text != body.trim();
+            if flip {
+                crate::ui::egg::confetti(&ctx.win);
+            }
+            (text, face)
+        };
+        if body.is_empty() {
+            return;
+        }
         let (md, ids) = self.with_mentions(body.trim());
         let mode = self.mode.borrow().clone();
         self.clear_mode(true);
@@ -320,7 +332,7 @@ impl Composer {
         let w = ctx.win.clone();
         rt::spawn_local(async move {
             let res = rt::run(async move {
-                let mut content = RoomMessageEventContentWithoutRelation::text_markdown(&md);
+                let mut content = if egg_face { RoomMessageEventContentWithoutRelation::text_plain(&md) } else { RoomMessageEventContentWithoutRelation::text_markdown(&md) };
                 if !ids.is_empty() {
                     content = content.add_mentions(Mentions::with_user_ids(ids));
                 }

@@ -286,6 +286,20 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     }
     let scrolled = gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
     list.set_margin_bottom(88);
+    // At the top, stay at the top when chats come in above (the list would otherwise keep the old first
+    // row in view and scroll down by itself).
+    {
+        let at_top = std::rc::Rc::new(std::cell::Cell::new(true));
+        let a = at_top.clone();
+        scrolled.vadjustment().connect_value_changed(move |adj| a.set(adj.value() < 1.0));
+        let adj = scrolled.vadjustment();
+        store.connect_items_changed(move |_, _, _, _| {
+            if at_top.get() {
+                let adj = adj.clone();
+                glib::idle_add_local_once(move || adj.set_value(0.0));
+            }
+        });
+    }
     scrolled.vadjustment().connect_value_changed(move |adj| {
         if adj.value() + adj.page_size() >= adj.upper() - 400.0 {
             let _ = cmd_tx.try_send(Cmd::MorePages);
@@ -355,6 +369,11 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     );
     chips_row.append(&space_b);
     chips_row.append(&chips);
+    // The Pulse hero: chats with something new in one glowing ring, lit for their share of all chats.
+    // Shown at the top of the list (not while searching), as on Android.
+    let hero = Hero::new();
+    let hero_reveal = gtk::Revealer::builder().child(&hero.root).reveal_child(false).transition_type(gtk::RevealerTransitionType::SlideDown).build();
+    top.append(&hero_reveal);
     let chips_scroll = gtk::ScrolledWindow::builder().child(&chips_row).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).propagate_natural_height(true).build();
     top.append(&chips_scroll);
     // Invites (n) on its chip.
@@ -372,6 +391,29 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
         });
     }
 
+    {
+        let (client, hero, hr, search2, adj) = (session.client.clone(), hero.clone(), hero_reveal.clone(), search.clone(), scrolled.vadjustment());
+        let update = move || {
+            let rooms: Vec<Room> = client.rooms().into_iter().filter(|r| !r.is_space() && matches!(r.state(), matrix_sdk::RoomState::Joined | matrix_sdk::RoomState::Invited)).collect();
+            let unread = rooms.iter().filter(|r| r.state() == matrix_sdk::RoomState::Invited || r.unread_notification_counts().notification_count > 0 || r.num_unread_messages() > 0 || r.is_marked_unread()).count();
+            hero.set(unread, rooms.len());
+            // Slides away once the list is scrolled (a little slack, so its own size change doesn't bounce it).
+            let shown = if adj.value() < 1.0 { true } else if adj.value() > 40.0 { false } else { hr.reveals_child() };
+            hr.set_reveal_child(!rooms.is_empty() && !search2.is_visible() && shown);
+        };
+        let u = std::rc::Rc::new(update);
+        let u2 = u.clone();
+        store.connect_items_changed(move |_, _, _, _| u2());
+        let u3 = u.clone();
+        scrolled.vadjustment().connect_value_changed(move |_| u3());
+        let u4 = u.clone();
+        search.connect_visible_notify(move |_| u4());
+        glib::timeout_add_seconds_local(3, move || {
+            u();
+            glib::ControlFlow::Continue
+        });
+    }
+
     let banners = vbox(6);
     banners.set_margin_start(10);
     banners.set_margin_end(10);
@@ -381,6 +423,8 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     let empty = adw::StatusPage::builder().icon_name("chat-bubbles-text-symbolic").title(t("No chats yet")).description(t("Start a chat with someone or join a room.")).vexpand(true).build();
     let loading = util::loading_page(t("Loading your chats…"));
     let stack = gtk::Stack::new();
+    // Only the page showing counts for the height, so the loading page's size doesn't squeeze the ring.
+    stack.set_vhomogeneous(false);
     stack.add_named(&loading, Some("loading"));
     stack.add_named(&scrolled, Some("list"));
     stack.add_named(&empty, Some("empty"));
@@ -401,8 +445,8 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
         });
     }
     let root = vbox(4);
-    root.append(&top);
     root.append(&banners);
+    root.append(&top);
     root.append(&stack);
     // The search field shows from the header's search button (home.rs).
     root.set_widget_name("chats");
@@ -661,4 +705,107 @@ fn row_menu(_anchor: &gtk::Box, row: &RoomRow, win: &Window) {
         }));
     }
     let _ = plural;
+}
+
+/// The unread ring (PulseRingHero with CtrlHeroRing): 236 by 236, an 18 wide stroke running from the
+/// accent to a lighter tint and back over a soft glow, the number (56, semibold) and "Unread" inside,
+/// "N chats" under it. The ring fills to its new share over 0.9 s.
+#[derive(Clone)]
+struct Hero {
+    root: gtk::Box,
+    area: gtk::DrawingArea,
+    value: gtk::Label,
+    line: gtk::Label,
+    shown: std::rc::Rc<std::cell::Cell<f64>>,
+    last: std::rc::Rc<std::cell::Cell<(usize, usize)>>,
+}
+
+impl Hero {
+    fn new() -> Hero {
+        const SIZE: i32 = 236;
+        let area = gtk::DrawingArea::builder().content_width(SIZE).content_height(SIZE).halign(gtk::Align::Center).build();
+        let shown = std::rc::Rc::new(std::cell::Cell::new(0.0f64));
+        let sh = shown.clone();
+        area.set_draw_func(move |_, cr, w, h| draw_ring(cr, w, h, sh.get()));
+        let value = gtk::Label::builder().label("0").css_classes(["hero-number"]).build();
+        let inner = vbox(0);
+        inner.set_halign(gtk::Align::Center);
+        inner.set_valign(gtk::Align::Center);
+        inner.append(&value);
+        inner.append(&gtk::Label::builder().label(t("Unread")).css_classes(["hero-label"]).build());
+        let o = gtk::Overlay::new();
+        o.set_child(Some(&area));
+        o.add_overlay(&inner);
+        o.set_halign(gtk::Align::Center);
+        let line = gtk::Label::builder().css_classes(["hero-line"]).build();
+        let root = vbox(14);
+        root.add_css_class("hero");
+        root.append(&o);
+        root.append(&line);
+        let a2 = area.clone();
+        crate::theme::on_change(move || a2.queue_draw());
+        Hero { root, area, value, line, shown, last: std::rc::Rc::new(std::cell::Cell::new((usize::MAX, 0))) }
+    }
+
+    fn set(&self, unread: usize, chats: usize) {
+        if self.last.get() == (unread, chats) {
+            return;
+        }
+        self.last.set((unread, chats));
+        self.value.set_label(&unread.to_string());
+        self.line.set_label(&plural(chats as i64, "{n} chat", "{n} chats", &[]));
+        let target = if chats > 0 { (unread as f64 / chats as f64).clamp(0.0, 1.0) } else { 0.0 };
+        let from = self.shown.get();
+        let (shown, area) = (self.shown.clone(), self.area.clone());
+        let begin = std::time::Instant::now();
+        self.area.add_tick_callback(move |_, _| {
+            let p = (begin.elapsed().as_secs_f64() / 0.9).min(1.0);
+            let eased = 1.0 - (1.0 - p).powi(3);
+            shown.set(from + (target - from) * eased);
+            area.queue_draw();
+            if p >= 1.0 { glib::ControlFlow::Break } else { glib::ControlFlow::Continue }
+        });
+    }
+}
+
+fn draw_ring(cr: &gtk::cairo::Context, w: i32, h: i32, frac: f64) {
+    use std::f64::consts::{FRAC_PI_2, TAU};
+    const STROKE: f64 = 18.0;
+    let pal = crate::theme::palette();
+    let size = w.min(h) as f64;
+    let (cx, cy) = (w as f64 / 2.0, h as f64 / 2.0);
+    let r = size / 2.0 - (STROKE / 2.0 + 8.0);
+    let set = |c: crate::theme::Rgb, a: f64| cr.set_source_rgba(c.0 as f64, c.1 as f64, c.2 as f64, a);
+    set(pal.ring_track, 1.0);
+    cr.set_line_width(STROKE);
+    cr.arc(cx, cy, r, 0.0, TAU);
+    let _ = cr.stroke();
+    let sweep = frac * TAU;
+    if sweep <= 0.0 {
+        return;
+    }
+    let start = -FRAC_PI_2;
+    let light = pal.accent.lerp(crate::theme::Rgb(1.0, 1.0, 1.0), 0.45);
+    // The glow: wide, faint strokes under the ring, in place of Compose's 14dp blur.
+    let glow = if pal.dark { 0.55 } else { 0.35 };
+    cr.set_line_cap(gtk::cairo::LineCap::Round);
+    for (extra, a) in [(26.0, 0.10), (16.0, 0.16), (8.0, 0.24)] {
+        set(pal.accent, glow * a);
+        cr.set_line_width(STROKE + extra);
+        cr.arc(cx, cy, r, start, start + sweep);
+        let _ = cr.stroke();
+    }
+    // Drawn in short pieces so the colour runs along the ring: accent, lighter halfway round, accent.
+    cr.set_line_width(STROKE);
+    let n = (frac * 120.0).ceil().max(1.0) as usize;
+    for i in 0..n {
+        let a0 = start + sweep * i as f64 / n as f64;
+        let a1 = start + sweep * (i + 1) as f64 / n as f64;
+        let pos = ((a0 + a1) / 2.0 - start) / TAU;
+        let f = 1.0 - (pos * 2.0 - 1.0).abs();
+        set(pal.accent.lerp(light, f as f32), 1.0);
+        cr.set_line_cap(if i > 0 && i + 1 < n { gtk::cairo::LineCap::Butt } else { gtk::cairo::LineCap::Round });
+        cr.arc(cx, cy, r, a0, a1 + 0.002);
+        let _ = cr.stroke();
+    }
 }
