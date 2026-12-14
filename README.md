@@ -34,7 +34,8 @@ CHATCTRL_TEST=1 XDG_DATA_HOME=/tmp/t XDG_CONFIG_HOME=/tmp/t XDG_CACHE_HOME=/tmp/
 A test instance has its own app ID and keyring items and never touches your account;
 `CHATCTRL_TAB=explore`, `CHATCTRL_PAGE=settings|you|security|devices|link|new-chat|bubbles|room:<id>` and
 `CHATCTRL_ROOM_OPEN=details|people|search|gallery|stickers|poll|location|actions` open screens
-directly for checking.
+directly for checking. `CHATCTRL_TEST_FRAMES=12` scrolls the chat list for 4 s after 12 s and
+prints the frame times (`CTRL_BLUR=0` turns the tab bar's blur off, `CTRL_BLUR_RADIUS=20` sets its radius).
 
 ```sh
 ```
@@ -111,7 +112,8 @@ encrypted with the PIN while locked and the client is shut down; decrypted attac
 deleted when ChatCtrl locks. Back up and restore settings to a file (the Android format).
 The Ctrl Tonal look of ChatCtrl 2.12 for Android: every screen built from tones of one colour,
 worked out from the phone's accent colour ("Colour from wallpaper", on by default) or ChatCtrl's
-violet, with solid rounded cards, the unread ring on the chat list, the floating pill tab bar and
+violet, with solid rounded cards, the unread ring on the chat list, the floating pill tab bar that
+blurs the list scrolling under it, and
 "Reduce transparency"; themes System, Light, Dark and Black, the system fonts, the /shrug and
 /tableflip easter egg (with confetti), a second pane for chats on tablets, and English, Dutch,
 French and German.
@@ -121,9 +123,7 @@ feature for apps), the Android battery-optimisation and vendor warnings (Linux h
 battery limits), typing a reply inside the notification (Phosh notifications have no text field,
 so Reply opens the chat), and the full-screen ringing over the lock screen (an incoming call is
 an urgent notification with Answer and Decline and the phone's ringtone through feedbackd).
-GTK can't blur what scrolls under the floating tab bar, so it is see-through without the blur
-(solid with "Reduce transparency"), and the colours follow Phosh's accent colour, as Phosh has no
-wallpaper colours. Reading a QR code with the camera needs a camera GStreamer can open; otherwise open a picture or
+The colours follow Phosh's accent colour, as Phosh has no wallpaper colours. Reading a QR code with the camera needs a camera GStreamer can open; otherwise open a picture or
 screenshot of the code.
 
 License: GPL-3.0-only, like ChatCtrl.

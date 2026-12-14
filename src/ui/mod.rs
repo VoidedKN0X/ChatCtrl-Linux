@@ -27,3 +27,5 @@ pub mod viewer;
 pub mod widgets;
 pub mod window;
 pub mod you;
+pub mod blurbar;
+pub mod frametest;

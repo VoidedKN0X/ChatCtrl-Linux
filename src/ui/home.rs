@@ -160,9 +160,21 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
 
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&stack));
-    tabbar.set_valign(gtk::Align::End);
-    overlay.add_overlay(&tabbar);
+    // The bar floats over the list with the list blurred behind it (blurbar.rs).
+    // What the bar blurs gets the page colour, so nothing sharp shows through the blur.
+    stack.add_css_class("ctrl-blur-source");
+    let bar_blur = crate::ui::blurbar::BlurBar::new(&tabbar, &stack, 999.0, false);
+    bar_blur.set_halign(gtk::Align::Center);
+    bar_blur.set_valign(gtk::Align::End);
+    overlay.add_overlay(&bar_blur);
     overlay.add_overlay(&new_chat);
+    // CHATCTRL_TEST_FRAMES=12 (test instances): after 12 s, scrolls the list for 4 s and prints the
+    // frame times (with or without blur: CTRL_BLUR=0).
+    if crate::test_mode() {
+        if let Some(secs) = std::env::var("CHATCTRL_TEST_FRAMES").ok().and_then(|v| v.parse().ok()) {
+            crate::ui::frametest::schedule(&stack, secs);
+        }
+    }
 
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
