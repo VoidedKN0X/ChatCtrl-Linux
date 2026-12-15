@@ -79,6 +79,8 @@ impl Window {
                 }
             });
         }
+        // Closed screens are freed (release.rs).
+        crate::ui::release::watch(&win, &nav);
         #[cfg(feature = "testhooks")]
         if crate::test_mode() {
             win.set_title(Some("ChatCtrl (test)"));

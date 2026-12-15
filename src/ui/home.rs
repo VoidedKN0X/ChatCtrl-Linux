@@ -50,7 +50,8 @@ fn tab_bar(stack: &adw::ViewStack, tabs: &[(&'static str, &'static str, &'static
     let mut parts: Vec<(&'static str, gtk::Button, gtk::Image, gtk::Label)> = vec![];
     for (name, title, icon_name) in tabs {
         let img = gtk::Image::from_icon_name(icon_name);
-        let label = gtk::Label::builder().label(*title).css_classes(["ctrl-tab-label"]).build();
+        // Shrinks (ellipsized) when a long name in large text would make the bar wider than the screen.
+        let label = gtk::Label::builder().label(*title).css_classes(["ctrl-tab-label"]).ellipsize(gtk::pango::EllipsizeMode::End).build();
         let inner = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         inner.set_halign(gtk::Align::Center);
         inner.append(&img);
@@ -173,6 +174,28 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     #[cfg(feature = "testhooks")]
     if crate::test_mode() {
         crate::ui::frametest::schedule(&stack, "CHATCTRL_TEST_FRAMES");
+    }
+
+    // CHATCTRL_TEST_SOAK=<secs> (test builds): every few seconds the next tab or screen, for long runs.
+    #[cfg(feature = "testhooks")]
+    if crate::test_mode() {
+        use crate::ui::soak::Step;
+        use std::rc::Rc;
+        let mut steps: Vec<Step> = vec![];
+        for tab in ["chats", "explore"] {
+            let s = stack.clone();
+            steps.push((tab, Rc::new(move || s.set_visible_child_name(tab))));
+        }
+        for p in ["room:!room1:mock", "you", "settings", "room:!room2:mock", "security", "devices", "new-chat", "bubbles", "profile", "room:!room3:mock"] {
+            let (w, s, st) = (win.clone(), session.clone(), stack.clone());
+            steps.push((p, Rc::new(move || {
+                st.set_visible_child_name("chats");
+                if !crate::data::lock::is_locked() {
+                    crate::ui::you::open_named(&w, s.clone(), p);
+                }
+            })));
+        }
+        crate::ui::soak::start(win.widget(), "CHATCTRL_TEST_SOAK", "CHATCTRL_TEST_FONT", steps);
     }
 
     let toolbar = adw::ToolbarView::new();

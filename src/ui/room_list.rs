@@ -746,8 +746,12 @@ impl Hero {
         root.add_css_class("hero");
         root.append(&o);
         root.append(&line);
-        let a2 = area.clone();
-        crate::theme::on_change(move || a2.queue_draw());
+        let a2 = area.downgrade();
+        crate::theme::on_change(move || {
+            if let Some(a) = a2.upgrade() {
+                a.queue_draw();
+            }
+        });
         Hero { root, area, value, line, shown, last: std::rc::Rc::new(std::cell::Cell::new((usize::MAX, 0))) }
     }
 

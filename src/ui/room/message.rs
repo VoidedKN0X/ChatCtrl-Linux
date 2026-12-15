@@ -421,15 +421,18 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
         let drag = gtk::GestureDrag::new();
         drag.set_propagation_phase(gtk::PropagationPhase::Bubble);
         let (c2, item) = (ctx.clone(), ev.clone());
-        let row = outer.clone();
+        // Weak: the row holds this gesture (a strong one here kept the row, and with it the chat, alive).
+        let row = outer.downgrade();
         drag.connect_drag_update(move |_, dx, dy| {
-            if dx > 0.0 && dy.abs() < 30.0 {
+            if let Some(row) = row.upgrade().filter(|_| dx > 0.0 && dy.abs() < 30.0) {
                 row.set_margin_start((dx.min(80.0) / 2.0) as i32);
             }
         });
-        let row = outer.clone();
+        let row = outer.downgrade();
         drag.connect_drag_end(move |_, dx, dy| {
-            row.set_margin_start(0);
+            if let Some(row) = row.upgrade() {
+                row.set_margin_start(0);
+            }
             if dx > 80.0 && dy.abs() < 40.0 {
                 if let Some(c) = c2.composer.borrow().as_ref() {
                     c.reply_to(&item, &sender_name(&c2, &item));

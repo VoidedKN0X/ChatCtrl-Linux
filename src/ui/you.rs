@@ -126,8 +126,11 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     let account = group(Some(t("Account")), None);
     let name_row = nav_row(t("Display name"), Some(t("Not set")), Some("document-edit-symbolic"), || {});
     {
-        let (nr, dn) = (name_row.clone(), display_name.clone());
+        let (nr, dn, tries) = (name_row.downgrade(), display_name.clone(), std::cell::Cell::new(0u32));
         glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+            // The screen closed, or no name came within a minute (none set): stop looking.
+            tries.set(tries.get() + 1);
+            let Some(nr) = nr.upgrade().filter(|_| tries.get() <= 120) else { return glib::ControlFlow::Break };
             if !dn.borrow().is_empty() {
                 nr.set_subtitle(&dn.borrow());
                 return glib::ControlFlow::Break;

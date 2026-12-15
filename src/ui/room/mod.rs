@@ -92,6 +92,18 @@ pub struct Ctx {
     stick: Cell<bool>,
     typing: RefCell<Vec<OwnedUserId>>,
     pub page: RefCell<Option<adw::NavigationPage>>,
+    /// The chat's screen was closed for good: nothing follows the room any more.
+    closed: Cell<bool>,
+}
+
+// Test builds with CTRL_TEST_RELEASE: whether a closed chat's context goes.
+#[cfg(feature = "testhooks")]
+impl Drop for Ctx {
+    fn drop(&mut self) {
+        if std::env::var_os("CTRL_TEST_RELEASE").is_some() {
+            eprintln!("TEST release: chat context dropped");
+        }
+    }
 }
 
 impl Ctx {
@@ -257,6 +269,10 @@ impl Ctx {
                     return;
                 }
             };
+            // Closed while the timeline was being built: don't start following it.
+            if me.closed.get() {
+                return;
+            }
             me.timeline.replace(Some(timeline.clone()));
             let t2 = timeline.clone();
             let first = Rc::new(Cell::new(true));
@@ -494,6 +510,7 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         highlight: RefCell::new(None),
         guard: RefCell::new(Vec::new()),
         extra: RefCell::new(Vec::new()),
+        closed: Cell::new(false),
         paginating: Cell::new(false),
         at_start: Cell::new(false),
         stick: Cell::new(true),
@@ -511,7 +528,12 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         });
     }
     factory.connect_unbind(|_, li| {
-        li.downcast_ref::<gtk::ListItem>().unwrap().set_child(None::<&gtk::Widget>);
+        let li = li.downcast_ref::<gtk::ListItem>().unwrap();
+        // Each bind builds a new row: the old one's handlers go (they hold the chat's context).
+        if let Some(old) = li.child() {
+            li.set_child(None::<&gtk::Widget>);
+            crate::ui::release::removed(&old);
+        }
     });
 
     // Stick to the bottom while the reader is there; load more at either end.
@@ -552,8 +574,10 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         to_bottom.connect_clicked(move |_| ctx2.jump_to_latest());
     }
     {
-        let ctx = ctx.clone();
+        // Weak: the context holds the store (a strong one here would keep both for ever).
+        let weak = Rc::downgrade(&ctx);
         store.connect_items_changed(move |s, _, _, added| {
+            let Some(ctx) = weak.upgrade() else { return };
             if ctx.stick.get() && s.n_items() > 0 && ctx.highlight.borrow().is_none() {
                 let list = ctx.list.clone();
                 let last = s.n_items() - 1;
@@ -686,6 +710,31 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         page.connect_unrealize(move |_| {
             ctx.guard.borrow_mut().clear();
             ctx.extra.borrow_mut().clear();
+        });
+    }
+    {
+        // Once the page is closed for good (release.rs): the context holds the page, its composer
+        // and the tasks that hold the context; let go of them so the chat's screen is freed.
+        let weak = Rc::downgrade(&ctx);
+        crate::ui::release::on_close(&toolbar, move || {
+            if let Some(ctx) = weak.upgrade() {
+                ctx.closed.set(true);
+                ctx.guard.borrow_mut().clear();
+                ctx.extra.borrow_mut().clear();
+                drop(ctx.composer.take());
+                drop(ctx.page.take());
+                drop(ctx.timeline.take());
+                ctx.store.remove_all();
+                ctx.members.borrow_mut().clear();
+                #[cfg(feature = "testhooks")]
+                if std::env::var_os("CTRL_TEST_RELEASE").is_some() {
+                    eprintln!("TEST release: chat context refs at close {}", Rc::strong_count(&ctx) - 1);
+                    let w = weak.clone();
+                    glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || {
+                        eprintln!("TEST release: chat context refs 3 s later {}", w.strong_count());
+                    });
+                }
+            }
         });
     }
 

@@ -200,7 +200,9 @@ pub fn chip_row<T: Clone + PartialEq + 'static>(items: Vec<(T, String)>, selecte
 }
 
 pub fn pill(text: &str, suggested: bool, on: impl Fn(&gtk::Button) + 'static) -> gtk::Button {
-    let b = gtk::Button::builder().label(text).css_classes(["pill"]).build();
+    let b = gtk::Button::builder().css_classes(["pill"]).build();
+    // Its text shrinks (ellipsized) rather than make a row wider than the screen (large text, long words).
+    b.set_child(Some(&gtk::Label::builder().label(text).ellipsize(gtk::pango::EllipsizeMode::End).build()));
     if suggested {
         b.add_css_class("suggested-action");
     }

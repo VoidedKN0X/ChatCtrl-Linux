@@ -150,6 +150,11 @@ pub fn stage(ctx: &Rc<Ctx>, mut paths: Vec<PathBuf>) {
         }) as Rc<dyn Fn()>
     };
     refresh.replace(Some(do_refresh.clone()));
+    // The refresh closure holds itself (through `refresh`): let go when the sheet closes.
+    {
+        let refresh = refresh.clone();
+        crate::ui::release::on_close(&strip, move || drop(refresh.take()));
+    }
     do_refresh();
     {
         let (client, max_upload, r) = (ctx.session.client.clone(), max_upload.clone(), do_refresh.clone());

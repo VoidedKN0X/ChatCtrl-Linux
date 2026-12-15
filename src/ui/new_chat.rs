@@ -206,6 +206,11 @@ fn create_room_page(win: &Window, session: Arc<Session>) -> adw::NavigationPage 
         })
     };
     render.replace(Some(do_render.clone()));
+    // The render closure holds itself (through `render`): let go when the screen closes.
+    {
+        let render = render.clone();
+        crate::ui::release::on_close(&chips, move || drop(render.take()));
+    }
     {
         let (w, s, invites, r) = (win.clone(), session.clone(), invites.clone(), do_render.clone());
         let add = flat(t("Add people"), move |_| {

@@ -100,6 +100,8 @@ fn main() -> gtk::glib::ExitCode {
         gtk::IconTheme::for_display(&gtk::gdk::Display::default().expect("no display"))
             .add_resource_path("/com/vknxworks/ChatCtrl/icons");
         let p = data::prefs::load();
+        #[cfg(feature = "testhooks")]
+        ui::soak::font("CHATCTRL_TEST_FONT");
         theme::init("/com/vknxworks/ChatCtrl", &p.theme, p.wallpaper_colour, p.reduce_transparency);
     });
     // NtfyCtrl holds ChatCtrl's ntfy stream (only that: sync and notifications stay ChatCtrl's own)
