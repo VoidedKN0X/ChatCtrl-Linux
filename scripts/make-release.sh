@@ -9,7 +9,7 @@ sh scripts/build-phone.sh --release --features maps,calls
 R=target/release-pkg/ChatCtrl-Linux-$V-aarch64-alpine
 rm -rf "$R"; mkdir -p "$R"
 cp target/aarch64-unknown-linux-musl/release/chatctrl target/chatctrl-webkit-aarch64.tar.zst "$R/"
-cp -R data/element-call data/licenses data/com.vknxworks.ChatCtrl.desktop data/icons/com.vknxworks.ChatCtrl.png LICENSE "$R/"
+cp -R data/element-call data/licenses data/com.vknxworks.ChatCtrl.desktop data/com.vknxworks.ChatCtrl.metainfo.xml data/icons/com.vknxworks.ChatCtrl.png LICENSE "$R/"
 cat > "$R/install.sh" <<'INST'
 #!/bin/sh
 # Installs ChatCtrl for the current user. Run on the phone:  sh install.sh
