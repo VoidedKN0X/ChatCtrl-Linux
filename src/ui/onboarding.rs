@@ -90,7 +90,7 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&crate::ui::widgets::BackBar::new("", None, None).hb);
     toolbar.set_content(Some(&page));
-    adw::NavigationPage::builder().title("ChatCtrl").tag("servers").child(&toolbar).build()
+    adw::NavigationPage::builder().title("ChatCtrl").child(&toolbar).build()
 }
 
 fn choose(win: &Window, from: &gtk::Widget, address: String) {

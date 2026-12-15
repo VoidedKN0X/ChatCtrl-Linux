@@ -134,10 +134,15 @@ impl Composer {
             mode_close.connect_clicked(move |_| c2.clear_mode(true));
         }
         {
-            let (c2, placeholder) = (c.clone(), placeholder.clone());
+            // Weak: the composer holds the text view and its buffer (a strong one kept every
+            // closed chat's composer alive).
+            let (c2, placeholder) = (Rc::downgrade(&c), placeholder.downgrade());
             text.buffer().connect_changed(move |b| {
                 let empty = b.char_count() == 0;
-                placeholder.set_visible(empty);
+                if let Some(p) = placeholder.upgrade() {
+                    p.set_visible(empty);
+                }
+                let Some(c2) = c2.upgrade() else { return };
                 c2.update_send_icon();
                 c2.typing(!empty);
                 c2.check_mention();
