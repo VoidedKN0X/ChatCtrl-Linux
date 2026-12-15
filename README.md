@@ -7,6 +7,14 @@ the Matrix chat app, for Linux phones (postmarketOS/Alpine, Phosh). It's built o
 **Matrix Rust SDK** as the Android app, used directly from Rust (`matrix-sdk`, `matrix-sdk-ui`),
 so encryption, verification and sliding sync behave the same. No Android runtime, no emulation.
 
+## Screenshots
+
+<p>
+  <img src="data/screenshots/1-chats.png" width="200" alt="Your chats with the unread count">
+  <img src="data/screenshots/2-group-chat.png" width="200" alt="A group chat">
+  <img src="data/screenshots/3-direct-chat.png" width="200" alt="A direct chat">
+</p>
+
 ## Install on your phone (postmarketOS / Alpine, aarch64)
 
 **With apk (recommended).** Add the [Ctrl apk repository](https://github.com/VoidedKN0X/ctrl-apk) to the phone once (three commands, in its README), then:
