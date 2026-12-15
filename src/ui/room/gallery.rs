@@ -24,7 +24,7 @@ struct Entry {
 }
 
 fn month(ts: u64) -> String {
-    gtk::glib::DateTime::from_unix_local((ts / 1000) as i64).ok().and_then(|d| d.format("%B %Y").ok()).map(|s| s.to_string()).unwrap_or_default()
+    gtk::glib::DateTime::from_unix_local((ts / 1000) as i64).ok().map(|d| crate::i18n::format_date(&d, "%B %Y")).map(|s| s.to_string()).unwrap_or_default()
 }
 
 pub fn open(ctx: &Rc<Ctx>) {

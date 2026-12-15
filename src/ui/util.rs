@@ -179,7 +179,7 @@ pub fn short_time(ms: u64) -> String {
     } else {
         "%e %b"
     };
-    t.format(fmt).map(|s| s.trim().to_string()).unwrap_or_default()
+    crate::i18n::format_date(&t, fmt).trim().to_string()
 }
 
 pub fn clock_time(ms: u64) -> String {
@@ -198,7 +198,7 @@ pub fn day_label(ms: u64) -> String {
     } else if now.add_days(-1).map(|y| y.ymd() == t.ymd()).unwrap_or(false) {
         crate::i18n::t("Yesterday").into()
     } else {
-        t.format("%A %e %B %Y").map(|s| s.to_string()).unwrap_or_default()
+        crate::i18n::format_date(&t, "%A %e %B %Y")
     }
 }
 
