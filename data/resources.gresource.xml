@@ -4,6 +4,7 @@
     <file preprocess="xml-stripblanks" alias="chat-bubbles-text-symbolic.svg">icons/scalable/actions/chat-bubbles-text-symbolic.svg</file>
     <file preprocess="xml-stripblanks" alias="key-symbolic.svg">icons/scalable/actions/key-symbolic.svg</file>
     <file preprocess="xml-stripblanks" alias="paper-plane-symbolic.svg">icons/scalable/actions/paper-plane-symbolic.svg</file>
+    <file preprocess="xml-stripblanks" alias="emblem-favorite-symbolic.svg">icons/scalable/actions/emblem-favorite-symbolic.svg</file>
   </gresource>
   <gresource prefix="/com/vknxworks/ChatCtrl">
     <file alias="style.css">style.css</file>

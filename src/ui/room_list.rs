@@ -553,7 +553,7 @@ fn row_widget(row: &RoomRow, client: &matrix_sdk::Client, win: &Window, session:
     let name = gtk::Label::builder().label(&row.name).xalign(0.0).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["room-name"]).build();
     top.append(&name);
     if row.favourite {
-        top.append(&gtk::Image::builder().icon_name("starred-symbolic").pixel_size(12).css_classes(["dim-label"]).tooltip_text(t("Favourite")).build());
+        top.append(&gtk::Image::builder().icon_name("emblem-favorite-symbolic").pixel_size(12).css_classes(["dim-label"]).tooltip_text(t("Favourite")).build());
     }
     top.append(&gtk::Label::builder().label(row.time.map(util::short_time).unwrap_or_default()).css_classes(["room-time"]).build());
     text.append(&top);
@@ -677,7 +677,7 @@ fn row_menu(_anchor: &gtk::Box, row: &RoomRow, win: &Window) {
     }
     {
         let (r, fav) = (room.clone(), row.favourite);
-        add(if fav { t("Remove from favourites") } else { t("Add to favourites") }, "starred-symbolic", false, Box::new(move || {
+        add(if fav { t("Remove from favourites") } else { t("Add to favourites") }, "emblem-favorite-symbolic", false, Box::new(move || {
             let r = r.clone();
             rt::rt().spawn(async move {
                 let _ = r.set_is_favourite(!fav, None).await;

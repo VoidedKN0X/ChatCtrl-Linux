@@ -137,7 +137,7 @@ fn fill(ctx: &Rc<Ctx>, content: &gtk::Box, page: &adw::NavigationPage) {
     }
     {
         let r = room.clone();
-        g.add(&switch_row(t("Favourite"), None, Some("starred-symbolic"), room.is_favourite(), move |on| {
+        g.add(&switch_row(t("Favourite"), None, Some("emblem-favorite-symbolic"), room.is_favourite(), move |on| {
             let r = r.clone();
             rt::rt().spawn(async move {
                 let _ = r.set_is_favourite(on, None).await;
