@@ -26,13 +26,17 @@ use crate::ui::{util, window::Window};
 
 const CALL_URL: &str = "chatctrl-call://app/element-call/index.html";
 
-/// Where the bundled Element Call lives: installed next to the app, or in the source tree.
+/// Where the bundled Element Call lives: next to the app's share folder (the chatctrl package puts
+/// it in /usr/share/chatctrl), in ~/.local/share/chatctrl (install.sh), or in the source tree.
 fn assets_dir() -> PathBuf {
-    let installed = glib::user_data_dir().join("chatctrl").join("element-call");
-    if installed.join("index.html").exists() {
-        return installed;
+    let mut dirs = vec![];
+    if let Some(bin) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
+        dirs.push(bin.join("../share/chatctrl/element-call"));
     }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data").join("element-call")
+    dirs.push(glib::user_data_dir().join("chatctrl").join("element-call"));
+    dirs.into_iter()
+        .find(|d| d.join("index.html").exists())
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data").join("element-call"))
 }
 
 const SCHEME: &str = "chatctrl-call";
