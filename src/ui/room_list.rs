@@ -285,7 +285,7 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
         });
     }
     let scrolled = gtk::ScrolledWindow::builder().child(&list).vexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
-    list.set_margin_bottom(88);
+    list.set_margin_bottom(72);
     // At the top, stay at the top when chats come in above (the list would otherwise keep the old first
     // row in view and scroll down by itself).
     {

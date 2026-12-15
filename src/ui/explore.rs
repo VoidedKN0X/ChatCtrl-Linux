@@ -16,7 +16,7 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let search = gtk::SearchEntry::builder().placeholder_text(crate::i18n::t("Search rooms")).margin_start(GUTTER).margin_end(GUTTER).margin_top(6).build();
     let server = gtk::Entry::builder().placeholder_text(crate::i18n::t("Server (blank for yours), e.g. matrix.org")).margin_start(GUTTER).margin_end(GUTTER).margin_top(6).build();
-    let results = gtk::ListBox::builder().css_classes(["boxed-list"]).margin_start(GUTTER).margin_end(GUTTER).margin_top(12).margin_bottom(88).selection_mode(gtk::SelectionMode::None).build();
+    let results = gtk::ListBox::builder().css_classes(["boxed-list"]).margin_start(GUTTER).margin_end(GUTTER).margin_top(12).margin_bottom(72).selection_mode(gtk::SelectionMode::None).build();
     let empty = adw::StatusPage::builder()
         .icon_name("system-search-symbolic")
         .title(crate::i18n::t("Explore public rooms"))
