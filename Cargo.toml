@@ -1,6 +1,6 @@
 [package]
 name = "chatctrl"
-version = "1.0.8"
+version = "1.0.9"
 edition = "2024"
 license = "GPL-3.0-only"
 description = "ChatCtrl for Linux phones: a Matrix chat app (GTK4/libadwaita, Matrix Rust SDK)"
