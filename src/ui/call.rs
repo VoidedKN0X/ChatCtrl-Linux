@@ -51,6 +51,14 @@ pub fn init_env() {
     };
     // SAFETY: called first thing in main, while the process has a single thread.
     unsafe { std::env::set_var("GST_PLUGIN_PATH", path) };
+    // CHATCTRL_CALL_NAVTEST (test builds): once the window is there.
+    #[cfg(feature = "testhooks")]
+    if crate::hook!("CHATCTRL_CALL_NAVTEST").is_ok() {
+        glib::timeout_add_local_once(std::time::Duration::from_secs(3), || match Window::current() {
+            Some(w) => navtest(&w),
+            None => println!("navtest: no window"),
+        });
+    }
 }
 
 /// Grants the bundled Element Call what it asks for: it's our own trusted code (the
@@ -127,7 +135,67 @@ pub fn open(win: &Window, session: Arc<Session>, room: Room, title: String, req:
     }
     hang.connect_clicked(|_| hang_up());
     // Leaving this screen hangs up.
-    page.connect_hidden(|_| hang_up());
+    when_left(win, &page, hang_up);
+}
+
+/// Runs [left] when [page] is taken off the window's pages (Back, or closed): not when another
+/// page comes to lie on top of it. The app lock's screen, a chat opened from a notification or a
+/// picture viewer cover the call screen; hanging up for those ended calls in the middle (with the
+/// app lock on, whenever ChatCtrl locked).
+fn when_left(win: &Window, page: &adw::NavigationPage, left: impl Fn() + 'static) {
+    let nav = win.nav().clone();
+    page.connect_hidden(move |p| {
+        let stack = nav.navigation_stack();
+        let still_there = (0..stack.n_items()).any(|i| stack.item(i).and_downcast::<adw::NavigationPage>().as_ref() == Some(p));
+        if !still_there {
+            left();
+        }
+    });
+}
+
+/// `CHATCTRL_CALL_NAVTEST=1` (test builds): a stand-in call screen is covered by another page,
+/// uncovered and then left, and what [when_left] made of each step is printed.
+#[cfg(feature = "testhooks")]
+pub fn navtest(win: &Window) {
+    if crate::hook!("CHATCTRL_CALL_NAVTEST").is_err() {
+        return;
+    }
+    let mk = |tag: &str| adw::NavigationPage::builder().title(tag).tag(tag).child(&gtk::Label::new(Some(tag))).build();
+    let call = mk("call");
+    let left = Rc::new(std::cell::Cell::new(0u32));
+    {
+        let left = left.clone();
+        when_left(win, &call, move || left.set(left.get() + 1));
+    }
+    let awake = stay_awake(win);
+    println!("navtest: inhibitor cookie {}", if awake != 0 { "taken" } else { "NOT taken" });
+    let nav = win.nav().clone();
+    nav.set_animate_transitions(false);
+    nav.push(&call);
+    let step = |ms: u64, f: Box<dyn Fn()>| glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || f());
+    let (n, l) = (nav.clone(), left.clone());
+    step(600, Box::new(move || {
+        n.push(&adw::NavigationPage::builder().title("cover").tag("cover").child(&gtk::Label::new(Some("cover"))).build());
+        println!("navtest: covered, hung up {} times (want 0)", l.get());
+    }));
+    let (n, l) = (nav.clone(), left.clone());
+    step(1200, Box::new(move || {
+        n.pop();
+        println!("navtest: uncovered, hung up {} times (want 0), call screen showing: {}", l.get(), n.visible_page().and_then(|p| p.tag()).as_deref() == Some("call"));
+    }));
+    let (n, l) = (nav.clone(), left.clone());
+    let w = win.clone();
+    step(1800, Box::new(move || {
+        n.pop();
+        let l = l.clone();
+        let w = w.clone();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+            use gtk::prelude::*;
+            println!("navtest: left, hung up {} times (want 1)", l.get());
+            w.app().uninhibit(awake);
+            w.app().quit();
+        });
+    }));
 }
 
 /// Ends the current call (if any): Element Call leaves the call, then the screen closes.
@@ -194,6 +262,26 @@ struct Call {
     view: webkit6::WebView,
     win: Window,
     _tasks: Vec<rt::TaskGuard>,
+    /// What keeps the phone awake for the length of the call ([stay_awake]).
+    awake: u32,
+}
+
+/// While a call runs the phone neither blanks and locks its screen for lack of touches nor goes to
+/// sleep: both happened in the middle of calls (the screen after five minutes without a touch, with
+/// it the lock, and on battery sleep after fifteen), and a call can't survive its page being put
+/// away or the network going down. The cookie is given back when the call ends ([Call]'s drop).
+fn stay_awake(win: &Window) -> u32 {
+    use gtk::prelude::*;
+    win.app().inhibit(Some(win.widget()), gtk::ApplicationInhibitFlags::IDLE | gtk::ApplicationInhibitFlags::SUSPEND, Some(crate::i18n::t("A call is running")))
+}
+
+impl Drop for Call {
+    fn drop(&mut self) {
+        use gtk::prelude::*;
+        if self.awake != 0 {
+            self.win.app().uninhibit(self.awake);
+        }
+    }
 }
 
 /// The bridge: Element Call's widget API messages (postMessage to its "parent", which is
@@ -401,7 +489,7 @@ impl Call {
         });
 
         view.load_uri(url);
-        Ok(Rc::new(Self { widget_id, view, win: win.clone(), _tasks: vec![to_page, rt::TaskGuard::from_handle(driver_task)] }))
+        Ok(Rc::new(Self { widget_id, view, win: win.clone(), _tasks: vec![to_page, rt::TaskGuard::from_handle(driver_task)], awake: stay_awake(win) }))
     }
 
     fn hang_up(&self) {
