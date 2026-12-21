@@ -1,0 +1,45 @@
+# Changelog
+
+What changed in each release of ChatCtrl for Linux, newest first. Every release on the [Releases page](https://github.com/VoidedKN0X/ChatCtrl-Linux/releases) has the same notes, with the download and its SHA-256.
+
+This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
+
+## v1.0.9 (2026-12-16)
+
+Final review on a real phone: layout and text fixes (labels no longer cut off, in all four languages), lower idle CPU use where found, and screenshots for GNOME Software. Details in the commits.
+
+## v1.0.8 (2026-12-15)
+
+The floating tab bar sits lower: 12 px above the bottom edge instead of higher up, with lists, mini player, buttons and toasts moved along.
+
+## v1.0.7 (2026-12-15)
+
+Fixes from a security review and testing on a real phone: the app lock checks one PIN at a time (also for Enter on a keyboard), plus app-specific fixes listed in the commits.
+
+## v1.0.6 (2026-12-15)
+
+Works when installed from the Ctrl apk repository (in /usr) as well as with install.sh.
+
+## v1.0.5 (2026-12-15)
+
+Full review: memory leaks fixed, lower idle battery use, smoother scrolling with the Android blur, text grows with the system text size, no keyboard popping up on page open, a "Run in the background" switch where the app can run in the background, translations and dates in your language, and many smaller look and stability fixes.
+
+## v1.0.4 (2026-12-14)
+
+Can hand its notifications to NtfyCtrl, the shared ntfy service: one small background process for all Ctrl apps instead of each app staying resident. Notifications look exactly the same. Without NtfyCtrl the app works on its own as before.
+
+## v1.0.3 (2026-12-14)
+
+Every screen now lines up with 20 px on both sides like the Android app: no more empty strip on the right of the chat list, top bars no longer indented twice (the room name has room again), long incoming bubbles reach the right edge, and the onboarding welcome text no longer gets cut off.
+
+## v1.0.2 (2026-12-14)
+
+The Ctrl Tonal look of the Android app: colours from one tone (colour from the system accent by default), floating tab bar, unread ring, new chat top bar that fits phone screens, new cards, switches and top bars, the /shrug and /tableflip easter egg, new app icon, system fonts.
+
+## v1.0.1 (2026-12-14)
+
+Missing icons replaced with the phone's own; the app icon on the welcome screen no longer shows as a broken image.
+
+## v1.0.0 (2026-12-13)
+
+First release.

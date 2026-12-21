@@ -1,6 +1,6 @@
 # ChatCtrl for Linux phones
 
-[![Tests](https://github.com/VoidedKN0X/ChatCtrl-Linux/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/VoidedKN0X/ChatCtrl-Linux/actions/workflows/ci.yml)
+[![Tests](https://github.com/VoidedKN0X/ChatCtrl-Linux/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/VoidedKN0X/ChatCtrl-Linux/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/VoidedKN0X/ChatCtrl-Linux?label=release)](https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/latest) [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
 A native GTK4/libadwaita version of [ChatCtrl](https://github.com/VoidedKN0X/ChatCtrl),
 the Matrix chat app, for Linux phones (postmarketOS/Alpine, Phosh). It's built on the same
@@ -14,36 +14,6 @@ so encryption, verification and sliding sync behave the same. No Android runtime
   <img src="data/screenshots/2-group-chat.png" width="200" alt="A group chat">
   <img src="data/screenshots/3-direct-chat.png" width="200" alt="A direct chat">
 </p>
-
-## Install on your phone (postmarketOS / Alpine, aarch64)
-
-**With apk (recommended).** Add the [Ctrl apk repository](https://github.com/VoidedKN0X/ctrl-apk) to the phone once (three commands, in its README), then:
-
-```sh
-sudo apk add chatctrl
-```
-
-It installs in `/usr` with everything it needs, and updates with the rest of the system (`sudo apk upgrade`, or GNOME Software's updates).
-
-**Or by hand, from a release:**
-
-Download `ChatCtrl-Linux-<version>-aarch64-alpine.tar.gz` from the
-[latest release](https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/latest), then on the phone:
-
-```sh
-sudo apk add gtk4.0 libadwaita libshumate gnome-keyring gst-plugins-good gst-plugins-bad zstd
-tar xzf ChatCtrl-Linux-*-aarch64-alpine.tar.gz && cd ChatCtrl-Linux-*-aarch64-alpine
-sh install.sh        # asks for your password once, to put the call engine in /opt/chatctrl
-```
-
-ChatCtrl appears in the app grid. Closing its window keeps it running for notifications
-(turn that off on the **You** page).
-
-## Privacy
-
-ChatCtrl talks only to your homeserver (and, when you turn on instant push, your ntfy server).
-Your sign-in and the key to its encrypted message store are kept in the phone's keyring; messages
-are stored encrypted on the phone. ChatCtrl writes no log files.
 
 ## Features
 
@@ -123,6 +93,51 @@ screenshot of the code.
 
 License: GPL-3.0-only, like ChatCtrl.
 
+## Install on your phone (postmarketOS / Alpine, aarch64)
+
+**With apk (recommended).** Add the [Ctrl apk repository](https://github.com/VoidedKN0X/ctrl-apk) to the phone once (three commands, in its README), then:
+
+```sh
+sudo apk add chatctrl
+```
+
+It installs in `/usr` with everything it needs, and updates with the rest of the system (`sudo apk upgrade`, or GNOME Software's updates).
+
+**Or by hand, from a release:**
+
+Download `ChatCtrl-Linux-<version>-aarch64-alpine.tar.gz` from the
+[latest release](https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/latest), then on the phone:
+
+```sh
+sudo apk add gtk4.0 libadwaita libshumate gnome-keyring gst-plugins-good gst-plugins-bad zstd
+tar xzf ChatCtrl-Linux-*-aarch64-alpine.tar.gz && cd ChatCtrl-Linux-*-aarch64-alpine
+sh install.sh        # asks for your password once, to put the call engine in /opt/chatctrl
+```
+
+ChatCtrl appears in the app grid. Closing its window keeps it running for notifications
+(turn that off on the **You** page).
+
+## Built by GitHub
+
+**Built by GitHub, not on a personal computer.** Releases are built by [GitHub Actions](.github/workflows/ci.yml)
+from the code in this repository, natively on aarch64 in Alpine edge, after the tests pass; the job that
+builds has no secrets and the job that publishes runs none of the app's code.
+
+**Check a download.** Compare `sha256sum ChatCtrl-Linux-<version>-aarch64-alpine.tar.gz` with the SHA-256 in
+the release notes, and check where it was built with the [GitHub CLI](https://cli.github.com/):
+`gh attestation verify ChatCtrl-Linux-<version>-aarch64-alpine.tar.gz -R VoidedKN0X/ChatCtrl-Linux --signer-workflow VoidedKN0X/ctrl-apk/.github/workflows/app-release.yml`
+(the release workflow is shared by all Ctrl apps and lives in the Ctrl apk repository).
+
+## Privacy
+
+ChatCtrl talks only to your homeserver (and, when you turn on instant push, your ntfy server).
+Your sign-in and the key to its encrypted message store are kept in the phone's keyring; messages
+are stored encrypted on the phone. ChatCtrl writes no log files.
+
+## Security
+
+Found a security problem? Please don't open a public issue: [report it privately](https://github.com/VoidedKN0X/ChatCtrl-Linux/security/advisories/new). The security policy says what counts, which versions get fixes and how releases are built and protected.
+
 ## The Ctrl series
 
 Native apps for self-hosted services and everyday tools, all with the same design. Most of them exist for Android and for Linux phones (postmarketOS / Phosh). The Android apps install from their Releases page or the [CtrlF-Droid](https://github.com/VoidedKN0X/CtrlF-Droid) F-Droid repo, the Linux apps with apk from the [Ctrl apk repository](https://github.com/VoidedKN0X/ctrl-apk).
@@ -182,13 +197,6 @@ Native apps for self-hosted services and everyday tools, all with the same desig
 | WakeCtrl | Keep the screen awake, per app or while charging | [WakeCtrl](https://github.com/VoidedKN0X/WakeCtrl) | – |
 | WrtCtrl | Manage your OpenWrt router | [WrtCtrl](https://github.com/VoidedKN0X/WrtCtrl) | [WrtCtrl-Linux](https://github.com/VoidedKN0X/WrtCtrl-Linux) |
 
-## Built by GitHub
+## License
 
-**Built by GitHub, not on a personal computer.** Releases are built by [GitHub Actions](.github/workflows/ci.yml)
-from the code in this repository, natively on aarch64 in Alpine edge, after the tests pass; the job that
-builds has no secrets and the job that publishes runs none of the app's code.
-
-**Check a download.** Compare `sha256sum ChatCtrl-Linux-<version>-aarch64-alpine.tar.gz` with the SHA-256 in
-the release notes, and check where it was built with the [GitHub CLI](https://cli.github.com/):
-`gh attestation verify ChatCtrl-Linux-<version>-aarch64-alpine.tar.gz -R VoidedKN0X/ChatCtrl-Linux --signer-workflow VoidedKN0X/ctrl-apk/.github/workflows/app-release.yml`
-(the release workflow is shared by all Ctrl apps and lives in the Ctrl apk repository).
+ChatCtrl for Linux is free software under the GNU General Public License v3 (GPL-3.0-only). See [LICENSE](LICENSE).
