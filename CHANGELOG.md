@@ -4,10 +4,6 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
-## v1.0.15 (2026-12-22)
-
-ChatCtrl looks and works more like the Android app: Explore searches public rooms on any server and joins or opens them, pinned messages show at the top of a chat, pictures can be zoomed with two taps, and chats run behind the tab bar. Sheets no longer cut off their last lines, and tapping the small call picture opens the call instead of leaving the app full screen.
-
 ## v1.0.14 (2026-12-22)
 
 Make a space and manage it (name, topic, picture, invites, its chats, leaving), and take a picture of a sign-in QR code with CameraCtrl when it is installed. Fixed: the Spaces sheets were cut off at the bottom of the screen, the first chat could sit half hidden under the filters, and a message's menu was wider than the screen.
