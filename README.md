@@ -66,10 +66,27 @@ device** (show or read a QR code), your server's account page, sign out.
 decrypted by ChatCtrl itself, one per chat, with Mark as read and Reply, message content hidden
 while the app lock is on until you choose, default modes for group and direct chats, mentions
 and invites, and **instant push through ntfy** (your ntfy server's own Matrix gateway; the
-homeserver connection rests while the window is closed). Calls ring with Answer and Decline.
+homeserver connection rests while the window is closed).
 
-**Calls**: voice and video calls with the bundled Element Call (the same build as Element X),
-inside ChatCtrl's window, with Call in progress and Join, and a check of what your server offers.
+**Calls**: voice and video calls in direct chats and rooms with the bundled Element Call (the
+same build as Element X and ChatCtrl for Android), which carries the sound and the picture and
+draws the people. Everything around it is ChatCtrl's own: an incoming call rings on a ringing
+screen with Decline and Answer (voice or video), next to the notification and the phone's ringtone
+and vibration, until you answer or decline here or on another device, the caller gives up, or
+after its time (at most 90 seconds, then a **Missed call** notification); the call screen has its
+own header (who, how long, Calling… or Reconnecting…, whether the call is encrypted) and buttons
+(microphone, camera, audio output, hang up); Back folds the call into a small call bar over
+whatever you look at, with the picture, the time, mute and hang up, and a tap brings it back;
+while ChatCtrl isn't in front an **Ongoing call** notification has Mute and Hang up. The audio
+output sheet lists what the phone's sound service has (speaker, earpiece, wired, Bluetooth, USB)
+and moves only the call's sound; the call's microphone and sound go through the phone's echo
+canceller when it has one. The phone stays awake during a call. Camera and microphone are given
+to the bundled call page only. With the app lock on, the lock screen comes before answering or
+opening a call; a call that runs keeps going when ChatCtrl locks. A check tells you when your
+server doesn't offer calls. **Not yet: calls in encrypted chats.** ChatCtrl's call engine on
+Linux (WebKitGTK 2.54) can't encrypt a call's sound and picture, so the others couldn't hear or
+see you; ChatCtrl says so instead of starting such a call. Calls in chats without encryption
+work in both directions.
 
 **Privacy and the rest**: app lock with its own PIN (600,000 rounds of PBKDF2, refused easy PINs,
 wrong-PIN waits that survive restarts) and fingerprint unlock through fprintd, lock again after
@@ -86,8 +103,10 @@ French and German.
 Not possible on Phosh: hiding ChatCtrl in screenshots and in the app switcher (Phosh has no such
 feature for apps), the Android battery-optimisation and vendor warnings (Linux has no per-app
 battery limits), typing a reply inside the notification (Phosh notifications have no text field,
-so Reply opens the chat), and the full-screen ringing over the lock screen (an incoming call is
-an urgent notification with Answer and Decline and the phone's ringtone through feedbackd).
+so Reply opens the chat), ringing over the phone's own lock screen (there an incoming call
+is an urgent notification with Answer and Decline and the ringtone; the ringing screen shows in
+ChatCtrl's window), a picture-in-picture window outside ChatCtrl (the call bar floats inside its
+window), and turning the screen off against your ear (Phosh does that only for its own Calls app).
 The colours follow Phosh's accent colour, as Phosh has no wallpaper colours. Reading a QR code with the camera needs a camera GStreamer can open; otherwise open a picture or
 screenshot of the code.
 

@@ -256,3 +256,32 @@ headerbar.ctrl-backbar .square-button image { -gtk-icon-size: 20px; }
 preferencespage > scrolledwindow > viewport > clamp > box { margin-left: 20px; margin-right: 20px; }
 /* Messages above the floating tab bar. */
 toastoverlay.above-bar > toast { margin-bottom: 76px; }
+
+/* ---- Calls: ChatCtrl's own screen around Element Call (always dark, like the picture it frames). */
+.call-screen { background: #0b0c0f; color: #f2f3f5; }
+.call-head { padding: 8px 8px 6px 8px; min-height: 52px; }
+.call-title { font-weight: 700; font-size: 1.15em; }
+.call-status { font-size: 0.9em; opacity: 0.72; }
+.call-lock { -gtk-icon-size: 13px; opacity: 0.72; }
+.call-lock.warning { color: var(--warning-color); opacity: 1; }
+.call-fold { min-width: 44px; min-height: 44px; color: #f2f3f5; }
+.call-wait { background: #0b0c0f; }
+/* The buttons: a floating island, as the tab bar and the message box. */
+.call-island { margin: 10px 12px 18px 12px; padding: 8px 12px; border-radius: 999px; background: rgba(27, 30, 36, 0.92); border: 1px solid rgba(255, 255, 255, 0.10); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 30px rgba(0, 0, 0, 0.38); }
+button.call-button { min-width: 52px; min-height: 52px; background: rgba(255, 255, 255, 0.12); color: #f2f3f5; }
+button.call-button image { -gtk-icon-size: 22px; }
+button.call-button:hover { background: rgba(255, 255, 255, 0.18); }
+button.call-button.off { background: #f2f3f5; color: #0b0c0f; }
+button.call-button.call-hang { background: #e5484d; color: white; }
+button.call-button.call-answer { background: #2fa46b; color: white; }
+button.call-button.small { min-width: 40px; min-height: 40px; }
+button.call-button.small image { -gtk-icon-size: 18px; }
+button.call-button.call-big { min-width: 68px; min-height: 68px; }
+button.call-button.call-big image { -gtk-icon-size: 28px; }
+.call-incoming .call-name { font-weight: 700; font-size: 1.7em; margin: 0 24px; }
+.call-choices { margin: 0 12px 44px 12px; }
+/* The bar a call folds into: floats under the page's own top bar. */
+.call-mini { margin: 54px 10px 0 10px; border-radius: 22px; background: rgba(27, 30, 36, 0.96); color: #f2f3f5; border: 1px solid rgba(255, 255, 255, 0.10); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38); }
+.call-bar { padding: 8px 10px; }
+.call-bar-title { font-weight: 700; }
+.call-slot { border-radius: 10px; background: #0b0c0f; }

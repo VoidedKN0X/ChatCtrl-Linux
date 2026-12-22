@@ -20,6 +20,7 @@ use crate::rt;
 pub mod push;
 
 #[derive(Clone, Debug)]
+#[cfg_attr(not(feature = "calls"), allow(dead_code))]
 pub struct Note {
     pub room_id: OwnedRoomId,
     pub event_id: Option<OwnedEventId>,
@@ -27,6 +28,10 @@ pub struct Note {
     pub body: String,
     pub ring: bool,
     pub mention: bool,
+    /// A call: it asks for video.
+    pub video: bool,
+    /// A call: when it stops ringing (ms since 1970).
+    pub expires_ms: u64,
 }
 
 static NC: std::sync::Mutex<Option<Arc<NotificationClient>>> = std::sync::Mutex::new(None);
@@ -61,6 +66,21 @@ pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
                 return;
             }
         };
+        // A call declined on another of this account's devices stops ringing here too (MSC4310).
+        let me = client.user_id().map(|u| u.to_owned());
+        client.add_event_handler(move |ev: matrix_sdk::ruma::events::rtc::decline::OriginalSyncRtcDeclineEvent| {
+            let mine = me.as_ref().is_some_and(|m| *m == ev.sender);
+            async move {
+                if mine {
+                    let id = ev.content.relates_to.event_id.to_string();
+                    glib::MainContext::default().invoke(move || {
+                        #[cfg(feature = "calls")]
+                        crate::ui::call::ring::declined_elsewhere(&id);
+                        let _ = &id;
+                    });
+                }
+            }
+        });
         client
             .register_notification_handler(move |n, room, _client| {
                 let (nc, tx) = (nc.clone(), tx.clone());
@@ -82,6 +102,8 @@ pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
                             body: t("New invite").into(),
                             ring: false,
                             mention: true,
+                            video: false,
+                            expires_ms: 0,
                         }),
                     };
                     if let Some(note) = note {
@@ -101,10 +123,24 @@ pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
 fn note_from(room_id: OwnedRoomId, event_id: Option<OwnedEventId>, item: &matrix_sdk_ui::notification_client::NotificationItem) -> Option<Note> {
     let sender = item.sender_display_name.clone().unwrap_or_else(|| t("Someone").into());
     let room = item.room_computed_display_name.clone();
+    let (mut video, mut expires_ms) = (false, 0u64);
     let (body, ring) = match &item.event {
         NotificationEvent::Timeline(ev) => {
             let ty = ev.event_type().to_string();
-            if ty.contains("rtc.notification") || ty.contains("call.notify") {
+            if let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RtcNotification(n)) = &**ev {
+                // A call notice says whether to ring or only to tell, for how long, and what it asks for.
+                match n.as_original() {
+                    Some(o) => {
+                        let c = &o.content;
+                        video = !matches!(c.call_intent, Some(matrix_sdk::ruma::events::rtc::notification::CallIntent::Audio));
+                        expires_ms = u64::from(c.sender_ts.0).min(u64::from(o.origin_server_ts.0)) + c.lifetime.as_millis() as u64;
+                        let ring = matches!(c.notification_type, matrix_sdk::ruma::events::rtc::notification::NotificationType::Ring);
+                        (if ring { t("📞 Incoming call").to_string() } else { t("📞 Started a call").to_string() }, ring)
+                    }
+                    None => (t("Message deleted").to_string(), false),
+                }
+            } else if ty.contains("rtc.notification") || ty.contains("call.notify") {
+                expires_ms = now_ms() + 30_000;
                 (t("📞 Incoming call").to_string(), true)
             } else {
                 (timeline_text(ev), false)
@@ -116,14 +152,18 @@ fn note_from(room_id: OwnedRoomId, event_id: Option<OwnedEventId>, item: &matrix
     if !prefs.show_notification_content() {
         // Message content hidden (the app lock's default): no names, no text.
         let body = if ring { t("Incoming call") } else { t("New message") };
-        return Some(Note { room_id, event_id, title: t("ChatCtrl").into(), body: body.into(), ring, mention: item.has_mention.unwrap_or(false) });
+        return Some(Note { room_id, event_id, title: t("ChatCtrl").into(), body: body.into(), ring, mention: item.has_mention.unwrap_or(false), video, expires_ms });
     }
     let (title, body) = if item.is_direct_message_room || ring {
         (if item.is_direct_message_room { sender.clone() } else { room.clone() }, if ring && !item.is_direct_message_room { f("{name} started a call", &[("name", &sender)]) } else { body })
     } else {
         (room, format!("{sender}: {body}"))
     };
-    Some(Note { room_id, event_id, title, body, ring, mention: item.has_mention.unwrap_or(false) })
+    Some(Note { room_id, event_id, title, body, ring, mention: item.has_mention.unwrap_or(false), video, expires_ms })
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
 fn timeline_text(ev: &AnySyncTimelineEvent) -> String {
@@ -150,9 +190,10 @@ pub fn show(app: &adw::Application, n: &Note) {
     if n.ring {
         notif.set_priority(gio::NotificationPriority::Urgent);
         notif.set_category(Some("call.incoming"));
+        notif.set_body(Some(if !crate::data::prefs::load().show_notification_content() { t("Incoming call") } else if n.video { t("Incoming video call") } else { t("Incoming voice call") }));
         let target = (n.room_id.to_string(), n.event_id.as_ref().map(|e| e.to_string()).unwrap_or_default()).to_variant();
         notif.add_button_with_target_value(t("Decline"), "app.decline-call", Some(&target));
-        notif.add_button_with_target_value(t("Answer"), "app.answer-call", Some(&target));
+        notif.add_button_with_target_value(t("Answer"), if n.video { "app.answer-call" } else { "app.answer-call-voice" }, Some(&target));
         ring_start();
     } else {
         notif.set_priority(if n.mention { gio::NotificationPriority::High } else { gio::NotificationPriority::Normal });

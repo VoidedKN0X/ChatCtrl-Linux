@@ -106,7 +106,17 @@ fn main() -> gtk::glib::ExitCode {
         }
     });
 
-    let app = adw::Application::builder().application_id(app_id()).build();
+    let app = adw::Application::builder().application_id(app_id()).flags(gio::ApplicationFlags::HANDLES_OPEN).build();
+    // Files handed over by another app (`chatctrl FILE…`): to the chat you pick, checked first.
+    app.connect_open(|app, files, _| {
+        let paths: Vec<std::path::PathBuf> = files.iter().filter_map(|f| f.path()).filter(|p| p.is_file()).collect();
+        app.activate();
+        if !paths.is_empty() {
+            if let Some(w) = ui::window::Window::current() {
+                w.share(paths);
+            }
+        }
+    });
     gtk::gio::resources_register_include!("chatctrl.gresource").expect("bundled resources");
     app.connect_startup(|_| {
         // The phone locks its screen or goes to sleep: ChatCtrl locks with it.
@@ -209,16 +219,31 @@ fn install_actions(app: &adw::Application, win: &ui::window::Window) {
     }
     app.add_action(&open);
     let call_ty = glib::VariantTy::new("(ss)").unwrap();
-    let answer = gio::SimpleAction::new("answer-call", Some(call_ty));
-    {
+    for (name, audio_only) in [("answer-call", false), ("answer-call-voice", true)] {
+        let answer = gio::SimpleAction::new(name, Some(call_ty));
         let win = win.clone();
         answer.connect_activate(move |_, p| {
             if let Some((room, _event)) = p.and_then(|v| v.get::<(String, String)>()) {
-                win.answer_call(&room);
+                win.answer_call(&room, audio_only);
             }
         });
+        app.add_action(&answer);
     }
-    app.add_action(&answer);
+    // The running call's notification: back to it, microphone, hang up.
+    #[cfg(feature = "calls")]
+    for name in ["call-show", "call-mute", "call-hangup"] {
+        let a = gio::SimpleAction::new(name, None);
+        let win = win.clone();
+        a.connect_activate(move |_, _| match name {
+            "call-show" => {
+                win.present();
+                ui::call::fold(false);
+            }
+            "call-mute" => ui::call::toggle_mute(),
+            _ => ui::call::hang_up(),
+        });
+        app.add_action(&a);
+    }
     let decline = gio::SimpleAction::new("decline-call", Some(call_ty));
     {
         let win = win.clone();

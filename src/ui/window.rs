@@ -90,6 +90,8 @@ impl Window {
             let p = crate::data::prefs::load();
             if p.background && p.notifications {
                 w.set_visible(false);
+                #[cfg(feature = "calls")]
+                crate::ui::call::window_active();
                 lock::left_app();
                 if let Some(s) = Window::current().and_then(|w| w.session()) {
                     crate::notify::push::window_hidden(&s);
@@ -116,6 +118,8 @@ impl Window {
         {
             let me = this.clone();
             this.0.win.connect_is_active_notify(move |w| {
+                #[cfg(feature = "calls")]
+                crate::ui::call::window_active();
                 if !w.is_active() {
                     if lock::enabled() && !lock::is_locked() {
                         lock::left_app();
@@ -173,6 +177,12 @@ impl Window {
             if looking && !note.ring {
                 return;
             }
+            // A call that rings: the ringing screen, the notification and the ringtone.
+            #[cfg(feature = "calls")]
+            if note.ring {
+                crate::ui::call::ring::incoming(&this, &note);
+                return;
+            }
             crate::notify::show(&this.0.app, &note);
         });
     }
@@ -228,9 +238,27 @@ impl Window {
         self.0.pane.borrow().clone()
     }
 
-    pub fn answer_call(&self, room_id: &str) {
+    /// Files handed to ChatCtrl by another app (`chatctrl FILE…`, "Open with"): pick the chat,
+    /// then check them in the send strip before anything is sent. Behind the app lock.
+    pub fn share(&self, paths: Vec<std::path::PathBuf>) {
+        self.present();
+        self.when_unlocked(move |w| {
+            let Some(s) = w.session() else { return };
+            let w2 = w.clone();
+            crate::ui::picker::pick_chat(w, &s, t("Send to"), move |room| {
+                crate::ui::room::attach::share_into(room.room_id().as_str(), paths.clone());
+                w2.open_room_at(room.room_id().as_str(), None);
+            });
+        });
+    }
+
+    pub fn answer_call(&self, room_id: &str, audio_only: bool) {
         crate::notify::ring_stop();
         crate::notify::withdraw(&self.0.app, room_id);
+        #[cfg(feature = "calls")]
+        crate::ui::call::ring::stop(crate::ui::call::ring::Outcome::Answered);
+        #[cfg(not(feature = "calls"))]
+        let _ = audio_only;
         self.present();
         #[cfg(feature = "calls")]
         {
@@ -239,9 +267,8 @@ impl Window {
                 let Some(s) = w.session() else { return };
                 let Ok(id) = matrix_sdk::ruma::RoomId::parse(&id) else { return };
                 let Some(room) = s.client.get_room(&id) else { return };
-                w.0.nav.pop_to_tag("home");
                 let name = room.cached_display_name().map(|n| n.to_string()).unwrap_or_else(|| id.to_string());
-                crate::ui::call::open(w, s, room, name, crate::ui::call::CallRequest { audio_only: false });
+                crate::ui::call::open(w, s, room, name, crate::ui::call::CallRequest { audio_only });
             });
         }
     }
@@ -250,6 +277,8 @@ impl Window {
     pub fn decline_call(&self, room_id: &str, event_id: &str) {
         crate::notify::ring_stop();
         crate::notify::withdraw(&self.0.app, room_id);
+        #[cfg(feature = "calls")]
+        crate::ui::call::ring::stop(crate::ui::call::ring::Outcome::Declined);
         let Some(s) = self.session() else { return };
         let (Ok(rid), Ok(eid)) = (matrix_sdk::ruma::RoomId::parse(room_id), matrix_sdk::ruma::EventId::parse(event_id)) else { return };
         let Some(room) = s.client.get_room(&rid) else { return };
@@ -451,6 +480,8 @@ impl Window {
         if let Some(s) = self.session() {
             self.0.nav.replace(&[home::page(self, s)]);
             self.open_test_page();
+            #[cfg(feature = "calls")]
+            crate::ui::call::run_test(self);
         }
     }
 
@@ -497,22 +528,41 @@ impl Window {
         lock::lock();
         crate::ui::media::clear_open_dir(true);
         // A call that's running keeps going while ChatCtrl locks.
-        let in_call = self.0.nav.find_page("call").is_some();
+        #[cfg(feature = "calls")]
+        let in_call = {
+            // Its screen folds into the call bar, so the lock screen shows; opening it again needs the PIN.
+            crate::ui::call::fold(true);
+            crate::ui::call::is_active()
+        };
+        #[cfg(not(feature = "calls"))]
+        let in_call = false;
         if session_store::seal_policy() && !in_call {
-            if let Some(s) = self.0.session.replace(None) {
-                // The running client is shut down while locked.
-                self.0.closed_by_lock.set(true);
-                self.0.notifying.set(false);
-                crate::notify::push::stop(&s);
-                rt::rt().spawn(async move {
-                    s.sync.stop().await;
-                    drop(s);
-                });
-                self.set_pane(None);
-                self.show_only("ChatCtrl", &gtk::Box::new(gtk::Orientation::Vertical, 0));
-            }
+            self.seal_session();
         }
         crate::ui::lock::lock_screen(self);
+    }
+
+    /// The running client is shut down while locked (its sign-in is sealed). True when there was one.
+    fn seal_session(&self) -> bool {
+        let Some(s) = self.0.session.replace(None) else { return false };
+        self.0.closed_by_lock.set(true);
+        self.0.notifying.set(false);
+        crate::notify::push::stop(&s);
+        rt::rt().spawn(async move {
+            s.sync.stop().await;
+            drop(s);
+        });
+        self.set_pane(None);
+        self.show_only("ChatCtrl", &gtk::Box::new(gtk::Orientation::Vertical, 0));
+        true
+    }
+
+    /// A call ended. ChatCtrl locked while it ran: the account is closed now, as it would have been.
+    #[cfg(feature = "calls")]
+    pub fn call_ended(&self) {
+        if lock::is_locked() && session_store::seal_policy() && self.seal_session() {
+            crate::ui::lock::lock_screen(self);
+        }
     }
 
     /// After unlocking.

@@ -689,6 +689,11 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     let composer = composer::Composer::new(&ctx);
     ctx.composer.replace(Some(composer.clone()));
     ctx.update_bottom();
+    if focus.thread.is_none() {
+        // Files handed over by another app for this chat.
+        let ctx = ctx.clone();
+        gtk::glib::idle_add_local_once(move || attach::take_shared(&ctx));
+    }
 
     {
         let (win, id) = (win.clone(), room.room_id().to_string());

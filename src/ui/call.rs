@@ -5,6 +5,8 @@
 //! WebKitGTK (in /opt/chatctrl/webkit, built with WebRTC: the system one has none).
 //! MatrixRTC media goes through the LiveKit service your homeserver announces; a Content
 //! Security Policy keeps the page from contacting anything else.
+//! Around it everything is ChatCtrl's own: the call screen with its header and buttons
+//! (call/screen.rs), ringing (call/ring.rs) and where the sound goes (call/audio.rs).
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -16,7 +18,7 @@ use webkit6::prelude::*;
 use gtk::{gio, glib};
 use matrix_sdk::widget::{
     Capabilities, CapabilitiesProvider, ClientProperties, EncryptionSystem, Intent, VirtualElementCallWidgetConfig,
-    VirtualElementCallWidgetProperties, WidgetDriver, WidgetSettings,
+    VirtualElementCallWidgetProperties, WidgetSettings,
 };
 use matrix_sdk::Room;
 
@@ -28,7 +30,7 @@ const CALL_URL: &str = "chatctrl-call://app/element-call/index.html";
 
 /// Where the bundled Element Call lives: next to the app's share folder (the chatctrl package puts
 /// it in /usr/share/chatctrl), in ~/.local/share/chatctrl (install.sh), or in the source tree.
-fn assets_dir() -> PathBuf {
+pub(crate) fn assets_dir() -> PathBuf {
     let mut dirs = vec![];
     if let Some(bin) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())) {
         dirs.push(bin.join("../share/chatctrl/element-call"));
@@ -39,7 +41,7 @@ fn assets_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data").join("element-call"))
 }
 
-const SCHEME: &str = "chatctrl-call";
+pub(crate) const SCHEME: &str = "chatctrl-call";
 
 /// ChatCtrl's WebKit finds its WebRTC GStreamer parts (webrtcbin, libnice 0.1.24) next to
 /// itself. Called at startup, before any thread or GStreamer exists.
@@ -51,162 +53,199 @@ pub fn init_env() {
     };
     // SAFETY: called first thing in main, while the process has a single thread.
     unsafe { std::env::set_var("GST_PLUGIN_PATH", path) };
-    // CHATCTRL_CALL_NAVTEST (test builds): once the window is there.
-    #[cfg(feature = "testhooks")]
-    if crate::hook!("CHATCTRL_CALL_NAVTEST").is_ok() {
-        glib::timeout_add_local_once(std::time::Duration::from_secs(3), || match Window::current() {
-            Some(w) => navtest(&w),
-            None => println!("navtest: no window"),
-        });
-    }
 }
 
 /// Grants the bundled Element Call what it asks for: it's our own trusted code (the
 /// Android app grants the SDK's list of Element Call permissions; same effect).
-struct Grant;
+pub(crate) struct Grant;
 impl CapabilitiesProvider for Grant {
     async fn acquire_capabilities(&self, capabilities: Capabilities) -> Capabilities {
         capabilities
     }
 }
 
+pub mod audio;
+mod hooks;
+pub mod ring;
+mod screen;
+
 pub struct CallRequest {
     pub audio_only: bool,
 }
 
-thread_local! {
-    static ACTIVE: RefCell<Option<Rc<Call>>> = const { RefCell::new(None) };
+pub fn is_active() -> bool {
+    screen::ACTIVE.with(|a| a.borrow().is_some())
 }
 
 /// Opens the call screen for `room`: starts a call or joins the one in progress.
 pub fn open(win: &Window, session: Arc<Session>, room: Room, title: String, req: CallRequest) {
+    if ring::room().is_some_and(|(r, _, _)| r == room.room_id().as_str()) {
+        ring::stop(ring::Outcome::Answered);
+    }
     crate::notify::ring_stop();
-    if ACTIVE.with(|a| a.borrow().is_some()) {
-        win.toast(crate::i18n::t("You're already in a call"));
+    if let Some(call) = screen::current() {
+        if call.room_id == room.room_id().as_str() {
+            call.fold(false);
+        } else {
+            win.toast(crate::i18n::t("You're already in a call. End it first to start another one."));
+        }
         return;
     }
-    let status = adw::StatusPage::builder()
-        .icon_name("call-start-symbolic")
-        .title(&title)
-        .description(crate::i18n::t("Joining the call…"))
-        .build();
-    let stack = gtk::Stack::new();
-    stack.add_named(&status, Some("wait"));
-    let hang = gtk::Button::builder()
-        .icon_name("call-stop-symbolic")
-        .tooltip_text(crate::i18n::t("Hang up"))
-        .css_classes(["destructive-action", "circular"])
-        .build();
-    let header = adw::HeaderBar::new();
-    header.pack_end(&hang);
-    let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&stack));
-    toolbar.add_css_class("call-screen");
-    let page = adw::NavigationPage::builder().title(&title).tag("call").child(&toolbar).build();
-    win.push(&page);
-
-    {
-        let (win, stack) = (win.clone(), stack.clone());
-        rt::spawn_local(async move {
-            let r = room.clone();
-            let s = session.clone();
-            let prepared = rt::run(async move { prepare(&s, &r, req.audio_only).await }).await;
-            let (url, settings, domains) = match prepared {
-                Ok(p) => p,
-                Err(e) => {
-                    win.toast(&format!("{}: {}", crate::i18n::t("Couldn't start the call"), util::humanize(&e)));
-                    win.nav().pop();
+    if PENDING.with(|p| p.get()) {
+        return;
+    }
+    PENDING.with(|p| p.set(true));
+    let ui = screen::Ui::new(win, &title, req.audio_only);
+    win.fx().add_overlay(&ui.root);
+    PENDING_UI.with(|p| p.replace(Some(ui.clone())));
+    let win = win.clone();
+    rt::spawn_local(async move {
+        let (r, s) = (room.clone(), session.clone());
+        let prepared = rt::run(async move { prepare(&s, &r, req.audio_only).await }).await;
+        PENDING.with(|p| p.set(false));
+        PENDING_UI.with(|p| p.replace(None));
+        if ui.cancelled.get() {
+            return;
+        }
+        let (url, settings, domains, meta) = match prepared {
+            Ok(p) => p,
+            Err(e) => {
+                ui.close(&win);
+                if e.downcast_ref::<NoFrameEncryption>().is_some() {
+                    no_frame_encryption(&win);
                     return;
                 }
-            };
-            match Call::start(&win, room, settings, &url, &domains) {
-                Ok(call) => {
-                    stack.add_named(&call.view, Some("call"));
-                    stack.set_visible_child_name("call");
-                    ACTIVE.with(|a| a.replace(Some(call)));
+                match e.downcast_ref::<NotSetUp>() {
+                    Some(n) => not_set_up(&win, &n.0),
+                    None => win.toast(&format!("{}: {}", crate::i18n::t("The call couldn't start"), util::humanize(&e))),
                 }
-                Err(e) => {
-                    win.toast(&format!("{}: {e}", crate::i18n::t("Couldn't open the call screen")));
-                    win.nav().pop();
-                }
+                return;
             }
-        });
-    }
-    hang.connect_clicked(|_| hang_up());
-    // Leaving this screen hangs up.
-    when_left(win, &page, hang_up);
-}
-
-/// Runs [left] when [page] is taken off the window's pages (Back, or closed): not when another
-/// page comes to lie on top of it. The app lock's screen, a chat opened from a notification or a
-/// picture viewer cover the call screen; hanging up for those ended calls in the middle (with the
-/// app lock on, whenever ChatCtrl locked).
-fn when_left(win: &Window, page: &adw::NavigationPage, left: impl Fn() + 'static) {
-    let nav = win.nav().clone();
-    page.connect_hidden(move |p| {
-        let stack = nav.navigation_stack();
-        let still_there = (0..stack.n_items()).any(|i| stack.item(i).and_downcast::<adw::NavigationPage>().as_ref() == Some(p));
-        if !still_there {
-            left();
+        };
+        match screen::Call::start(&win, ui.clone(), room, title, meta, settings, &url, &domains) {
+            Ok(call) => {
+                screen::ACTIVE.with(|a| a.replace(Some(call)));
+                hooks::event("opened");
+            }
+            Err(e) => {
+                ui.close(&win);
+                win.toast(&format!("{}: {e}", crate::i18n::t("The call couldn't start")));
+            }
         }
     });
 }
 
-/// `CHATCTRL_CALL_NAVTEST=1` (test builds): a stand-in call screen is covered by another page,
-/// uncovered and then left, and what [when_left] made of each step is printed.
-#[cfg(feature = "testhooks")]
-pub fn navtest(win: &Window) {
-    if crate::hook!("CHATCTRL_CALL_NAVTEST").is_err() {
-        return;
+thread_local! {
+    static PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PENDING_UI: RefCell<Option<Rc<screen::Ui>>> = const { RefCell::new(None) };
+}
+
+/// Whether the call engine (ChatCtrl's WebKitGTK) can encrypt and decrypt a call's sound and
+/// picture, which every call in an encrypted chat needs (Element Call does it with
+/// RTCRtpScriptTransform). WebKitGTK 2.54's GStreamer WebRTC has that interface as an empty stub
+/// (GStreamerRtpSenderTransformBackend.cpp: notImplemented): measured on the test bench, a call
+/// in an encrypted chat connects, but this side's sound goes out without frame encryption (the
+/// same packet size as in a chat without encryption), so the others' Element X, Element Web or
+/// ChatCtrl for Android throw it away and hear nothing. Until the engine can (WebKitGTK from 2.55
+/// on uses libwebrtc, which does), such a call isn't started: it would be silent for the others
+/// and would send this side's sound to the media server without the encryption the chat promises.
+/// Set to true only with an engine that passes the bench's encrypted calls.
+const FRAME_ENCRYPTION: bool = false;
+
+#[derive(Debug)]
+struct NoFrameEncryption;
+impl std::fmt::Display for NoFrameEncryption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the call engine can't encrypt calls")
     }
-    let mk = |tag: &str| adw::NavigationPage::builder().title(tag).tag(tag).child(&gtk::Label::new(Some(tag))).build();
-    let call = mk("call");
-    let left = Rc::new(std::cell::Cell::new(0u32));
-    {
-        let left = left.clone();
-        when_left(win, &call, move || left.set(left.get() + 1));
+}
+impl std::error::Error for NoFrameEncryption {}
+
+fn no_frame_encryption(win: &Window) {
+    let d = adw::AlertDialog::new(
+        Some(crate::i18n::t("Calls in encrypted chats don't work on this phone yet")),
+        Some(crate::i18n::t("The call would connect, but the others couldn't hear or see you: ChatCtrl's call engine on Linux can't encrypt a call's sound and picture yet. Calls work in chats without encryption; for this chat, use ChatCtrl on Android, Element X or Element Web.")),
+    );
+    d.add_responses(&[("ok", crate::i18n::t("OK"))]);
+    d.present(Some(win.widget()));
+}
+
+/// The homeserver announces no MatrixRTC (LiveKit) service: calls can't work there.
+#[derive(Debug)]
+struct NotSetUp(String);
+impl std::fmt::Display for NotSetUp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "calls are not set up on {}", self.0)
     }
-    let awake = stay_awake(win);
-    println!("navtest: inhibitor cookie {}", if awake != 0 { "taken" } else { "NOT taken" });
-    let nav = win.nav().clone();
-    nav.set_animate_transitions(false);
-    nav.push(&call);
-    let step = |ms: u64, f: Box<dyn Fn()>| glib::timeout_add_local_once(std::time::Duration::from_millis(ms), move || f());
-    let (n, l) = (nav.clone(), left.clone());
-    step(600, Box::new(move || {
-        n.push(&adw::NavigationPage::builder().title("cover").tag("cover").child(&gtk::Label::new(Some("cover"))).build());
-        println!("navtest: covered, hung up {} times (want 0)", l.get());
-    }));
-    let (n, l) = (nav.clone(), left.clone());
-    step(1200, Box::new(move || {
-        n.pop();
-        println!("navtest: uncovered, hung up {} times (want 0), call screen showing: {}", l.get(), n.visible_page().and_then(|p| p.tag()).as_deref() == Some("call"));
-    }));
-    let (n, l) = (nav.clone(), left.clone());
-    let w = win.clone();
-    step(1800, Box::new(move || {
-        n.pop();
-        let l = l.clone();
-        let w = w.clone();
-        glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
-            use gtk::prelude::*;
-            println!("navtest: left, hung up {} times (want 1)", l.get());
-            w.app().uninhibit(awake);
-            w.app().quit();
-        });
-    }));
+}
+impl std::error::Error for NotSetUp {}
+
+fn not_set_up(win: &Window, server: &str) {
+    let d = adw::AlertDialog::new(
+        Some(crate::i18n::t("Calls aren't set up on your server")),
+        Some(&crate::i18n::f("Calls in ChatCtrl, Element X and Element Web go through a MatrixRTC (LiveKit) service that your homeserver has to announce. {server} doesn't announce one yet, so calls can't connect.", &[("server", &server)])),
+    );
+    d.add_responses(&[("ok", crate::i18n::t("OK"))]);
+    d.present(Some(win.widget()));
 }
 
 /// Ends the current call (if any): Element Call leaves the call, then the screen closes.
 pub fn hang_up() {
-    if let Some(call) = ACTIVE.with(|a| a.borrow_mut().take()) {
+    if let Some(call) = screen::current() {
         call.hang_up();
+    } else if let Some(ui) = PENDING_UI.with(|p| p.borrow_mut().take()) {
+        // Hung up before the call page was there.
+        ui.cancelled.set(true);
+        if let Some(w) = Window::current() {
+            ui.close(&w);
+        }
     }
 }
 
-async fn prepare(session: &Session, room: &Room, audio_only: bool) -> anyhow::Result<(String, WidgetSettings, Vec<String>)> {
+pub fn toggle_mute() {
+    if let Some(call) = screen::current() {
+        call.toggle_mute();
+    }
+}
+
+pub fn toggle_camera() {
+    if let Some(call) = screen::current() {
+        call.toggle_camera();
+    }
+}
+
+/// Folds the call into its bar (true) or opens it again.
+pub fn fold(mini: bool) {
+    if let Some(call) = screen::current() {
+        call.fold(mini);
+    }
+}
+
+/// The window came to the front or left it: the call's notification stands in while it is away.
+pub fn window_active() {
+    if let Some(call) = screen::current() {
+        call.background_note();
+    }
+}
+
+/// The test script, once the account is open (test builds).
+pub fn run_test(_win: &Window) {
+    #[cfg(feature = "testhooks")]
+    hooks::run(_win);
+}
+
+async fn prepare(session: &Session, room: &Room, audio_only: bool) -> anyhow::Result<(String, WidgetSettings, Vec<String>, screen::Meta)> {
+    // Calls need the MatrixRTC (LiveKit) service the homeserver announces; there is no fallback.
+    let foci = rtc_foci(session).await;
+    if foci.is_empty() {
+        let server = session.client.user_id().map(|u| u.server_name().to_string()).unwrap_or_default();
+        return Err(NotSetUp(server).into());
+    }
     let encrypted = room.latest_encryption_state().await.map(|s| s.is_encrypted()).unwrap_or(false);
+    // (Test builds: CHATCTRL_CALL_ENCRYPTED=1 tries it anyway, to measure an engine on the bench.)
+    if encrypted && !FRAME_ENCRYPTION && crate::hook!("CHATCTRL_CALL_ENCRYPTED").is_err() {
+        return Err(NoFrameEncryption.into());
+    }
     let is_dm = room.is_direct().await.unwrap_or(false);
     let has_call = room.has_active_room_call();
     let intent = match (is_dm, has_call) {
@@ -223,7 +262,8 @@ async fn prepare(session: &Session, room: &Room, audio_only: bool) -> anyhow::Re
         encryption: if encrypted { EncryptionSystem::PerParticipantKeys } else { EncryptionSystem::Unencrypted },
         ..Default::default()
     };
-    let config = VirtualElementCallWidgetConfig { intent: Some(intent), ..Default::default() };
+    // ChatCtrl draws the header and the buttons itself: Element Call shows the people only.
+    let config = VirtualElementCallWidgetConfig { intent: Some(intent), hide_screensharing: Some(true), skip_lobby: Some(true), ..Default::default() };
     let settings = WidgetSettings::new_virtual_element_call_widget(props, config)?;
     let lang = glib::language_names().first().and_then(|l| l.split(['.', '@']).next().map(|s| s.replace('_', "-")));
     let url = settings
@@ -232,56 +272,49 @@ async fn prepare(session: &Session, room: &Room, audio_only: bool) -> anyhow::Re
     // The hosts the page may load from: the homeserver, its domain and the MatrixRTC service it announces.
     let mut domains = vec![];
     if let Some(u) = session.client.user_id() {
-        domains.push(u.server_name().host().to_lowercase());
+        domains.push(u.server_name().as_str().to_lowercase());
     }
-    if let Some(h) = session.client.homeserver().host_str() {
-        domains.push(h.to_lowercase());
-    }
-    domains.extend(rtc_foci_hosts(session).await);
-    Ok((format!("{url}&allowIceFallback=false"), settings, domains))
+    domains.extend(authority(session.client.homeserver().as_str()));
+    domains.extend(foci.iter().filter_map(|u| authority(u)));
+    domains.sort();
+    domains.dedup();
+    let meta = screen::Meta { encrypted, direct: is_dm, outgoing: !has_call, audio_only };
+    // Element Call's own header and buttons are off, and it plays the call's sound itself (on a
+    // phone it would otherwise wait for the app to pick the output, as the Android app does):
+    // ChatCtrl moves that sound to the output picked (call/audio.rs).
+    Ok((format!("{url}&allowIceFallback=false&header=none&showControls=false&controlledAudioDevices=false"), settings, domains, meta))
 }
 
-/// The LiveKit (MatrixRTC) services the homeserver's .well-known announces (MSC4143).
-async fn rtc_foci_hosts(session: &Session) -> Vec<String> {
-    let Some(server) = session.client.user_id().map(|u| u.server_name().to_string()) else { return vec![] };
-    let url = format!("https://{server}/.well-known/matrix/client");
-    let Ok(resp) = matrix_sdk::reqwest::get(&url).await else { return vec![] };
-    let Ok(bytes) = resp.bytes().await else { return vec![] };
-    let Ok(json) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return vec![] };
-    json.get("org.matrix.msc4143.rtc_foci")
-        .and_then(|v| v.as_array())
-        .into_iter()
-        .flatten()
-        .filter_map(|f| f.get("livekit_service_url").and_then(|u| u.as_str()))
-        .filter_map(|u| url::Url::parse(u).ok().and_then(|u| u.host_str().map(|h| h.to_lowercase())))
-        .collect()
+/// "host" or "host:port" of a URL, lower case (what a Content Security Policy source is made of).
+fn authority(u: &str) -> Option<String> {
+    let u = url::Url::parse(u).ok()?;
+    let host = u.host_str()?.to_lowercase();
+    Some(match u.port() {
+        Some(p) => format!("{host}:{p}"),
+        None => host,
+    })
 }
 
-struct Call {
-    widget_id: String,
-    view: webkit6::WebView,
-    win: Window,
-    _tasks: Vec<rt::TaskGuard>,
-    /// What keeps the phone awake for the length of the call ([stay_awake]).
-    awake: u32,
-}
-
-/// While a call runs the phone neither blanks and locks its screen for lack of touches nor goes to
-/// sleep: both happened in the middle of calls (the screen after five minutes without a touch, with
-/// it the lock, and on battery sleep after fifteen), and a call can't survive its page being put
-/// away or the network going down. The cookie is given back when the call ends ([Call]'s drop).
-fn stay_awake(win: &Window) -> u32 {
-    use gtk::prelude::*;
-    win.app().inhibit(Some(win.widget()), gtk::ApplicationInhibitFlags::IDLE | gtk::ApplicationInhibitFlags::SUSPEND, Some(crate::i18n::t("A call is running")))
-}
-
-impl Drop for Call {
-    fn drop(&mut self) {
-        use gtk::prelude::*;
-        if self.awake != 0 {
-            self.win.app().uninhibit(self.awake);
+/// The LiveKit (MatrixRTC) services the homeserver announces: asked from the homeserver
+/// (`/rtc/transports`, MSC4143) and read from its .well-known (`rtc_foci`), through the SDK.
+async fn rtc_foci(session: &Session) -> Vec<String> {
+    let mut found = vec![];
+    let mut take = |v: serde_json::Value| {
+        for f in v.as_array().into_iter().flatten() {
+            if let Some(u) = f.get("livekit_service_url").and_then(|u| u.as_str()) {
+                if u.starts_with("https://") && !found.iter().any(|x| x == u) {
+                    found.push(u.to_string());
+                }
+            }
         }
+    };
+    if let Ok(Some(t)) = session.client.discover_rtc_transports().await {
+        take(serde_json::to_value(&t).unwrap_or_default());
     }
+    if let Ok(t) = session.client.well_known_rtc_transports().await {
+        take(serde_json::to_value(&t).unwrap_or_default());
+    }
+    found
 }
 
 /// The bridge: Element Call's widget API messages (postMessage to its "parent", which is
@@ -324,18 +357,36 @@ fn mime(path: &str) -> &'static str {
 fn csp(domains: &[String]) -> String {
     let mut net = String::new();
     for d in domains {
-        net.push_str(&format!(" https://{d} https://*.{d} wss://{d} wss://*.{d}"));
+        net.push_str(&format!(" https://{d} https://*.{d}"));
     }
+    // The media server (LiveKit) is named by the MatrixRTC service's answer, not known beforehand:
+    // encrypted web sockets are allowed to any host, as in the Android app; plain ones to none.
     format!(
         "default-src {SCHEME}: blob: data:; script-src {SCHEME}: 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; \
          style-src {SCHEME}: 'unsafe-inline'; img-src {SCHEME}: blob: data:{net}; media-src {SCHEME}: blob: mediastream:; \
-         connect-src {SCHEME}: blob: data:{net}; worker-src {SCHEME}: blob:; frame-src 'none'; object-src 'none'"
+         connect-src {SCHEME}: blob: data:{net} wss:; worker-src {SCHEME}: blob:; frame-src 'none'; object-src 'none'"
     )
+}
+
+/// LiveKit's client asks a new enough media server for one connection for both directions. This
+/// WebKit's WebRTC (GStreamer's webrtcbin) can't negotiate that: adding the microphone to the
+/// connection fails ("Cannot re-use mid"), so nothing is ever sent or heard. The client's default
+/// is switched back to its two connections (one to send, one to receive), which every LiveKit
+/// server speaks, as the page's script is handed to the web view. A test checks the bundled
+/// Element Call still holds exactly this default, so an update can't drop the fix unnoticed.
+const ONE_CONNECTION: &[u8] = b"singlePeerConnection:!0}";
+const TWO_CONNECTIONS: &[u8] = b"singlePeerConnection:!1}";
+
+fn two_connections(mut script: Vec<u8>) -> Vec<u8> {
+    if let Some(at) = script.windows(ONE_CONNECTION.len()).position(|w| w == ONE_CONNECTION) {
+        script[at..at + ONE_CONNECTION.len()].copy_from_slice(TWO_CONNECTIONS);
+    }
+    script
 }
 
 /// The call page's web view: ChatCtrl's own scheme with the bundled Element Call, the bridge
 /// script, WebRTC on, nothing stored.
-fn make_view(assets: PathBuf, domains: &[String]) -> (webkit6::WebView, webkit6::UserContentManager) {
+pub(crate) fn make_view(assets: PathBuf, domains: &[String]) -> (webkit6::WebView, webkit6::UserContentManager) {
     // An ephemeral session: nothing of the call page is stored.
     let network = webkit6::NetworkSession::new_ephemeral();
     let context = webkit6::WebContext::new();
@@ -361,6 +412,7 @@ fn make_view(assets: PathBuf, domains: &[String]) -> (webkit6::WebView, webkit6:
                         let meta = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{policy}\">");
                         html.replacen("<head>", &format!("<head>{meta}"), 1).into_bytes()
                     }
+                    Ok(d) if rel.ends_with(".js") => two_connections(d),
                     Ok(d) => d,
                     Err(_) => {
                         req.finish_error(&mut glib::Error::new(gio::IOErrorEnum::NotFound, "not found"));
@@ -391,6 +443,8 @@ fn make_view(assets: PathBuf, domains: &[String]) -> (webkit6::WebView, webkit6:
     wk.set_media_playback_requires_user_gesture(false);
     wk.set_javascript_can_open_windows_automatically(false);
     wk.set_enable_developer_extras(crate::hook!("CHATCTRL_CALL_DEBUG").is_ok());
+    #[cfg(feature = "testhooks")]
+    hooks::view_settings(&wk, &network);
 
     let view = webkit6::WebView::builder()
         .network_session(&network)
@@ -405,125 +459,10 @@ fn make_view(assets: PathBuf, domains: &[String]) -> (webkit6::WebView, webkit6:
     (view, content)
 }
 
-impl Call {
-    fn start(win: &Window, room: Room, settings: WidgetSettings, url: &str, domains: &[String]) -> anyhow::Result<Rc<Self>> {
-        let widget_id = settings.widget_id().to_owned();
-        let assets = assets_dir();
-
-        let (view, content) = make_view(assets, domains);
-
-        // Microphone and camera for the call; nothing else.
-        view.connect_permission_request(|_, req| {
-            if req.is::<webkit6::UserMediaPermissionRequest>() {
-                req.allow();
-            } else {
-                req.deny();
-            }
-            true
-        });
-        // The call page never navigates anywhere else; links open in the browser.
-        view.connect_decide_policy(|_, decision, kind| {
-            if kind != webkit6::PolicyDecisionType::NavigationAction && kind != webkit6::PolicyDecisionType::NewWindowAction {
-                return false;
-            }
-            let Some(nav) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>() else { return false };
-            let uri = nav.navigation_action().and_then(|a| a.request()).and_then(|r| r.uri()).map(|u| u.to_string()).unwrap_or_default();
-            if uri.starts_with(&format!("{SCHEME}:")) && kind == webkit6::PolicyDecisionType::NavigationAction {
-                return false;
-            }
-            if uri.starts_with("https://") {
-                let _ = gio::AppInfo::launch_default_for_uri(&uri, gio::AppLaunchContext::NONE);
-            }
-            decision.ignore();
-            true
-        });
-        // A crashed page ends the call screen.
-        {
-            let win = win.clone();
-            view.connect_web_process_terminated(move |_, _| {
-                win.toast(crate::i18n::t("The call ended unexpectedly"));
-                close_screen();
-            });
-        }
-
-        // The SDK's widget driver, on Tokio.
-        let (driver, handle) = WidgetDriver::new(settings);
-        let handle = Arc::new(handle);
-        let driver_task = rt::rt().spawn(async move {
-            let _ = driver.run(room, Grant).await;
-        });
-        let (to_driver, from_page) = async_channel::unbounded::<String>();
-        {
-            let handle = handle.clone();
-            rt::rt().spawn(async move {
-                while let Ok(msg) = from_page.recv().await {
-                    if !handle.send(msg) {
-                        break;
-                    }
-                }
-            });
-        }
-
-        // Driver → Element Call: passed as a JSON string literal and parsed in the page, so
-        // it can only ever be data.
-        let recv_handle = handle.clone();
-        let to_page = {
-            let view = view.clone();
-            rt::forward(
-                move || futures_util::stream::unfold(recv_handle, |h| async move { h.recv().await.map(|m| (m, h)) }),
-                move |msg: String| post_to_page(&view, &msg),
-            )
-        };
-
-        // Element Call → driver.
-        content.connect_script_message_received(Some("chatctrl"), move |_, value| {
-            let json = value.to_str().to_string();
-            let action = serde_json::from_str::<serde_json::Value>(&json)
-                .ok()
-                .and_then(|v| v.get("action").and_then(|a| a.as_str()).map(str::to_owned));
-            let _ = to_driver.try_send(json);
-            // Hung up or closed inside Element Call: close the call screen.
-            if matches!(action.as_deref(), Some("im.vector.hangup") | Some("io.element.close")) {
-                glib::timeout_add_local_once(std::time::Duration::from_millis(800), close_screen);
-            }
-        });
-
-        view.load_uri(url);
-        Ok(Rc::new(Self { widget_id, view, win: win.clone(), _tasks: vec![to_page, rt::TaskGuard::from_handle(driver_task)], awake: stay_awake(win) }))
-    }
-
-    fn hang_up(&self) {
-        let msg = serde_json::json!({
-            "api": "toWidget", "widgetId": self.widget_id,
-            "requestId": format!("widgetapi-{}", glib::monotonic_time()),
-            "action": "im.vector.hangup", "data": {}
-        });
-        post_to_page(&self.view, &msg.to_string());
-        // Give Element Call a moment to leave the call, then stop the page (camera and mic off).
-        let (view, win) = (self.view.clone(), self.win.clone());
-        glib::timeout_add_local_once(std::time::Duration::from_secs(2), move || {
-            view.terminate_web_process();
-            if win.nav().visible_page().and_then(|p| p.tag()).as_deref() == Some("call") {
-                win.nav().pop();
-            }
-        });
-    }
-}
-
-fn post_to_page(view: &webkit6::WebView, msg: &str) {
+pub(crate) fn post_to_page(view: &webkit6::WebView, msg: &str) {
     let lit = serde_json::to_string(msg).unwrap_or_else(|_| "\"\"".into());
     let js = format!("window.postMessage(JSON.parse({lit}), location.origin);");
     view.evaluate_javascript(&js, None, None, gio::Cancellable::NONE, |_| {});
-}
-
-/// Ends the call screen (Element Call already left the call).
-fn close_screen() {
-    if let Some(call) = ACTIVE.with(|a| a.borrow_mut().take()) {
-        call.view.terminate_web_process();
-        if call.win.nav().visible_page().and_then(|p| p.tag()).as_deref() == Some("call") {
-            call.win.nav().pop();
-        }
-    }
 }
 
 /// `CHATCTRL_WEBRTC_SELFTEST=1 chatctrl`: checks the call engine without calling anyone.
@@ -616,4 +555,37 @@ fn page_test(app: &adw::Application) {
     let url = format!("{SCHEME}://app/element-call/index.html#?widgetId=test&parentUrl=chatctrl-call%3A%2F%2Fapp&roomId=!test%3Aexample.org&userId=%40t%3Aexample.org&deviceId=T&baseUrl=https%3A%2F%2Fexample.org&lang=en&theme=dark&intent=start_call&perParticipantE2EE=false");
     view.load_uri(&url);
     glib::timeout_add_local_once(std::time::Duration::from_secs(25), { let app = app.clone(); move || { println!("pagetest: timeout"); app.quit(); } });
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_call_page_gets_two_connections() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/element-call/assets");
+        let mut found = 0;
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            if e.path().extension().is_some_and(|x| x == "js") {
+                let d = std::fs::read(e.path()).unwrap();
+                let n = d.windows(ONE_CONNECTION.len()).filter(|w| *w == ONE_CONNECTION).count();
+                if n > 0 {
+                    found += n;
+                    let out = two_connections(d.clone());
+                    assert_eq!(out.len(), d.len());
+                    assert_eq!(out.windows(ONE_CONNECTION.len()).filter(|w| *w == ONE_CONNECTION).count(), 0);
+                    assert_eq!(out.windows(TWO_CONNECTIONS.len()).filter(|w| *w == TWO_CONNECTIONS).count(), 1);
+                }
+            }
+        }
+        assert_eq!(found, 1, "the bundled Element Call's LiveKit default changed: check two_connections()");
+    }
+
+    #[test]
+    fn policy_keeps_ports() {
+        assert_eq!(authority("https://Matrix.Example.org:8448/x").as_deref(), Some("matrix.example.org:8448"));
+        assert_eq!(authority("https://example.org/").as_deref(), Some("example.org"));
+        let p = csp(&["example.org:8448".to_string()]);
+        assert!(p.contains("https://example.org:8448 https://*.example.org:8448"));
+        assert!(p.contains("connect-src") && p.contains(" wss:;") && !p.contains(" ws:"));
+    }
 }

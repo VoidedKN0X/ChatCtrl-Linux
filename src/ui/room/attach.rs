@@ -43,6 +43,28 @@ fn staged(path: PathBuf) -> Staged {
     Staged { path, name, size, mime }
 }
 
+thread_local! {
+    /// Files handed to ChatCtrl from outside, for the chat picked for them.
+    static SHARED: RefCell<Option<(String, Vec<PathBuf>)>> = const { RefCell::new(None) };
+}
+
+/// Files another app handed over, for the chat `room_id`: its page checks them in the send strip.
+pub fn share_into(room_id: &str, paths: Vec<PathBuf>) {
+    SHARED.with(|s| s.replace(Some((room_id.to_string(), paths))));
+}
+
+/// The chat's page is there: files waiting for this chat go to the send strip, once (a share
+/// that was cancelled there doesn't come back).
+pub fn take_shared(ctx: &Rc<Ctx>) {
+    let mine = SHARED.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.as_ref().is_some_and(|(room, _)| room == ctx.room.room_id().as_str()) { s.take() } else { None }
+    });
+    if let Some((_, paths)) = mine {
+        stage(ctx, paths);
+    }
+}
+
 /// The check before sending picked files.
 pub fn stage(ctx: &Rc<Ctx>, mut paths: Vec<PathBuf>) {
     if paths.is_empty() {
