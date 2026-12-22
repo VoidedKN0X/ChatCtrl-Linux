@@ -71,6 +71,12 @@ homeserver connection rests while the window is closed). Calls ring with Answer 
 
 **Calls**: voice and video calls with the bundled Element Call (the same build as Element X),
 inside ChatCtrl's window, with Call in progress and Join, and a check of what your server offers.
+**Known problem (found 22 December 2026 on a test server): calls don't work yet.** ChatCtrl's
+call engine on Linux drops out of a call after a few seconds, and in an encrypted chat the others
+can't hear or see you at all, because the engine can't encrypt a call's sound and picture. The
+fixes for everything but encrypted chats are written and tested (branch `calls-native`); encrypted
+chats need a newer call engine. Until then use ChatCtrl for Android, Element X or Element Web for
+calls.
 
 **Privacy and the rest**: app lock with its own PIN (600,000 rounds of PBKDF2, refused easy PINs,
 wrong-PIN waits that survive restarts and deleted files; the PIN's key is also bound to a value
