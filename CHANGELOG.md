@@ -4,6 +4,10 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.14 (2026-12-22)
+
+Make a space and manage it (name, topic, picture, invites, its chats, leaving), and take a picture of a sign-in QR code with CameraCtrl when it is installed. Fixed: the Spaces sheets were cut off at the bottom of the screen, the first chat could sit half hidden under the filters, and a message's menu was wider than the screen.
+
 ## v1.0.13 (2026-12-22)
 
 Calls in encrypted chats work. ChatCtrl now ships a call engine that encrypts and decrypts a call's sound and picture (WebKitGTK 2.55 with libwebrtc, built and attested by this repository), as the Android app's web view does: voice and video calls in direct chats and groups, in both directions. Checked on a test server against Element Call: the other side hears and sees the phone and the phone the other side, a group of three, ten minutes without a touch, and a network drop and return. A call is never started without that encryption. The call's sound goes through the phone's echo canceller.
