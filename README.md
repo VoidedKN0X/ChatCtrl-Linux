@@ -84,10 +84,12 @@ and moves only the call's sound; the call's microphone and sound go through the 
 canceller when it has one. The phone stays awake during a call. Camera and microphone are given
 to the bundled call page only. With the app lock on, the lock screen comes before answering or
 opening a call; a call that runs keeps going when ChatCtrl locks. A check tells you when your
-server doesn't offer calls. **Not yet: calls in encrypted chats.** ChatCtrl's call engine on
-Linux (WebKitGTK 2.54) can't encrypt a call's sound and picture, so the others couldn't hear or
+server doesn't offer calls. **Not yet: calls in encrypted chats.** The call engine this release
+ships (WebKitGTK 2.54) can't encrypt a call's sound and picture, so the others couldn't hear or
 see you; ChatCtrl says so instead of starting such a call. Calls in chats without encryption
-work in both directions.
+work in both directions. The engine that can (WebKitGTK 2.55 with libwebrtc) is built and has
+passed encrypted voice, video and group calls on a test server; it comes with the next release,
+and ChatCtrl then allows those calls by itself.
 
 **Privacy and the rest**: app lock with its own PIN (600,000 rounds of PBKDF2, refused easy PINs,
 wrong-PIN waits that survive restarts and deleted files; the PIN's key is also bound to a value
