@@ -137,7 +137,8 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 .room-list > row { margin: 0; border-radius: 0; }
 .room-row { padding: 8px 20px; }
 .room-row.selected { background: alpha(var(--accent-bg-color), 0.15); }
-.room-list { background: transparent; }
+/* The last chat scrolls clear of the tab bar and the "New chat" button. */
+.room-list { background: transparent; padding-bottom: 132px; }
 .room-row .room-name { font-weight: 600; }
 .room-row .room-preview { color: var(--ctrl-muted); }
 .room-row .room-preview.draft { color: var(--error-color); }

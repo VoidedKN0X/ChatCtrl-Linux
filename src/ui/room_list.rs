@@ -224,9 +224,6 @@ impl ListState {
     }
 }
 
-/// Height of the empty row under the last chat: the tab bar and the "New chat" button.
-const BELOW_LAST: i32 = 132;
-
 pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     let store = gio::ListStore::new::<glib::BoxedAnyObject>();
     let (cmd_tx, cmd_rx) = async_channel::unbounded::<Cmd>();
@@ -274,28 +271,15 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
         let (client, win, session) = (session.client.clone(), win.clone(), session.clone());
         factory.connect_bind(move |_, item| {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
-            let Some(obj) = item.item().and_downcast::<glib::BoxedAnyObject>() else {
-                // The room after the last chat.
-                item.set_activatable(false);
-                item.set_focusable(false);
-                item.set_child(Some(&gtk::Box::builder().height_request(BELOW_LAST).build()));
-                return;
-            };
-            item.set_activatable(true);
-            item.set_focusable(true);
+            let Some(obj) = item.item().and_downcast::<glib::BoxedAnyObject>() else { return };
             let row = obj.borrow::<RoomRow>();
             item.set_child(Some(&row_widget(&row, &client, &win, &session)));
         });
     }
 
-    // The chats run behind the tab bar; an empty row after the last one lets that one scroll clear of
-    // the bar and the button. (A margin under the list would cut the list off at the bar.)
-    let after = gio::ListStore::new::<gtk::StringObject>();
-    after.append(&gtk::StringObject::new(""));
-    let parts = gio::ListStore::new::<gio::ListModel>();
-    parts.append(&store);
-    parts.append(&after);
-    let selection = gtk::NoSelection::new(Some(gtk::FlattenListModel::new(Some(parts))));
+    // The chats run behind the tab bar: the room under the last one is the list's padding (style.css),
+    // which rows scroll through. A margin would cut the list off at the bar.
+    let selection = gtk::NoSelection::new(Some(store.clone()));
     let list = gtk::ListView::builder().model(&selection).factory(&factory).single_click_activate(true).css_classes(["navigation-sidebar", "room-list"]).build();
     {
         let win = win.clone();
