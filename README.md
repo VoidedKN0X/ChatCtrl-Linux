@@ -69,7 +69,6 @@ while the app lock is on until you choose, default modes for group and direct ch
 and invites, and **instant push through ntfy** (your ntfy server's own Matrix gateway; the
 homeserver connection rests while the window is closed).
 
-<<<<<<< HEAD
 **Calls**: voice and video calls in direct chats and rooms with the bundled Element Call (the
 same build as Element X and ChatCtrl for Android), which carries the sound and the picture and
 draws the people. Everything around it is ChatCtrl's own: an incoming call rings on a ringing
@@ -89,16 +88,6 @@ server doesn't offer calls. **Not yet: calls in encrypted chats.** ChatCtrl's ca
 Linux (WebKitGTK 2.54) can't encrypt a call's sound and picture, so the others couldn't hear or
 see you; ChatCtrl says so instead of starting such a call. Calls in chats without encryption
 work in both directions.
-=======
-**Calls**: voice and video calls with the bundled Element Call (the same build as Element X),
-inside ChatCtrl's window, with Call in progress and Join, and a check of what your server offers.
-**Known problem (found 22 December 2026 on a test server): calls don't work yet.** ChatCtrl's
-call engine on Linux drops out of a call after a few seconds, and in an encrypted chat the others
-can't hear or see you at all, because the engine can't encrypt a call's sound and picture. The
-fixes for everything but encrypted chats are written and tested (branch `calls-native`); encrypted
-chats need a newer call engine. Until then use ChatCtrl for Android, Element X or Element Web for
-calls.
->>>>>>> main
 
 **Privacy and the rest**: app lock with its own PIN (600,000 rounds of PBKDF2, refused easy PINs,
 wrong-PIN waits that survive restarts and deleted files; the PIN's key is also bound to a value
