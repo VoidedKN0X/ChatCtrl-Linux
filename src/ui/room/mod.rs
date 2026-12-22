@@ -43,7 +43,7 @@ pub struct Focus {
 }
 
 /// What you may do in this room (from its power levels).
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Perms {
     pub can_send: bool,
     pub can_redact_own: bool,
@@ -91,6 +91,9 @@ pub struct Ctx {
     at_start: Cell<bool>,
     stick: Cell<bool>,
     typing: RefCell<Vec<OwnedUserId>>,
+    voice_call: RefCell<Option<gtk::Button>>,
+    /// Replies whose quoted message was asked for.
+    asked: RefCell<std::collections::HashSet<OwnedEventId>>,
     pub page: RefCell<Option<adw::NavigationPage>>,
     /// The chat's screen was closed for good: nothing follows the room any more.
     closed: Cell<bool>,
@@ -208,6 +211,16 @@ impl Ctx {
         });
     }
 
+    /// The message a reply quotes, when it isn't loaded.
+    pub fn fetch_details(&self, id: OwnedEventId) {
+        let Some(t) = self.timeline() else { return };
+        if self.asked.borrow_mut().insert(id.clone()) {
+            rt::rt().spawn(async move {
+                let _ = t.fetch_details_for_event(&id).await;
+            });
+        }
+    }
+
     fn paginate_forwards(self: &Rc<Self>) {
         if !self.focused.get() || self.paginating.get() {
             return;
@@ -309,9 +322,30 @@ impl Ctx {
         }
         #[cfg(feature = "calls")]
         if self.room.has_active_room_call() && self.thread.is_none() {
-            let b = banner(t("Call in progress"), Some(t("Join")));
-            let (win, session, room, name) = (self.win.clone(), self.session.clone(), self.room.clone(), self.name.borrow().clone());
-            b.1.connect_clicked(move |_| crate::ui::call::open(&win, session.clone(), room.clone(), name.clone(), crate::ui::call::CallRequest { audio_only: false }));
+            let here = crate::ui::call::is_in(self.room.room_id().as_str());
+            let b = banner(t("Call in progress"), Some(if here { t("Back to the call") } else { t("Join") }));
+            let people = self.room.active_room_call_participants().len();
+            if people > 0 {
+                if let Some(l) = b.0.first_child().and_downcast::<gtk::Label>() {
+                    let col = vbox(0);
+                    col.set_hexpand(true);
+                    b.0.remove(&l);
+                    col.append(&l);
+                    col.append(&label(&f("{n} in the call", &[("n", &people)]), &["caption", "dim-label"]));
+                    b.0.prepend(&col);
+                }
+            }
+            let join = |audio_only: bool| {
+                let (win, session, room, name) = (self.win.clone(), self.session.clone(), self.room.clone(), self.name.borrow().clone());
+                move |_: &gtk::Button| crate::ui::call::open(&win, session.clone(), room.clone(), name.clone(), crate::ui::call::CallRequest { audio_only })
+            };
+            // In a direct chat also with voice only (as on Android).
+            if !here && self.is_dm.get() {
+                let v = gtk::Button::builder().icon_name("call-start-symbolic").css_classes(["flat", "circular"]).valign(gtk::Align::Center).tooltip_text(t("Join with voice only")).build();
+                v.connect_clicked(join(true));
+                b.0.insert_child_after(&v, b.0.first_child().as_ref());
+            }
+            b.1.connect_clicked(join(false));
             self.banners.append(&b.0);
         }
         if self.focused.get() {
@@ -458,6 +492,32 @@ fn stream_from(timeline: Arc<Timeline>) -> impl futures_util::Stream<Item = Vect
     .flatten()
 }
 
+/// What the chat's screen shows of the room itself: when one of these changes, it is drawn again.
+#[derive(Clone, PartialEq)]
+struct Facts {
+    name: Option<String>,
+    avatar: Option<OwnedMxcUri>,
+    pinned: Vec<OwnedEventId>,
+    call: Option<usize>,
+    upgraded: bool,
+    state: RoomState,
+    members: u64,
+    perms: Perms,
+}
+
+async fn facts(room: &Room) -> Facts {
+    Facts {
+        name: room.cached_display_name().map(|n| n.to_string()),
+        avatar: room.avatar_url(),
+        pinned: room.pinned_event_ids().unwrap_or_default(),
+        call: room.has_active_room_call().then(|| room.active_room_call_participants().len()),
+        upgraded: room.successor_room().is_some(),
+        state: room.state(),
+        members: room.joined_members_count(),
+        perms: load_perms(room).await,
+    }
+}
+
 async fn load_perms(room: &Room) -> Perms {
     let Some(me) = room.client().user_id().map(|u| u.to_owned()) else { return Perms::default() };
     let Ok(Some(m)) = room.get_member_no_sync(&me).await else {
@@ -515,6 +575,8 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         at_start: Cell::new(false),
         stick: Cell::new(true),
         typing: RefCell::new(Vec::new()),
+        voice_call: Default::default(),
+        asked: Default::default(),
         page: RefCell::new(None),
     });
 
@@ -562,12 +624,15 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     }
     {
         let ctx2 = ctx.clone();
-        scrolled.vadjustment().connect_upper_notify(move |a| {
+        let keep = move |a: &gtk::Adjustment| {
             if ctx2.stick.get() && ctx2.highlight.borrow().is_none() {
                 let a = a.clone();
                 glib::idle_add_local_once(move || a.set_value(a.upper() - a.page_size()));
             }
-        });
+        };
+        // New content, and less room for it (the pinned messages' banner, the keyboard).
+        scrolled.vadjustment().connect_upper_notify(keep.clone());
+        scrolled.vadjustment().connect_page_size_notify(keep);
     }
     {
         let ctx2 = ctx.clone();
@@ -643,6 +708,8 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     names.append(&sub_l);
     let room_avatar = adw::Avatar::new(40, Some(&name), true);
     avatar::set(&room_avatar, &session.client, room.avatar_url());
+    // A chat that was just joined gets its name (and picture) a moment later.
+    ctx.title.bind_property("title", &room_avatar, "text").build();
     if focus.thread.is_none() {
         title_box.append(&room_avatar);
     }
@@ -670,6 +737,9 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         let voice = gtk::Button::builder().icon_name("call-start-symbolic").css_classes(["flat"]).tooltip_text(t("Voice call")).build();
         actions.prepend(&video);
         actions.prepend(&voice);
+        // Voice calls are for direct chats; a group's call starts with video (as on Android).
+        voice.set_visible(ctx.is_dm.get());
+        ctx.voice_call.replace(Some(voice.clone()));
         for (b, audio_only) in [(&voice, true), (&video, false)] {
             let (win, session, room, name) = (win.clone(), session.clone(), room.clone(), name.clone());
             b.connect_clicked(move |_| {
@@ -732,6 +802,7 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
                 ctx.guard.borrow_mut().clear();
                 ctx.extra.borrow_mut().clear();
                 drop(ctx.composer.take());
+                drop(ctx.voice_call.take());
                 drop(ctx.page.take());
                 drop(ctx.timeline.take());
                 ctx.store.remove_all();
@@ -768,6 +839,10 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
             })
             .await;
             ctx.is_dm.set(is_dm);
+            if let Some(b) = ctx.voice_call.borrow().as_ref() {
+                b.set_visible(is_dm);
+            }
+            ctx.update_banners();
             ctx.encrypted.set(encrypted);
             ctx.perms.replace(perms);
             ctx.members.borrow_mut().extend(members);
@@ -801,6 +876,53 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
             move |users: Vec<OwnedUserId>| {
                 ctx2.typing.replace(users.into_iter().filter(|u| Some(u) != me.as_ref()).collect());
                 ctx2.set_subtitle();
+            },
+        );
+        ctx.extra.borrow_mut().push(g);
+    }
+    // The room itself, followed while its screen is open. The chat list's sync doesn't carry the
+    // pinned messages: those only come for a room that is subscribed to.
+    {
+        let (session2, id) = (session.clone(), room.room_id().to_owned());
+        rt::rt().spawn(async move { session2.room_list().set_room_subscriptions(&[&id]).await });
+        let (room, ctx2) = (room.clone(), Rc::downgrade(&ctx));
+        let g = rt::forward(
+            move || {
+                futures_util::stream::unfold((room.subscribe_info(), room, None::<Facts>), |(mut sub, room, last)| async move {
+                    let mut last = match last {
+                        Some(l) => l,
+                        None => facts(&room).await,
+                    };
+                    loop {
+                        sub.next().await?;
+                        let now = facts(&room).await;
+                        if now != last {
+                            let was = std::mem::replace(&mut last, now.clone());
+                            return Some(((was, now), (sub, room, Some(last))));
+                        }
+                    }
+                })
+            },
+            move |(was, now): (Facts, Facts)| {
+                let Some(ctx) = ctx2.upgrade() else { return };
+                if now.name != was.name && ctx.thread.is_none() {
+                    if let Some(n) = &now.name {
+                        ctx.name.replace(n.clone());
+                        ctx.title.set_title(n);
+                    }
+                }
+                if now.avatar != was.avatar {
+                    avatar::set(&room_avatar, &ctx.session.client, now.avatar.clone());
+                }
+                ctx.perms.replace(now.perms.clone());
+                ctx.set_subtitle();
+                if (was.pinned, was.call, was.upgraded) != (now.pinned, now.call, now.upgraded) {
+                    ctx.update_banners();
+                }
+                // Only when it has to: the text field loses the keyboard when it's put back.
+                if was.state != now.state || was.perms.can_send != now.perms.can_send {
+                    ctx.update_bottom();
+                }
             },
         );
         ctx.extra.borrow_mut().push(g);

@@ -80,6 +80,11 @@ pub fn is_active() -> bool {
     screen::ACTIVE.with(|a| a.borrow().is_some())
 }
 
+/// Whether the call that's on is the one in this room.
+pub fn is_in(room_id: &str) -> bool {
+    screen::current().is_some_and(|c| c.room_id == room_id)
+}
+
 /// Opens the call screen for `room`: starts a call or joins the one in progress.
 pub fn open(win: &Window, session: Arc<Session>, room: Room, title: String, req: CallRequest) {
     if ring::room().is_some_and(|(r, _, _)| r == room.room_id().as_str()) {

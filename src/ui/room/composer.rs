@@ -70,7 +70,7 @@ impl Composer {
         root.append(&mode_bar);
 
         // Text, attach and send.
-        let text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).top_margin(8).bottom_margin(8).left_margin(4).right_margin(4).build();
+        let text = gtk::TextView::builder().wrap_mode(gtk::WrapMode::WordChar).accepts_tab(false).top_margin(14).bottom_margin(14).left_margin(4).right_margin(4).build();
         text.set_input_hints(gtk::InputHints::SPELLCHECK | gtk::InputHints::EMOJI | gtk::InputHints::UPPERCASE_SENTENCES);
         text.set_input_purpose(gtk::InputPurpose::FreeForm);
         let text_scroll = gtk::ScrolledWindow::builder().child(&text).propagate_natural_height(true).max_content_height(160).hexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
@@ -80,7 +80,7 @@ impl Composer {
         overlay.add_overlay(&placeholder);
         overlay.set_hexpand(true);
         overlay.add_css_class("composer-field");
-        let attach = gtk::MenuButton::builder().icon_name("list-add-symbolic").css_classes(["flat", "circular"]).tooltip_text(t("Attach")).valign(gtk::Align::End).build();
+        let attach = gtk::MenuButton::builder().icon_name("list-add-symbolic").css_classes(["flat", "circular", "attach-button"]).tooltip_text(t("Attach")).valign(gtk::Align::End).build();
         let send = gtk::Button::builder().icon_name("audio-input-microphone-symbolic").css_classes(["suggested-action", "circular", "send-button"]).valign(gtk::Align::End).tooltip_text(t("Record voice message")).build();
         let input_row = hbox(6);
         input_row.append(&attach);

@@ -227,8 +227,12 @@ fn create_room_page(win: &Window, session: Arc<Session>) -> adw::NavigationPage 
     }
     content.append(&g3);
     let (page, header, _) = crate::ui::widgets::page(t("Create room"), &scrolled(&content));
-    let create = gtk::Button::builder().label(t("Create")).css_classes(["suggested-action"]).build();
+    let create = gtk::Button::builder().label(t("Create")).css_classes(["suggested-action"]).sensitive(false).build();
     header.pack_end(&create);
+    {
+        let create = create.clone();
+        name.connect_changed(move |n| create.set_sensitive(!n.text().trim().is_empty()));
+    }
     let w = win.clone();
     create.connect_clicked(move |b| {
         let n = name.text().trim().to_string();

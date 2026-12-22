@@ -392,7 +392,6 @@
 "QR code to sign in a new device": "QR-Code zum Anmelden eines neuen Geräts",
 "Question": "Frage",
 "Quit ChatCtrl": "ChatCtrl beenden",
-"React with {emoji}": "Mit {emoji} reagieren",
 "Reacted to your message": "Hat auf deine Nachricht reagiert",
 "Read": "Gelesen",
 "Ready: media goes through {host}": "Bereit: Medien laufen über {host}",
@@ -695,7 +694,6 @@
 "on": "an",
 "others": "weitere",
 "tap to view": "zum Ansehen tippen",
-"{a0} members{a1}": "{a0} Mitglieder{a1}",
 "{id} · active {time}": "{id} · aktiv {time}",
 "{joined} joined": "{joined} ist beigetreten",
 "{joined} joined, {invited} invited": "{joined} beigetreten, {invited} eingeladen",
@@ -820,5 +818,13 @@
 "Take a picture of the code, or open one.": "Nimm ein Foto des Codes auf oder öffne eines.",
 "The chat itself stays as it is, with its people and messages. It just isn't listed in this space any more.": "Der Chat selbst bleibt, wie er ist, mit seinen Personen und Nachrichten. Er steht nur nicht mehr in diesem Space.",
 "You left the space": "Du hast den Space verlassen",
-"You stay in its chats. If the space is private you'll need a new invite to come back.": "Du bleibst in seinen Chats. Ist der Space privat, brauchst du eine neue Einladung, um zurückzukommen."
+"You stay in its chats. If the space is private you'll need a new invite to come back.": "Du bleibst in seinen Chats. Ist der Space privat, brauchst du eine neue Einladung, um zurückzukommen.",
+"This message can't be shown": "Diese Nachricht kann nicht angezeigt werden",
+"{n} in the call": "{n} im Anruf",
+"Back to the call": "Zurück zum Anruf",
+"Join with voice only": "Nur mit Audio beitreten",
+"Back to the pin": "Zurück zur Markierung",
+"No other signed-in device found. Sign in on Element or ChatCtrl elsewhere first, or use your recovery key.": "Kein anderes angemeldetes Gerät gefunden. Melde dich zuerst anderswo bei Element oder ChatCtrl an, oder verwende deinen Wiederherstellungsschlüssel.",
+"The largest public server, run by the Matrix.org Foundation. Free and open to everyone.": "Der größte öffentliche Server, betrieben von der Matrix.org Foundation. Kostenlos und offen für alle.",
+"Mozilla's community server. Sign in with a Mozilla account or GitHub.": "Der Community-Server von Mozilla. Anmeldung mit einem Mozilla-Konto oder GitHub."
 }

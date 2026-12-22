@@ -372,6 +372,7 @@ fn view_source(ctx: &Rc<Ctx>, ev: &EventTimelineItem) {
         .and_then(|v| serde_json::to_string_pretty(&v).ok())
         .unwrap_or_else(|| t("Source isn't available for this event.").to_string());
     let l = gtk::Label::builder().label(&json).selectable(true).wrap(true).wrap_mode(gtk::pango::WrapMode::Char).xalign(0.0).css_classes(["monospace", "caption"]).margin_start(12).margin_end(12).build();
+    crate::ui::widgets::no_hyphens(&l);
     let col = vbox(12);
     col.append(&l);
     let c = ctx.clone();

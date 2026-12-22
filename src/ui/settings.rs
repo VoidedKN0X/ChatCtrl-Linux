@@ -298,7 +298,7 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
     g.add(&switch_row(t("Seen by"), Some(t("Small pictures under messages showing who has read up to there")), Some("object-select-symbolic"), pr.show_read_receipts, |on| {
         prefs::update(|p| p.show_read_receipts = on);
     }));
-    let mut taps: Vec<(String, String)> = ["❤️", "👍", "😂", "🔥", "🎉", "👀"].iter().map(|e| (e.to_string(), f("React with {emoji}", &[("emoji", e)]))).collect();
+    let mut taps: Vec<(String, String)> = ["❤️", "👍", "😂", "🔥", "🎉", "👀"].iter().map(|e| (e.to_string(), e.to_string())).collect();
     taps.push((String::new(), t("Off").to_string()));
     g.add(&choice_row(t("Double-tap to react"), taps, Some(pr.double_tap_reaction.clone()), Some("input-touchpad-symbolic"), |v| {
         prefs::update(|p| p.double_tap_reaction = v);

@@ -16,7 +16,7 @@ use crate::i18n::t;
 use crate::rt;
 use crate::ui::{media, window::Window};
 
-fn shell(win: &Window, title: &str, content: &impl IsA<gtk::Widget>, client: &Client, source: &MediaSource, name: &str) -> adw::NavigationPage {
+fn shell(win: &Window, title: &str, content: &impl IsA<gtk::Widget>, client: &Client, source: &MediaSource, name: &str) -> (adw::NavigationPage, adw::ToolbarView) {
     let tv = adw::ToolbarView::new();
     let hb = adw::HeaderBar::new();
     hb.set_title_widget(Some(&adw::WindowTitle::new(title, "")));
@@ -34,56 +34,94 @@ fn shell(win: &Window, title: &str, content: &impl IsA<gtk::Widget>, client: &Cl
     tv.set_content(Some(content));
     tv.set_extend_content_to_top_edge(false);
     tv.add_css_class("viewer");
-    adw::NavigationPage::builder().title(title).child(&tv).build()
+    (adw::NavigationPage::builder().title(title).child(&tv).build(), tv)
 }
 
-/// A picture, full screen.
-pub fn image(win: &Window, client: &Client, source: MediaSource, name: String) {
+/// What was written with the picture or video, over its lower edge.
+fn caption_label(caption: Option<&str>) -> Option<gtk::Label> {
+    let c = caption.map(str::trim).filter(|c| !c.is_empty())?;
+    let l = gtk::Label::builder().label(c).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).lines(6).ellipsize(gtk::pango::EllipsizeMode::End).xalign(0.0).css_classes(["viewer-caption"]).valign(gtk::Align::End).can_target(false).build();
+    Some(l)
+}
+
+/// A picture, full screen. A tap hides the bar and the caption, a double tap or a pinch zooms where it's made.
+pub fn image(win: &Window, client: &Client, source: MediaSource, name: String, caption: Option<String>) {
     let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).can_shrink(true).hexpand(true).vexpand(true).build();
     let scroll = gtk::ScrolledWindow::builder().child(&pic).build();
     let stack = gtk::Stack::new();
     stack.add_named(&crate::ui::util::loading_page(t("Loading…")), Some("loading"));
-    stack.add_named(&scroll, Some("pic"));
-    let page = shell(win, &name, &stack, client, &source, &name);
+    let over = gtk::Overlay::builder().child(&scroll).build();
+    let cap = caption_label(caption.as_deref());
+    if let Some(c) = &cap {
+        over.add_overlay(c);
+    }
+    stack.add_named(&over, Some("pic"));
+    let (page, tv) = shell(win, &name, &stack, client, &source, &name);
     let zoom = Rc::new(Cell::new(1.0f64));
     let natural: Rc<RefCell<(i32, i32)>> = Rc::new(RefCell::new((0, 0)));
+    // Zooms to `z` with the spot of the picture at (x, y) staying there.
     let apply = {
-        let (pic, scroll, zoom, natural) = (pic.clone(), scroll.clone(), zoom.clone(), natural.clone());
-        move || {
-            let z = zoom.get();
+        // Weak: the gestures on these widgets hold this, and the picture would never be freed.
+        let (pic, scroll, zoom, natural) = (pic.downgrade(), scroll.downgrade(), zoom.clone(), natural.clone());
+        move |z: f64, x: f64, y: f64| {
+            let (Some(pic), Some(scroll)) = (pic.upgrade(), scroll.upgrade()) else { return };
+            let (w, h) = *natural.borrow();
+            let (sw, sh) = (scroll.width().max(1) as f64, scroll.height().max(1) as f64);
+            let base = (sw / w.max(1) as f64).min(sh / h.max(1) as f64);
+            let (old, new) = (zoom.get(), z);
+            zoom.set(z);
             if z <= 1.01 {
                 pic.set_size_request(-1, -1);
-                pic.set_content_fit(gtk::ContentFit::Contain);
                 scroll.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Never);
-            } else {
-                let (w, h) = *natural.borrow();
-                let (sw, sh) = (scroll.width().max(1) as f64, scroll.height().max(1) as f64);
-                let base = (sw / w.max(1) as f64).min(sh / h.max(1) as f64);
-                pic.set_size_request((w as f64 * base * z) as i32, (h as f64 * base * z) as i32);
-                scroll.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Automatic);
+                return;
+            }
+            scroll.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Automatic);
+            pic.set_size_request((w as f64 * base * z) as i32, (h as f64 * base * z) as i32);
+            for (adj, at, view, side) in [(scroll.hadjustment(), x, sw, w as f64 * base), (scroll.vadjustment(), y, sh, h as f64 * base)] {
+                // The picture is centred along a side where it is smaller than the screen.
+                let pad = |z: f64| ((view - side * z) / 2.0).max(0.0);
+                let spot = (adj.value() + at - pad(old)) / (side * old);
+                adj.set_upper((side * new).max(view));
+                adj.set_value(spot * side * new + pad(new) - at);
             }
         }
     };
     let gz = gtk::GestureZoom::new();
     {
-        let (zoom, apply) = (zoom.clone(), apply.clone());
+        let apply = apply.clone();
         let start = Rc::new(Cell::new(1.0));
         let s2 = start.clone();
         let z2 = zoom.clone();
         gz.connect_begin(move |_, _| s2.set(z2.get()));
-        gz.connect_scale_changed(move |_, scale| {
-            zoom.set((start.get() * scale).clamp(1.0, 6.0));
-            apply();
+        gz.connect_scale_changed(move |g, scale| {
+            let (x, y) = g.bounding_box_center().unwrap_or_default();
+            apply((start.get() * scale).clamp(1.0, 6.0), x, y);
         });
     }
     scroll.add_controller(gz);
     let dbl = gtk::GestureClick::new();
     {
         let (zoom, apply) = (zoom.clone(), apply.clone());
-        dbl.connect_pressed(move |_, n, _, _| {
+        let (tv, cap) = (tv.downgrade(), cap.as_ref().map(|c| c.downgrade()));
+        let wait: Rc<RefCell<Option<glib::SourceId>>> = Default::default();
+        dbl.connect_released(move |_, n, x, y| {
+            if let Some(id) = wait.take() {
+                id.remove();
+            }
             if n == 2 {
-                zoom.set(if zoom.get() > 1.01 { 1.0 } else { 2.5 });
-                apply();
+                apply(if zoom.get() > 1.01 { 1.0 } else { 2.5 }, x, y);
+            } else if n == 1 {
+                // One tap, once it's clear that no second one follows.
+                let (wait2, tv, cap) = (wait.clone(), tv.clone(), cap.clone());
+                wait.replace(Some(glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
+                    wait2.take();
+                    let Some(tv) = tv.upgrade() else { return };
+                    let show = !tv.reveals_top_bars();
+                    tv.set_reveal_top_bars(show);
+                    if let Some(c) = cap.as_ref().and_then(|c| c.upgrade()) {
+                        c.set_visible(show);
+                    }
+                })));
             }
         });
     }
@@ -101,7 +139,7 @@ pub fn image(win: &Window, client: &Client, source: MediaSource, name: String) {
 }
 
 /// A video, played with GStreamer into the window.
-pub fn video(win: &Window, client: &Client, source: MediaSource, name: String) {
+pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, caption: Option<String>) {
     let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).build();
     let play = gtk::Button::builder().icon_name("media-playback-pause-symbolic").css_classes(["circular", "osd"]).tooltip_text(t("Pause")).build();
     let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.001);
@@ -117,17 +155,26 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String) {
     controls.set_valign(gtk::Align::End);
     let overlay = gtk::Overlay::new();
     overlay.set_child(Some(&pic));
-    overlay.add_overlay(&controls);
+    let foot = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    foot.set_valign(gtk::Align::End);
+    if let Some(c) = caption_label(caption.as_deref()) {
+        foot.append(&c);
+    }
+    foot.append(&controls);
+    overlay.add_overlay(&foot);
     let stack = gtk::Stack::new();
     stack.add_named(&crate::ui::util::loading_page(t("Loading…")), Some("loading"));
     stack.add_named(&overlay, Some("video"));
-    let page = shell(win, &name, &stack, client, &source, &name);
+    let (page, _) = shell(win, &name, &stack, client, &source, &name);
     win.push(&page);
     crate::ui::room::voice::stop();
     let pipeline: Rc<RefCell<Option<gst::Element>>> = Default::default();
+    // Closed while the video was still coming in: it must not start playing out of sight.
+    let closed = Rc::new(Cell::new(false));
     {
-        let p = pipeline.clone();
+        let (p, closed) = (pipeline.clone(), closed.clone());
         page.connect_hidden(move |_| {
+            closed.set(true);
             if let Some(pb) = p.borrow_mut().take() {
                 let _ = pb.set_state(gst::State::Null);
             }
@@ -143,6 +190,9 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String) {
                 return;
             }
         };
+        if closed.get() {
+            return;
+        }
         if !crate::ui::room::voice::init() {
             w.toast(t("Couldn't play this"));
             return;
@@ -194,8 +244,17 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String) {
         stack.set_visible_child_name("video");
         pipeline.replace(Some(playbin.clone()));
         {
-            let (p, pb) = (play.clone(), playbin.clone());
-            play.connect_clicked(move |_| {
+            let pb = playbin.clone();
+            play.connect_clicked(move |p| {
+                // At the end: from the start again.
+                if let (Some(pos), Some(d)) = (pb.query_position::<gst::ClockTime>(), pb.query_duration::<gst::ClockTime>()) {
+                    if pos.mseconds() + 300 >= d.mseconds() {
+                        let _ = pb.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::ZERO);
+                        let _ = pb.set_state(gst::State::Playing);
+                        p.set_icon_name("media-playback-pause-symbolic");
+                        return;
+                    }
+                }
                 let playing = pb.current_state() == gst::State::Playing;
                 let _ = pb.set_state(if playing { gst::State::Paused } else { gst::State::Playing });
                 p.set_icon_name(if playing { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" });

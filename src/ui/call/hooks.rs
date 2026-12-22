@@ -126,8 +126,12 @@ mod on {
           const f = new Float32Array(an.frequencyBinCount); let best = -200;
           for (let i = 0; i < 10; i++) { await new Promise((r) => setTimeout(r, 100)); an.getFloatFrequencyData(f); let mx = -200, mean = 0; for (const v of f) { mx = Math.max(mx, v); mean += Math.max(v, -120); } best = Math.max(best, mx - mean / f.length); }
           src.disconnect();
+          an.disconnect();
           out.heard.push({ peak: +peak.toFixed(4), rms: +Math.sqrt(sum / Math.max(1, n)).toFixed(4), tone_db: +best.toFixed(1) });
         }
+        // An open context keeps buffering the call's sound that nobody reads: 23 MB a minute that a
+        // measurement would blame on the call.
+        window.__chatCtrlCtx = null; try { await ctx.close(); } catch (e) {}
         out.seen = Array.from(document.querySelectorAll('video')).filter((v) => v.srcObject && v.srcObject.getVideoTracks().length).map((v) => ({ w: v.videoWidth, h: v.videoHeight, t: +v.currentTime.toFixed(1), frames: (v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().totalVideoFrames : -1) }));
       } catch (e) { out.heard = 'failed: ' + e; }
       out.e2ee = { script: typeof RTCRtpScriptTransform, streams: (typeof RTCRtpSender !== 'undefined' && 'createEncodedStreams' in RTCRtpSender.prototype), worker: typeof Worker,

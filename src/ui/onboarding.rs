@@ -55,7 +55,7 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
     for s in servers::STANDARD {
         let row = adw::ActionRow::builder()
             .title(s.name)
-            .subtitle(s.description)
+            .subtitle(crate::i18n::t(s.description))
             .activatable(true)
             .build();
         row.add_prefix(&crate::ui::widgets::row_tile("web-browser-symbolic"));

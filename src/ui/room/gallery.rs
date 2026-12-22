@@ -69,9 +69,10 @@ pub fn open(ctx: &Rc<Ctx>) {
                             MessageType::Video(v) => (v.source.clone(), v.info.as_ref().and_then(|x| x.thumbnail_source.clone()).unwrap_or_else(|| v.source.clone()), true),
                             _ => unreachable!(),
                         };
-                        let ov = gtk::Overlay::builder().width_request(110).height_request(110).halign(gtk::Align::Start).valign(gtk::Align::Start).overflow(gtk::Overflow::Hidden).build();
-                        // A fixed square: gtk::Image draws the picture at the given size.
-                        let pic = gtk::Image::builder().pixel_size(110).css_classes(["media-loading"]).build();
+                        let ov = gtk::Overlay::builder().width_request(110).height_request(110).halign(gtk::Align::Center).valign(gtk::Align::Start).css_classes(["media-tile"]).overflow(gtk::Overflow::Hidden).build();
+                        // The picture fills the square, cut at the long side (as on Android); as an overlay it
+                        // doesn't ask for room of its own.
+                        let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).css_classes(["media-loading"]).build();
                         {
                             let weak = pic.downgrade();
                             media::load(&ctx.session.client, thumb, 240, move |d| {
@@ -81,17 +82,32 @@ pub fn open(ctx: &Rc<Ctx>) {
                                 }
                             });
                         }
-                        ov.set_child(Some(&pic));
+                        ov.set_child(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
+                        ov.add_overlay(&pic);
                         if video {
-                            ov.add_overlay(&gtk::Image::builder().icon_name("media-playback-start-symbolic").css_classes(["play-overlay"]).halign(gtk::Align::Center).valign(gtk::Align::Center).build());
+                            let pill = crate::ui::widgets::hbox(2);
+                            pill.add_css_class("video-pill");
+                            pill.set_halign(gtk::Align::Start);
+                            pill.set_valign(gtk::Align::End);
+                            pill.append(&gtk::Image::builder().icon_name("media-playback-start-symbolic").pixel_size(12).build());
+                            if let MessageType::Video(v) = &e.msg {
+                                if let Some(d) = v.info.as_ref().and_then(|i| i.duration).filter(|d| !d.is_zero()) {
+                                    pill.append(&gtk::Label::new(Some(&media::duration(d.as_millis() as u64))));
+                                }
+                            }
+                            ov.add_overlay(&pill);
                         }
                         let click = gtk::GestureClick::new();
-                        let (c, name) = (ctx.clone(), e.msg.body().to_string());
+                        let (c, name, cap) = match &e.msg {
+                            MessageType::Image(i) => (ctx.clone(), i.filename().to_string(), i.caption().map(str::to_string)),
+                            MessageType::Video(v) => (ctx.clone(), v.filename().to_string(), v.caption().map(str::to_string)),
+                            _ => unreachable!(),
+                        };
                         click.connect_released(move |_, _, _, _| {
                             if video {
-                                crate::ui::viewer::video(&c.win, &c.session.client, source.clone(), name.clone());
+                                crate::ui::viewer::video(&c.win, &c.session.client, source.clone(), name.clone(), cap.clone());
                             } else {
-                                crate::ui::viewer::image(&c.win, &c.session.client, source.clone(), name.clone());
+                                crate::ui::viewer::image(&c.win, &c.session.client, source.clone(), name.clone(), cap.clone());
                             }
                         });
                         ov.add_controller(click);

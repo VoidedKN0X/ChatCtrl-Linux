@@ -157,7 +157,13 @@ pub fn html_to_pango(html: &str) -> String {
                 ("s" | "del" | "strike", false) => open(&mut out, &mut stack, "<s>", "</s>"),
                 ("s" | "del" | "strike", true) => close(&mut out, &mut stack, "</s>"),
                 ("code", false) => open(&mut out, &mut stack, "<tt>", "</tt>"),
-                ("code", true) => close(&mut out, &mut stack, "</tt>"),
+                ("code", true) => {
+                    // A code block's last line break isn't a line of its own.
+                    if in_pre {
+                        out.truncate(out.trim_end_matches('\n').len());
+                    }
+                    close(&mut out, &mut stack, "</tt>");
+                }
                 ("pre", false) => {
                     in_pre = true;
                     if !out.is_empty() && !out.ends_with('\n') {
@@ -167,6 +173,7 @@ pub fn html_to_pango(html: &str) -> String {
                 }
                 ("pre", true) => {
                     in_pre = false;
+                    out.truncate(out.trim_end_matches('\n').len());
                     close(&mut out, &mut stack, "</tt>");
                     out.push('\n');
                 }
@@ -338,6 +345,7 @@ mod tests {
         assert_eq!(html_to_pango("<a href=\"https://a.b/\">x</a>"), "<a href=\"https://a.b/\">x</a>");
         assert_eq!(html_to_pango("<ul><li>a</li><li>b</li></ul>"), "• a\n• b");
         assert_eq!(html_to_pango("1 &lt; 2 &amp; <code>x</code>"), "1 &lt; 2 &amp; <tt>x</tt>");
+        assert_eq!(html_to_pango("<p>a</p><pre><code>b\nc\n</code></pre>"), "a\n<tt><tt>b\nc</tt></tt>");
         assert!(html_to_pango("<b>unclosed").ends_with("</b>"));
     }
 

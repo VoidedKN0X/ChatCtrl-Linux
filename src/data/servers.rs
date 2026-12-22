@@ -11,12 +11,12 @@ pub const STANDARD: &[ServerOption] = &[
     ServerOption {
         name: "matrix.org",
         address: "matrix.org",
-        description: "The largest public server, run by the Matrix.org Foundation",
+        description: "The largest public server, run by the Matrix.org Foundation. Free and open to everyone.",
     },
     ServerOption {
         name: "Mozilla",
         address: "mozilla.org",
-        description: "Mozilla's community server; sign in with a Mozilla account",
+        description: "Mozilla's community server. Sign in with a Mozilla account or GitHub.",
     },
 ];
 

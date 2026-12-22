@@ -54,7 +54,19 @@ pub fn view(ctx: &Rc<Ctx>, geo: &str, title: &str, live: Option<matrix_sdk::ruma
     let marker_cell = {
         let (map, marker) = map_with_pin(lat, lon, 15.0);
         map.set_vexpand(true);
-        content.append(&map);
+        let over = gtk::Overlay::builder().child(&map).build();
+        let back = gtk::Button::builder().icon_name("mark-location-symbolic").css_classes(["square-button"]).halign(gtk::Align::End).valign(gtk::Align::End).margin_end(16).margin_bottom(16).tooltip_text(t("Back to the pin")).build();
+        {
+            use shumate::prelude::*;
+            let (map, marker) = (map.clone(), marker.clone());
+            back.connect_clicked(move |_| {
+                if let Some(m) = map.map() {
+                    m.go_to_full(marker.latitude(), marker.longitude(), 17.0);
+                }
+            });
+        }
+        over.add_overlay(&back);
+        content.append(&over);
         Some((map, marker))
     };
     #[cfg(not(feature = "maps"))]
@@ -123,6 +135,28 @@ fn map_with_pin(lat: f64, lon: f64, zoom: f64) -> (shumate::SimpleMap, shumate::
     let registry = shumate::MapSourceRegistry::with_defaults();
     if let Some(src) = registry.by_id(shumate::MAP_SOURCE_OSM_MAPNIK) {
         map.set_map_source(Some(&src));
+    }
+    // The credit is written under the map; on it, the scale covered it.
+    if let Some(l) = map.license() {
+        l.set_visible(false);
+    }
+    // Light tiles turned dark in a dark theme (as on Android), so the map doesn't glare at night.
+    if let Some(tiles) = map.map().and_then(|m| m.first_child()) {
+        let sm = adw::StyleManager::default();
+        let apply = |w: &gtk::Widget, dark: bool| if dark { w.add_css_class("dark-tiles") } else { w.remove_css_class("dark-tiles") };
+        apply(&tiles, sm.is_dark());
+        let weak = tiles.downgrade();
+        let id = sm.connect_dark_notify(move |sm| {
+            if let Some(w) = weak.upgrade() {
+                apply(&w, sm.is_dark());
+            }
+        });
+        let id = std::cell::Cell::new(Some(id));
+        tiles.connect_destroy(move |_| {
+            if let Some(id) = id.take() {
+                adw::StyleManager::default().disconnect(id);
+            }
+        });
     }
     let marker = shumate::Marker::new();
     let pin = gtk::Image::builder().icon_name("mark-location-symbolic").pixel_size(40).css_classes(["map-pin"]).build();

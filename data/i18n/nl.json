@@ -392,7 +392,6 @@
 "QR code to sign in a new device": "QR-code om een nieuw apparaat aan te melden",
 "Question": "Vraag",
 "Quit ChatCtrl": "ChatCtrl afsluiten",
-"React with {emoji}": "Reageren met {emoji}",
 "Reacted to your message": "Reageerde op je bericht",
 "Read": "Gelezen",
 "Ready: media goes through {host}": "Klaar: media loopt via {host}",
@@ -695,7 +694,6 @@
 "on": "aan",
 "others": "anderen",
 "tap to view": "tik om te bekijken",
-"{a0} members{a1}": "{a0} leden{a1}",
 "{id} · active {time}": "{id} · actief {time}",
 "{joined} joined": "{joined} is erbij gekomen",
 "{joined} joined, {invited} invited": "{joined} lid, {invited} uitgenodigd",
@@ -820,5 +818,13 @@
 "Take a picture of the code, or open one.": "Maak een foto van de code, of open er een.",
 "The chat itself stays as it is, with its people and messages. It just isn't listed in this space any more.": "De chat zelf blijft zoals hij is, met zijn mensen en berichten. Hij staat alleen niet meer in deze space.",
 "You left the space": "Je hebt de space verlaten",
-"You stay in its chats. If the space is private you'll need a new invite to come back.": "Je blijft in de chats ervan. Als de space privé is, heb je een nieuwe uitnodiging nodig om terug te komen."
+"You stay in its chats. If the space is private you'll need a new invite to come back.": "Je blijft in de chats ervan. Als de space privé is, heb je een nieuwe uitnodiging nodig om terug te komen.",
+"This message can't be shown": "Dit bericht kan niet worden getoond",
+"{n} in the call": "{n} in de oproep",
+"Back to the call": "Terug naar de oproep",
+"Join with voice only": "Alleen met spraak deelnemen",
+"Back to the pin": "Terug naar de speld",
+"No other signed-in device found. Sign in on Element or ChatCtrl elsewhere first, or use your recovery key.": "Geen ander aangemeld apparaat gevonden. Meld je eerst ergens anders aan in Element of ChatCtrl, of gebruik je herstelsleutel.",
+"The largest public server, run by the Matrix.org Foundation. Free and open to everyone.": "De grootste openbare server, beheerd door de Matrix.org Foundation. Gratis en open voor iedereen.",
+"Mozilla's community server. Sign in with a Mozilla account or GitHub.": "De communityserver van Mozilla. Meld je aan met een Mozilla-account of GitHub."
 }

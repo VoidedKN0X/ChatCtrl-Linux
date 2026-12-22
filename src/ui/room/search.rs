@@ -66,6 +66,9 @@ pub fn open(ctx: &Rc<Ctx>) {
     root.append(&stack);
     let (page, header, _) = crate::ui::widgets::page_bare(t("Search messages"), &root);
     header.set_title_widget(Some(&entry));
+    // The field takes the whole width beside the back button.
+    header.set_centering_policy(adw::CenteringPolicy::Loose);
+    results.set_valign(gtk::Align::Start);
 
     let hits: Rc<RefCell<Vec<Hit>>> = Default::default();
     let alive = Rc::new(Cell::new(true));

@@ -34,6 +34,19 @@ pub fn gate_page(win: &Window, _fresh: bool) -> adw::NavigationPage {
     skip_group.add(&skip);
     page.add(&skip_group);
 
+    // Nothing to compare with when no other device is signed in: say so instead of waiting for one.
+    other.set_sensitive(false);
+    if let Some(session) = win.session() {
+        let (other, group) = (other.downgrade(), group.downgrade());
+        crate::rt::spawn_local(async move {
+            let some = crate::rt::run(async move { session.client.encryption().has_devices_to_verify_against().await.unwrap_or(true) }).await;
+            let (Some(other), Some(group)) = (other.upgrade(), group.upgrade()) else { return };
+            other.set_sensitive(some);
+            if !some {
+                group.set_description(Some(crate::i18n::t("No other signed-in device found. Sign in on Element or ChatCtrl elsewhere first, or use your recovery key.")));
+            }
+        });
+    }
     {
         let win = win.clone();
         key.connect_activated(move |_| win.push(&recovery_page(&win)));

@@ -12,7 +12,7 @@ preferencesgroup.ctrl-group > box > box.header { margin-left: 16px; margin-right
 preferencesgroup.ctrl-group > box > box.header label { font-family: monospace; font-weight: 400; font-size: 8.25pt; letter-spacing: 0; color: var(--ctrl-muted); }
 preferencesgroup > box > label.caption, preferencesgroup > box > box > label.caption { margin-left: 16px; }
 /* Row icons in small rounded tiles (GroupRow: 36, corners 12, icon 18). */
-image.row-tile { min-width: 36px; min-height: 36px; border-radius: 12px; background: var(--ctrl-raised); -gtk-icon-size: 18px; color: alpha(var(--window-fg-color), 0.85); margin-right: 2px; }
+image.row-tile { min-width: 36px; min-height: 36px; border-radius: 12px; background: var(--ctrl-raised); -gtk-icon-size: 18px; color: alpha(var(--window-fg-color), 0.85); margin-right: 2px; -gtk-icon-palette: warning currentColor, error currentColor, success currentColor; }
 /* Switches (CtrlSwitch): 52 by 32, one solid accent when on with a white knob, the off tones when off. */
 switch { min-width: 44px; min-height: 24px; padding: 4px; border-radius: 999px; border: none; box-shadow: none; background: var(--ctrl-switch-off); }
 switch:checked { background: var(--accent-bg-color); }
@@ -98,6 +98,7 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 .camera-view { background: black; }
 .map-pin { color: var(--accent-color); -gtk-icon-shadow: 0 1px 3px alpha(black, 0.6); }
 .viewer, .viewer > * { background: black; color: white; }
+.viewer-caption { background: alpha(black, 0.5); color: white; padding: 12px 16px; }
 .home-banner { padding: 14px 16px; }
 /* Islands over the timeline (call controls): the bar tone, solid with Reduce transparency. */
 .ctrl-island { margin-bottom: 18px; padding: 4px 8px; border-radius: 999px; background: var(--ctrl-bar); border: 1px solid var(--ctrl-bar-edge); }
@@ -199,6 +200,10 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 .media-frame picture { border-radius: 14px; }
 .media-loading { background: alpha(var(--window-fg-color), 0.08); }
 .video-placeholder { background: black; border-radius: 14px; }
+.media-tile { border-radius: 6px; background: var(--ctrl-raised); }
+row button.pill.small { padding: 6px 14px; }
+.video-pill { margin: 5px; padding: 2px 6px; border-radius: 10px; background: alpha(black, 0.55); color: white; font-size: 0.75em; }
+.dark-tiles { filter: invert(1) hue-rotate(180deg) brightness(0.95); }
 .play-overlay { color: white; -gtk-icon-shadow: 0 1px 6px alpha(black, 0.7); }
 .duration-badge { margin: 6px; padding: 1px 6px; border-radius: 999px; background: alpha(black, 0.55); color: white; font-size: 0.8em; }
 .attachment { padding: 4px 2px; }
@@ -228,7 +233,12 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 .composer-dock.solid > .composer-island { background: var(--ctrl-surface); }
 .composer-field textview, .composer-field text { background: none; }
 .mode-bar { padding: 4px 6px 0 12px; }
-.send-button { min-width: 40px; min-height: 40px; }
+/* Every slot is 48 px high (one line of text), so the buttons line up with the text; with more lines
+   they stay at the bottom. The scroll bar's own minimum height made one line 58 px. */
+.composer-field scrollbar slider { min-height: 16px; }
+.composer-island .send-button { min-width: 42px; min-height: 42px; margin: 3px 0; padding: 0; border-radius: 16px; }
+.composer-island .attach-button { margin: 3px 0; }
+.composer-island .attach-button > button { min-width: 42px; min-height: 42px; padding: 0; }
 .staged-tile picture, .staged-icon { border-radius: 12px; background: var(--ctrl-raised); }
 .sticker-cell { padding: 2px; }
 /* Six reactions and the "more" button in one row on a 403 px wide phone (they asked for 466 px). */

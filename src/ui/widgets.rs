@@ -9,6 +9,14 @@ use gtk::glib;
 
 use crate::i18n::t;
 
+/// A long address or code that has to break in the middle breaks without a hyphen, which would read
+/// as part of it.
+pub fn no_hyphens(l: &gtk::Label) {
+    let a = gtk::pango::AttrList::new();
+    a.insert(gtk::pango::AttrInt::new_insert_hyphens(false));
+    l.set_attributes(Some(&a));
+}
+
 pub fn label(text: &str, classes: &[&str]) -> gtk::Label {
     let l = gtk::Label::builder().label(text).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).build();
     for c in classes {
@@ -285,7 +293,23 @@ pub fn sheet_h(parent: &impl IsA<gtk::Widget>, title: &str, content: &impl IsA<g
 /// edge of the screen. Call it when such content has been added.
 pub fn refit(d: &adw::Dialog) {
     d.set_content_height(1);
-    d.set_content_height(-1);
+    d.set_content_height(sheet_height(d).unwrap_or(-1));
+}
+
+/// What a sheet needs at the width it has. Its own measuring takes long texts at the width they
+/// would like, which is more than a phone's: they wrap to more lines, and the last button of the
+/// sheet was cut off.
+fn sheet_height(d: &adw::Dialog) -> Option<i32> {
+    let tv = d.child().and_downcast::<adw::ToolbarView>()?;
+    let s = tv.content().and_downcast::<gtk::ScrolledWindow>()?;
+    let window = d.root()?.width();
+    // Up to this width it is a sheet as wide as the window (libadwaita's own limit).
+    let width = if window <= 450 { window } else { window.min(d.content_width()) };
+    if width <= 0 {
+        return None;
+    }
+    let bars = tv.measure(gtk::Orientation::Vertical, width).1 - s.measure(gtk::Orientation::Vertical, width).1;
+    Some(s.child()?.measure(gtk::Orientation::Vertical, width).1 + bars.max(0))
 }
 
 /// A multi-line text field with a title and a note below (the DNS server lists, client IDs).

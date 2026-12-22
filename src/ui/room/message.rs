@@ -124,6 +124,7 @@ fn formatted(msgtype: &MessageType) -> Option<String> {
 /// A label for message text with tappable links; links that show another address ask first.
 pub fn text_label(ctx: &Rc<Ctx>, markup_text: &str, big: bool) -> gtk::Label {
     let l = gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).selectable(false).build();
+    crate::ui::widgets::no_hyphens(&l);
     l.set_markup(markup_text);
     if big {
         l.add_css_class("big-emoji");
@@ -240,7 +241,14 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
                 let text = describe::content(&e.content, &name);
                 (name, text)
             }
-            _ => (t("Loading…").to_string(), String::new()),
+            TimelineDetails::Error(_) => (t("This message can't be shown").to_string(), String::new()),
+            _ => {
+                // Not loaded with the chat (an older message): asked for once, the row redraws when it's there.
+                if let Some(id) = ev.event_id() {
+                    ctx.fetch_details(id.to_owned());
+                }
+                (t("Loading…").to_string(), String::new())
+            }
         };
         q.append(&gtk::Label::builder().label(&name).xalign(0.0).css_classes(["reply-name"]).ellipsize(gtk::pango::EllipsizeMode::End).build());
         q.append(&gtk::Label::builder().label(text.replace('\n', " ")).xalign(0.0).css_classes(["reply-text"]).ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(36).build());
@@ -333,7 +341,7 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
     // Reactions.
     let reactions = ev.reactions();
     if !reactions.is_empty() {
-        let chips = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(8).column_spacing(4).row_spacing(4).halign(if own { gtk::Align::End } else { gtk::Align::Start }).build();
+        let chips = adw::WrapBox::builder().child_spacing(4).line_spacing(4).halign(if own { gtk::Align::End } else { gtk::Align::Start }).build();
         for (key, senders) in reactions.iter() {
             let mine = ctx.me().is_some_and(|me| senders.contains_key(&me));
             let chip = gtk::Button::builder().label(format!("{key} {}", senders.len())).css_classes(["reaction"]).build();
@@ -344,7 +352,7 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
             chip.set_tooltip_text(Some(&names.join(", ")));
             let (c2, key, id) = (ctx.clone(), key.clone(), ev.identifier());
             chip.connect_clicked(move |_| actions::react(&c2, id.clone(), key.clone()));
-            chips.insert(&chip, -1);
+            chips.append(&chip);
         }
         column.append(&chips);
     }
@@ -545,10 +553,10 @@ fn message_body(ctx: &Rc<Ctx>, ev: &EventTimelineItem, msgtype: &MessageType, _f
             frame.set_child(Some(&pic));
             frame.add_css_class("media-frame");
             let click = gtk::GestureClick::new();
-            let (c2, full, name) = (ctx.clone(), img.source.clone(), img.filename().to_string());
+            let (c2, full, name, cap) = (ctx.clone(), img.source.clone(), img.filename().to_string(), img.caption().map(str::to_string));
             click.connect_released(move |_, n, _, _| {
                 if n == 1 {
-                    crate::ui::viewer::image(&c2.win, &c2.session.client, full.clone(), name.clone());
+                    crate::ui::viewer::image(&c2.win, &c2.session.client, full.clone(), name.clone(), cap.clone());
                 }
             });
             frame.add_controller(click);
@@ -581,8 +589,8 @@ fn message_body(ctx: &Rc<Ctx>, ev: &EventTimelineItem, msgtype: &MessageType, _f
                 frame.add_overlay(&l);
             }
             let click = gtk::GestureClick::new();
-            let (c2, src, name) = (ctx.clone(), v.source.clone(), v.filename().to_string());
-            click.connect_released(move |_, _, _, _| crate::ui::viewer::video(&c2.win, &c2.session.client, src.clone(), name.clone()));
+            let (c2, src, name, cap) = (ctx.clone(), v.source.clone(), v.filename().to_string(), v.caption().map(str::to_string));
+            click.connect_released(move |_, _, _, _| crate::ui::viewer::video(&c2.win, &c2.session.client, src.clone(), name.clone(), cap.clone()));
             frame.add_controller(click);
             b.append(&frame);
             if let Some(c) = caption_label(ctx, v.caption(), v.formatted_caption().map(|f| f.body.clone())) {
