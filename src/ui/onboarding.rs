@@ -102,8 +102,15 @@ fn choose(win: &Window, from: &gtk::Widget, address: String) {
         from.set_sensitive(true);
         match result {
             Ok(pending) => {
-                // Plain http: warn first (only for servers on a network you trust).
-                if pending.details.url.starts_with("http://") {
+                // Plain http to a server on the internet: refused (N1). Your password and messages
+                // would cross networks you don't control, readable.
+                if pending.details.url.starts_with("http://") && !crate::data::guard::plain_http_ok(&pending.details.url) {
+                    auth::abandon(pending);
+                    let d = adw::AlertDialog::new(Some(crate::i18n::t("Not encrypted")), Some(crate::i18n::t("This server only answers over plain http. ChatCtrl connects that way only to a server on your own network; a server on the internet needs https.")));
+                    d.add_responses(&[("ok", crate::i18n::t("OK"))]);
+                    d.present(Some(win.widget()));
+                // Plain http at home: warn first (only for servers on a network you trust).
+                } else if pending.details.url.starts_with("http://") {
                     let d = adw::AlertDialog::new(
                         Some(crate::i18n::t("Not encrypted")),
                         Some(&crate::i18n::f("{server} uses plain http. Your password, access token and messages would travel over the network unencrypted, so anyone on the same network could read them or take over your account. Only continue for a server on a network you trust.", &[("server", &pending.details.url)])),

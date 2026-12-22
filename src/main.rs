@@ -91,11 +91,33 @@ fn main() -> gtk::glib::ExitCode {
         }))
         .init();
     // Start the runtime before any SDK call.
+    data::guard::harden_process();
     let _ = rt::rt();
+    // The app lock's state in the keyring and in the app's files are brought in line, off the start
+    // path (it asks the keyring). A lock that was taken off by deleting a file comes back on.
+    std::thread::spawn(|| {
+        if data::lock::reconcile() {
+            gtk::glib::MainContext::default().invoke(|| {
+                match ui::window::Window::current() {
+                    Some(w) => w.show_lock(),
+                    None => data::lock::lock(),
+                }
+            });
+        }
+    });
 
     let app = adw::Application::builder().application_id(app_id()).build();
     gtk::gio::resources_register_include!("chatctrl.gresource").expect("bundled resources");
     app.connect_startup(|_| {
+        // The phone locks its screen or goes to sleep: ChatCtrl locks with it.
+        data::guard::on_screen_lock(|| {
+            if data::lock::enabled() {
+                match ui::window::Window::current() {
+                    Some(w) => w.show_lock(),
+                    None => data::lock::lock(),
+                }
+            }
+        });
         // Icons ship inside the binary, so the phone's icon theme needn't have them.
         gtk::IconTheme::for_display(&gtk::gdk::Display::default().expect("no display"))
             .add_resource_path("/com/vknxworks/ChatCtrl/icons");

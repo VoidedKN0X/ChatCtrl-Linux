@@ -303,6 +303,34 @@ pub fn copy(text: &str) {
     }
 }
 
+thread_local! {
+    static SECRET: std::cell::RefCell<Option<(gtk::gdk::ContentProvider, glib::SourceId)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Copies a secret (the recovery key): marked for clipboard histories to skip (the password-manager
+/// hint) and taken off the clipboard again after a minute, if it is still what ChatCtrl put there.
+pub fn copy_secret(text: &str) {
+    use gtk::gdk;
+    let Some(cb) = gdk::Display::default().map(|d| d.clipboard()) else { return };
+    let plain = gdk::ContentProvider::for_value(&text.to_value());
+    let hint = gdk::ContentProvider::for_bytes("x-kde-passwordManagerHint", &glib::Bytes::from_static(b"secret"));
+    let provider = gdk::ContentProvider::new_union(&[plain, hint]);
+    if cb.set_content(Some(&provider)).is_err() {
+        cb.set_text(text);
+    }
+    let cb2 = cb.clone();
+    let id = glib::timeout_add_seconds_local_once(60, move || {
+        if let Some((ours, _)) = SECRET.with(|s| s.borrow_mut().take()) {
+            if cb2.is_local() && cb2.content().as_ref() == Some(&ours) {
+                let _ = cb2.set_content(None::<&gdk::ContentProvider>);
+            }
+        }
+    });
+    if let Some((_, old)) = SECRET.with(|s| s.replace(Some((provider, id)))) {
+        old.remove();
+    }
+}
+
 /// For checking flows on a device: CHATCTRL_AUTO=ok answers the next dialog with "ok" after 3 seconds.
 pub fn auto_respond(d: &adw::AlertDialog) {
     if crate::hook!("CHATCTRL_AUTO").as_deref() != Ok("ok") {

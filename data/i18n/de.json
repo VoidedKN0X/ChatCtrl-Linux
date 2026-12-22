@@ -750,5 +750,7 @@
 "📞 Incoming call": "📞 Eingehender Anruf",
 "📷 Photo": "📷 Foto",
 "🔒 New encrypted message": "🔒 Neue verschlüsselte Nachricht",
-"🔒 Waiting for this message": "🔒 Warte auf diese Nachricht"
+"🔒 Waiting for this message": "🔒 Warte auf diese Nachricht",
+"Copied. It leaves the clipboard after a minute.": "Kopiert. Nach einer Minute wird die Zwischenablage geleert.",
+"This server only answers over plain http. ChatCtrl connects that way only to a server on your own network; a server on the internet needs https.": "Dieser Server antwortet nur über einfaches http. ChatCtrl verbindet sich so nur mit einem Server in deinem eigenen Netz; ein Server im Internet braucht https."
 }

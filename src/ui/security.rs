@@ -173,8 +173,8 @@ pub fn show_key(win: &Window, key: &str) {
     let (k, w) = (key.to_string(), win.clone());
     d.connect_response(None, move |d, r| {
         if r == "copy" {
-            copy(&k);
-            w.toast(t("Copied"));
+            crate::ui::widgets::copy_secret(&k);
+            w.toast(t("Copied. It leaves the clipboard after a minute."));
             d.present(Some(w.widget()));
         }
     });
