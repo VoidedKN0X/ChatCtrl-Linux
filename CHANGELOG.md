@@ -4,6 +4,10 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.13 (2026-12-22)
+
+Calls in encrypted chats work. ChatCtrl now ships a call engine that encrypts and decrypts a call's sound and picture (WebKitGTK 2.55 with libwebrtc, built and attested by this repository), as the Android app's web view does: voice and video calls in direct chats and groups, in both directions. Checked on a test server against Element Call: the other side hears and sees the phone and the phone the other side, a group of three, ten minutes without a touch, and a network drop and return. A call is never started without that encryption. The call's sound goes through the phone's echo canceller.
+
 ## v1.0.12 (2026-12-22)
 
 Calls have ChatCtrl's own screens: a ringing screen with Decline and Answer, a call screen with its own header and buttons (microphone, camera, audio output, hang up), a call bar when you leave the call screen, and an Ongoing call notification. Calls in chats without encryption now work in both directions (before, the others never heard or saw you and the call dropped after a few seconds). Calls in encrypted chats are not started yet: ChatCtrl explains why instead; they come with the next call engine, which is built and tested. Ringing stops when you answer elsewhere or the caller gives up, with a Missed call notification. A call shows as Call in the chat list. Files can be sent with Open with ChatCtrl. Tapping the open tab goes back to the top.
