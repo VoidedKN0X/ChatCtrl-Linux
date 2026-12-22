@@ -4,5 +4,6 @@ pub mod client;
 pub mod describe;
 pub mod exif;
 pub mod session;
+pub mod spaces;
 pub mod stickers;
 pub mod verification;

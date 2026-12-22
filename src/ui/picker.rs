@@ -12,6 +12,11 @@ use crate::matrix::session::Session;
 use crate::ui::{avatar, widgets::*, window::Window};
 
 pub fn pick_chat(win: &Window, session: &Arc<Session>, title: &str, on_pick: impl Fn(Room) + 'static) {
+    pick_chat_where(win, session, title, |_| true, on_pick);
+}
+
+/// Pick one of the chats that [keep] lets through.
+pub fn pick_chat_where(win: &Window, session: &Arc<Session>, title: &str, keep: impl Fn(&Room) -> bool, on_pick: impl Fn(Room) + 'static) {
     let col = vbox(8);
     col.set_margin_start(12);
     col.set_margin_end(12);
@@ -21,7 +26,7 @@ pub fn pick_chat(win: &Window, session: &Arc<Session>, title: &str, on_pick: imp
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
     col.append(&list);
     let d = sheet(win.widget(), title, &col);
-    let mut rooms: Vec<Room> = session.client.rooms().into_iter().filter(|r| r.state() == RoomState::Joined && !r.is_space()).collect();
+    let mut rooms: Vec<Room> = session.client.rooms().into_iter().filter(|r| r.state() == RoomState::Joined && !r.is_space() && keep(r)).collect();
     rooms.sort_by_key(|r| std::cmp::Reverse(r.recency_stamp().map(u64::from).unwrap_or(0)));
     let on_pick = Rc::new(on_pick);
     let render = {
