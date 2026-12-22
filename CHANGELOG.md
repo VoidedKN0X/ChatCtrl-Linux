@@ -4,6 +4,10 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.16 (2026-12-22)
+
+People joining or leaving a call no longer show up as changed room settings, and what went wrong with signing in, verifying a device or notifications is told in plain words in every language.
+
 ## v1.0.15 (2026-12-22)
 
 ChatCtrl looks and works more like the Android app: Explore searches public rooms on any server and joins or opens them, pinned messages show at the top of a chat, pictures can be zoomed with two taps, and chats run behind the tab bar. Sheets no longer cut off their last lines, and tapping the small call picture opens the call instead of leaving the app full screen.
