@@ -5,7 +5,7 @@
 ```sh
 scripts/make-sysroot.sh          # once: the phone's libraries (Alpine aarch64), no root needed
 scripts/build-phone.sh --release --features maps,calls   # cross-build for the phone
-scripts/build-webkit.sh          # once: the call engine (WebKitGTK with WebRTC), takes a while
+scripts/build-engine.sh          # once: the call engine (WebKitGTK with libwebrtc), over an hour
 PHONE=user@172.16.42.1 scripts/install-webkit.sh   # once: put it in /opt/chatctrl/webkit (sudo)
 PHONE=user@172.16.42.1 scripts/install-phone.sh    # build + install into the phone's ~/.local
 cargo run                        # run on this computer (x86_64) for testing
@@ -32,10 +32,16 @@ scrolls the chat list after 12 s and prints the frame times, `CHATCTRL_AUTO=ok` 
 dialog, `CHATCTRL_CALL_DEBUG=1` turns on the call page's web inspector.
 
 Needs Rust (rustup, target `aarch64-unknown-linux-musl`), clang and lld on this computer.
-Calls run inside ChatCtrl's window in its own WebKitGTK 2.54 with WebRTC, built by
-`scripts/build-webkit.sh` (Alpine's WebKitGTK has no WebRTC, and its GStreamer lacks
-`webrtcbin`, so ChatCtrl ships those with libnice 0.1.24 in `/opt/chatctrl/webkit`, apart
-from the system's). Check it (test builds) with `CHATCTRL_WEBRTC_SELFTEST=1 chatctrl` (two connections
+Calls run inside ChatCtrl's window in its own WebKitGTK 2.55.2 with the libwebrtc backend, built by
+`scripts/build-engine.sh` (Alpine's WebKitGTK has no WebRTC at all; libwebrtc is the backend that can
+encrypt a call's frames, and it is only in WebKit's git tree, not in the release tarball). It lives in
+`/opt/chatctrl/webkit`, apart from the system's. Releases don't build it: the "Call engine" workflow
+(`.github/workflows/engine.yml`, started by hand) builds it natively on aarch64 in Alpine edge, attests it
+and publishes it as the pre-release `engine-<version>-r<n>`; `ci.yml` downloads that file by its SHA-256.
+For a new engine: change the version and checksums at the top of `scripts/build-engine.sh`, run the
+workflow, put the new tag and SHA-256 in `ci.yml`. The app decides by the version of the WebKit it has
+loaded whether calls in encrypted chats are allowed (2.55 or newer), and turns on the engine's
+`WebRTCEncodedTransform` setting, without which `RTCRtpScriptTransform` doesn't exist. Check it (test builds) with `CHATCTRL_WEBRTC_SELFTEST=1 chatctrl` (two connections
 talk to each other: ICE, DTLS, SRTP, a data channel and the microphone) and
 `CHATCTRL_WEBRTC_SELFTEST=page chatctrl` (loads the bundled Element Call).
 The phone build links dynamically against the phone's musl, GTK 4, libadwaita and friends.

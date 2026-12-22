@@ -32,16 +32,14 @@ jobs:
       packages: gstreamer-dev gst-plugins-base-dev libshumate-dev webkit2gtk-6.0-dev sqlite-dev
       cargo-args: --features maps,calls
       prepare: |
-        # ChatCtrl's call engine (WebKitGTK 2.54.4 with WebRTC, scripts/build-webkit.sh) takes hours
-        # to build, so it isn't built here: it is the file shipped in the 1.0.6 release (built on
-        # the PC), checked against its SHA-256. make-release.sh uses it when it is already there.
+        # ChatCtrl's call engine (WebKitGTK 2.55.2 with libwebrtc, scripts/build-engine.sh) takes
+        # too long to build with every release: it is built, attested and published as the
+        # pre-release engine-2.55.2-r1 by this repository's Call engine workflow (engine.yml), and
+        # checked here against its SHA-256. make-release.sh uses the file when it is already there.
         set -eu
         mkdir -p target
-        curl -fsSL -o /tmp/chat.tar.gz https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/download/v1.0.6/ChatCtrl-Linux-1.0.6-aarch64-alpine.tar.gz
-        echo "5d7dba84d7c45875dfdd1a83b610c69b4a14986351d45996de8f77cf9ed2eda7  /tmp/chat.tar.gz" | sha256sum -c -
-        tar -xzOf /tmp/chat.tar.gz ChatCtrl-Linux-1.0.6-aarch64-alpine/chatctrl-webkit-aarch64.tar.zst > target/chatctrl-webkit-aarch64.tar.zst
-        echo "b72a146ddc29b714f5727fe187d6974cc36a1382fecd7d9bf7058a4ba9e8103b  target/chatctrl-webkit-aarch64.tar.zst" | sha256sum -c -
-        rm /tmp/chat.tar.gz
+        curl -fsSL -o target/chatctrl-webkit-aarch64.tar.zst https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/download/engine-2.55.2-r1/chatctrl-webkit-aarch64.tar.zst
+        echo "9dcd23753a670c36aea82e1c78e75e7b36d0c4e1da948a9fd22c73ae89a42da4  target/chatctrl-webkit-aarch64.tar.zst" | sha256sum -c -
 
   release:
     needs: tests
@@ -58,13 +56,11 @@ jobs:
       # GStreamer, libshumate (maps), WebKitGTK headers (calls; the call engine itself is ChatCtrl's own WebKitGTK, below).
       packages: gstreamer-dev gst-plugins-base-dev libshumate-dev webkit2gtk-6.0-dev sqlite-dev
       prepare: |
-        # ChatCtrl's call engine (WebKitGTK 2.54.4 with WebRTC, scripts/build-webkit.sh) takes hours
-        # to build, so it isn't built here: it is the file shipped in the 1.0.6 release (built on
-        # the PC), checked against its SHA-256. make-release.sh uses it when it is already there.
+        # ChatCtrl's call engine (WebKitGTK 2.55.2 with libwebrtc, scripts/build-engine.sh) takes
+        # too long to build with every release: it is built, attested and published as the
+        # pre-release engine-2.55.2-r1 by this repository's Call engine workflow (engine.yml), and
+        # checked here against its SHA-256. make-release.sh uses the file when it is already there.
         set -eu
         mkdir -p target
-        curl -fsSL -o /tmp/chat.tar.gz https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/download/v1.0.6/ChatCtrl-Linux-1.0.6-aarch64-alpine.tar.gz
-        echo "5d7dba84d7c45875dfdd1a83b610c69b4a14986351d45996de8f77cf9ed2eda7  /tmp/chat.tar.gz" | sha256sum -c -
-        tar -xzOf /tmp/chat.tar.gz ChatCtrl-Linux-1.0.6-aarch64-alpine/chatctrl-webkit-aarch64.tar.zst > target/chatctrl-webkit-aarch64.tar.zst
-        echo "b72a146ddc29b714f5727fe187d6974cc36a1382fecd7d9bf7058a4ba9e8103b  target/chatctrl-webkit-aarch64.tar.zst" | sha256sum -c -
-        rm /tmp/chat.tar.gz
+        curl -fsSL -o target/chatctrl-webkit-aarch64.tar.zst https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/download/engine-2.55.2-r1/chatctrl-webkit-aarch64.tar.zst
+        echo "9dcd23753a670c36aea82e1c78e75e7b36d0c4e1da948a9fd22c73ae89a42da4  target/chatctrl-webkit-aarch64.tar.zst" | sha256sum -c -

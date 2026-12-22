@@ -67,6 +67,18 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.13" date="2026-12-22">
+      <description>
+        <p>Calls in encrypted chats work. ChatCtrl now ships a call engine that encrypts and decrypts a call's sound and picture (WebKitGTK 2.55 with libwebrtc, built and attested by this repository), as the Android app's web view does: voice and video calls in direct chats and groups, in both directions. Checked on a test server against Element Call: the other side hears and sees the phone and the phone the other side, a group of three, ten minutes without a touch, and a network drop and return. A call is never started without that encryption. The call's sound goes through the phone's echo canceller.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.13</url>
+    </release>
+    <release version="1.0.12" date="2026-12-22">
+      <description>
+        <p>Calls have ChatCtrl's own screens: a ringing screen with Decline and Answer, a call screen with its own header and buttons (microphone, camera, audio output, hang up), a call bar when you leave the call screen, and an Ongoing call notification. Calls in chats without encryption now work in both directions (before, the others never heard or saw you and the call dropped after a few seconds). Calls in encrypted chats are not started yet: ChatCtrl explains why instead; they come with the next call engine, which is built and tested. Ringing stops when you answer elsewhere or the caller gives up, with a Missed call notification. A call shows as Call in the chat list. Files can be sent with Open with ChatCtrl. Tapping the open tab goes back to the top.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.12</url>
+    </release>
     <release version="1.0.11" date="2026-12-22">
       <description>
         <p>The app lock is harder to get around: its PIN key is also bound to a value in the phone's keyring, deleting ChatCtrl's files no longer turns the lock off or resets the wait after wrong PINs, and ChatCtrl locks when the phone's screen locks or the phone goes to sleep. Your PIN stays the same. A homeserver over plain http is only accepted on your own network; one on the internet is refused with an explanation (an account already signed in is not touched). A copied recovery key leaves the clipboard after a minute. PINs of 10 to 12 digits fit the screen, and messages show above the tab bar instead of on it.</p>
