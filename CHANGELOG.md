@@ -4,6 +4,10 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.11 (2026-12-22)
+
+The app lock is harder to get around: its PIN key is also bound to a value in the phone's keyring, deleting ChatCtrl's files no longer turns the lock off or resets the wait after wrong PINs, and ChatCtrl locks when the phone's screen locks or the phone goes to sleep. Your PIN stays the same. A homeserver over plain http is only accepted on your own network; one on the internet is refused with an explanation (an account already signed in is not touched). A copied recovery key leaves the clipboard after a minute. PINs of 10 to 12 digits fit the screen, and messages show above the tab bar instead of on it.
+
 ## v1.0.9 (2026-12-16)
 
 Final review on a real phone: layout and text fixes (labels no longer cut off, in all four languages), lower idle CPU use where found, and screenshots for GNOME Software. Details in the commits.
