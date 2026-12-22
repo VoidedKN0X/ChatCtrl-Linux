@@ -4,6 +4,10 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.12 (2026-12-22)
+
+Calls have ChatCtrl's own screens: a ringing screen with Decline and Answer, a call screen with its own header and buttons (microphone, camera, audio output, hang up), a call bar when you leave the call screen, and an Ongoing call notification. Calls in chats without encryption now work in both directions (before, the others never heard or saw you and the call dropped after a few seconds). Calls in encrypted chats are not started yet: ChatCtrl explains why instead; they come with the next call engine, which is built and tested. Ringing stops when you answer elsewhere or the caller gives up, with a Missed call notification. A call shows as Call in the chat list. Files can be sent with Open with ChatCtrl. Tapping the open tab goes back to the top.
+
 ## v1.0.11 (2026-12-22)
 
 The app lock is harder to get around: its PIN key is also bound to a value in the phone's keyring, deleting ChatCtrl's files no longer turns the lock off or resets the wait after wrong PINs, and ChatCtrl locks when the phone's screen locks or the phone goes to sleep. Your PIN stays the same. A homeserver over plain http is only accepted on your own network; one on the internet is refused with an explanation (an account already signed in is not touched). A copied recovery key leaves the clipboard after a minute. PINs of 10 to 12 digits fit the screen, and messages show above the tab bar instead of on it.
