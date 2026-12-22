@@ -88,7 +88,7 @@ jobs:
               libgcrypt-dev gnutls-dev libjpeg-turbo-dev libpng-dev libwebp-dev libxml2-dev libxslt-dev sqlite-dev \
               mesa-dev libdrm-dev libepoxy-dev harfbuzz-dev freetype-dev fontconfig-dev pango-dev cairo-dev \
               wayland-dev wayland-protocols at-spi2-core-dev libtasn1-dev libseccomp-dev woff2-dev openjpeg-dev \
-              libevent-dev alsa-lib-dev opus-dev openssl-dev expat-dev pulseaudio-dev vulkan-loader-dev vulkan-headers
+              libevent-dev alsa-lib-dev opus-dev openssl-dev expat-dev pulseaudio-dev vulkan-loader-dev vulkan-headers libvpx-dev libsrtp-dev dav1d-dev
             git config --global --add safe.directory "*"
             cat /etc/alpine-release; clang --version | head -1; nproc; free -m | sed -n 2p'
 
