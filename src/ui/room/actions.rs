@@ -171,7 +171,8 @@ pub fn sheet(ctx: &Rc<Ctx>, ev: &EventTimelineItem, failed: Option<String>) {
     } else {
         // Quick reactions.
         if ctx.perms.borrow().can_send && ev.is_remote_event() {
-            let quick = hbox(4);
+            let quick = hbox(6);
+            quick.set_homogeneous(true);
             quick.set_halign(gtk::Align::Center);
             for e in QUICK {
                 let b = gtk::Button::builder().label(e).css_classes(["flat", "quick-reaction"]).build();

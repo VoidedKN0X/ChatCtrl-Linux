@@ -18,6 +18,9 @@ use crate::matrix::{describe, session::Session};
 use crate::rt;
 use crate::ui::{avatar, util, widgets::*, window::Window};
 
+/// How far (px) the chat list may move by itself at the top before it counts as scrolled: about two rows.
+const SELF_MOVE: f64 = 150.0;
+
 /// One row of the chat list, computed on Tokio from the SDK's room.
 #[derive(Clone)]
 pub struct RoomRow {
@@ -289,9 +292,33 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     // At the top, stay at the top when chats come in above (the list would otherwise keep the old first
     // row in view and scroll down by itself).
     {
+        // "At the top" only ends when the person scrolls. The list also moves by itself, a frame or more
+        // after rows come in above (it keeps the old first row in view): that used to read as "scrolled
+        // away" and left the first chat half hidden under the filters. So: a small move that no touch,
+        // wheel or key caused is put back; anything the person does, or a jump far down, counts.
         let at_top = std::rc::Rc::new(std::cell::Cell::new(true));
+        let touched = std::rc::Rc::new(std::cell::Cell::new(i64::MIN / 2));
+        let legacy = gtk::EventControllerLegacy::new();
+        legacy.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let t2 = touched.clone();
+        legacy.connect_event(move |_, e| {
+            use gtk::gdk::EventType::*;
+            if !matches!(e.event_type(), MotionNotify | EnterNotify | LeaveNotify | FocusChange) {
+                t2.set(glib::monotonic_time());
+            }
+            glib::Propagation::Proceed
+        });
+        scrolled.add_controller(legacy);
         let a = at_top.clone();
-        scrolled.vadjustment().connect_value_changed(move |adj| a.set(adj.value() < 1.0));
+        scrolled.vadjustment().connect_value_changed(move |adj| {
+            let by_hand = glib::monotonic_time() - touched.get() < 3_000_000;
+            if a.get() && !by_hand && (1.0..SELF_MOVE).contains(&adj.value()) {
+                let adj = adj.clone();
+                glib::idle_add_local_once(move || adj.set_value(0.0));
+            } else {
+                a.set(adj.value() < 1.0);
+            }
+        });
         let adj = scrolled.vadjustment();
         store.connect_items_changed(move |_, _, _, _| {
             if at_top.get() {

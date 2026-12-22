@@ -684,6 +684,11 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     toolbar.set_content(Some(&overlay));
     let page = adw::NavigationPage::builder().title(if focus.thread.is_some() { t("Thread") } else { &name }).child(&toolbar).build();
     ctx.page.replace(Some(page.clone()));
+    // CHATCTRL_ROOM_FRAMES=8 (test instances): scrolls the timeline and prints the frame times.
+    #[cfg(feature = "testhooks")]
+    if crate::test_mode() {
+        crate::ui::frametest::schedule(&page, "CHATCTRL_ROOM_FRAMES");
+    }
 
     // ---- composer
     let composer = composer::Composer::new(&ctx);

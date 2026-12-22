@@ -270,7 +270,22 @@ pub fn sheet_h(parent: &impl IsA<gtk::Widget>, title: &str, content: &impl IsA<g
     tv.set_content(Some(&s));
     let d = adw::Dialog::builder().child(&tv).content_width(480).build();
     d.present(Some(parent));
+    // Callers go on filling `content` right after this: measure once more when they are done.
+    let d2 = d.downgrade();
+    glib::idle_add_local_once(move || {
+        if let Some(d) = d2.upgrade() {
+            refit(&d);
+        }
+    });
     (d, hb)
+}
+
+/// Makes an open sheet take its content's height again. A sheet keeps the height it measured when
+/// it opened: rows that arrive later (a list that is loaded first) would otherwise end up below the
+/// edge of the screen. Call it when such content has been added.
+pub fn refit(d: &adw::Dialog) {
+    d.set_content_height(1);
+    d.set_content_height(-1);
 }
 
 /// A multi-line text field with a title and a note below (the DNS server lists, client IDs).

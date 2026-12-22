@@ -497,6 +497,11 @@ impl Window {
     /// CHATCTRL_PAGE=settings|you|security|devices|link|new-chat|create-room|bubbles|lock-setup:
     /// opens that screen at start (for checking screens on a device).
     fn open_test_page(&self) {
+        // CHATCTRL_ROOM=<room id>: opens that chat a few seconds after the start (test builds).
+        if let Ok(room) = crate::hook!("CHATCTRL_ROOM") {
+            let w = self.clone();
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(5), move || w.open_room_at(&room, None));
+        }
         let Ok(page) = crate::hook!("CHATCTRL_PAGE") else { return };
         let Some(s) = self.session() else { return };
         let w = self.clone();

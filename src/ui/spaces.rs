@@ -56,6 +56,7 @@ pub fn sheet(win: &Window, session: &Arc<Session>, selected: Option<String>, on_
     }
     col.append(&make);
     let (w, s) = (win.clone(), session.clone());
+    let d0 = d.clone();
     rt::spawn_local(async move {
         let s2 = s.clone();
         let filters = rt::run(async move { s2.spaces().await.space_filters().await }).await;
@@ -91,6 +92,7 @@ pub fn sheet(win: &Window, session: &Arc<Session>, selected: Option<String>, on_
             });
             lb.append(&row);
         }
+        refit(&d0);
     });
 }
 
@@ -106,10 +108,8 @@ pub fn contents(win: &Window, session: &Arc<Session>, space: OwnedRoomId, name: 
     col.set_margin_bottom(18);
     let lb = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
     let loading = spinner();
-    col.append(&loading);
-    col.append(&lb);
-    col.append(&label(t("Tap a room you're in to open it, or a space you're in to look inside. Join adds a room to your chats."), &["dim-label", "caption"]));
     let d = crate::ui::widgets::sheet(win.widget(), name, &col);
+    // "Manage space" comes first: under a long list it would be out of sight.
     if let Some(room) = session.client.get_room(&space).filter(|r| r.state() == RoomState::Joined) {
         let lb2 = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
         let (w, s, d) = (win.clone(), session.clone(), d.clone());
@@ -119,7 +119,11 @@ pub fn contents(win: &Window, session: &Arc<Session>, space: OwnedRoomId, name: 
         }));
         col.append(&lb2);
     }
+    col.append(&loading);
+    col.append(&lb);
+    col.append(&label(t("Tap a room you're in to open it, or a space you're in to look inside. Join adds a room to your chats."), &["dim-label", "caption"]));
     let (w, s) = (win.clone(), session.clone());
+    let d0 = d.clone();
     rt::spawn_local(async move {
         let s2 = s.clone();
         let rooms = rt::run(async move {
@@ -131,7 +135,7 @@ pub fn contents(win: &Window, session: &Arc<Session>, space: OwnedRoomId, name: 
         .await;
         loading.set_visible(false);
         if rooms.is_empty() {
-            col.prepend(&label(t("This space has no rooms yet."), &["dim-label"]));
+            col.insert_child_after(&label(t("This space has no rooms yet."), &["dim-label"]), Some(&loading));
         }
         for r in rooms {
             let joined = s.client.get_room(&r.room_id).is_some_and(|x| x.state() == RoomState::Joined);
@@ -175,6 +179,7 @@ pub fn contents(win: &Window, session: &Arc<Session>, space: OwnedRoomId, name: 
             }
             lb.append(&row);
         }
+        refit(&d0);
     });
 }
 
