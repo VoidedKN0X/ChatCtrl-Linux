@@ -23,7 +23,8 @@ Everything ChatCtrl for Android does, on a Linux phone:
 needed), with your recent servers offered again; plain http only to a server on your own
 network (with a warning), never to one on the internet. **Sign in** with
 OAuth (including creating an account), username and password, single sign-on, or a **QR code**
-from a device that's already signed in (read with the camera, or from a picture of the code).
+from a device that's already signed in (read with the camera, from a photo you take with CameraCtrl
+when it's installed, or from a picture of the code).
 
 **Encryption**: end-to-end encryption by default, verifying this device (another device or the
 recovery key) and other people (emoji), incoming verification requests, key storage with a
@@ -47,7 +48,8 @@ thread, link previews (fetched by your homeserver; off in encrypted chats unless
 typing notices, read receipts ("Seen by") and private read receipts.
 
 **Chats**: the live chat list with All, Unread, People, Rooms, Favourites and Invites, search,
-spaces (show one space's chats, look inside a space and join its rooms), drafts, unread, muted,
+spaces (show one space's chats, look inside a space and join its rooms, make a space, and manage
+one: name, topic, picture, invites, the chats in it, leaving), drafts, unread, muted,
 favourite, not-sent and call-in-progress marks, accept or decline invites, mark read or unread,
 favourite, low priority and leave; chat bubbles in six styles; search inside a chat (also
 encrypted ones), the media and files of a chat, jump to a reply or pinned message, Matrix links
@@ -109,8 +111,9 @@ so Reply opens the chat), ringing over the phone's own lock screen (there an inc
 is an urgent notification with Answer and Decline and the ringtone; the ringing screen shows in
 ChatCtrl's window), a picture-in-picture window outside ChatCtrl (the call bar floats inside its
 window), and turning the screen off against your ear (Phosh does that only for its own Calls app).
-The colours follow Phosh's accent colour, as Phosh has no wallpaper colours. Reading a QR code with the camera needs a camera GStreamer can open; otherwise open a picture or
-screenshot of the code.
+The colours follow Phosh's accent colour, as Phosh has no wallpaper colours. Reading a QR code with the live camera needs a camera GStreamer can open; otherwise take a picture
+of the code with CameraCtrl (the button shows when it's installed) or open a picture or screenshot
+of the code.
 
 License: GPL-3.0-only, like ChatCtrl.
 
