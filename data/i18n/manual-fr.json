@@ -121,5 +121,7 @@
  "{who} unbanned {target}": "{who} a débanni {target}",
  "🎬 Video": "🎬 Vidéo",
  "📊 Poll": "📊 Sondage",
- "📷 Photo": "📷 Photo"
+ "📷 Photo": "📷 Photo",
+ "Copied. It leaves the clipboard after a minute.": "Copié. Le presse-papiers est vidé après une minute.",
+ "This server only answers over plain http. ChatCtrl connects that way only to a server on your own network; a server on the internet needs https.": "Ce serveur ne répond qu’en http simple. ChatCtrl ne se connecte ainsi qu’à un serveur de votre propre réseau ; un serveur sur Internet doit utiliser https."
 }

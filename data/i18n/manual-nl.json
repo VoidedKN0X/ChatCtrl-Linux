@@ -121,5 +121,7 @@
  "{who} unbanned {target}": "{who} hief de ban van {target} op",
  "🎬 Video": "🎬 Video",
  "📊 Poll": "📊 Peiling",
- "📷 Photo": "📷 Foto"
+ "📷 Photo": "📷 Foto",
+ "Copied. It leaves the clipboard after a minute.": "Gekopieerd. Na een minuut verdwijnt het van het klembord.",
+ "This server only answers over plain http. ChatCtrl connects that way only to a server on your own network; a server on the internet needs https.": "Deze server antwoordt alleen over gewoon http. ChatCtrl verbindt zo alleen met een server op je eigen netwerk; een server op internet heeft https nodig."
 }
