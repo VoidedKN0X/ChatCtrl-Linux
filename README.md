@@ -20,7 +20,8 @@ so encryption, verification and sliding sync behave the same. No Android runtime
 Everything ChatCtrl for Android does, on a Linux phone:
 
 **Any server**: matrix.org, other public servers or your own address (Simplified Sliding Sync
-needed), with your recent servers offered again and a warning for plain http. **Sign in** with
+needed), with your recent servers offered again; plain http only to a server on your own
+network (with a warning), never to one on the internet. **Sign in** with
 OAuth (including creating an account), username and password, single sign-on, or a **QR code**
 from a device that's already signed in (read with the camera, or from a picture of the code).
 
@@ -68,6 +69,7 @@ while the app lock is on until you choose, default modes for group and direct ch
 and invites, and **instant push through ntfy** (your ntfy server's own Matrix gateway; the
 homeserver connection rests while the window is closed).
 
+<<<<<<< HEAD
 **Calls**: voice and video calls in direct chats and rooms with the bundled Element Call (the
 same build as Element X and ChatCtrl for Android), which carries the sound and the picture and
 draws the people. Everything around it is ChatCtrl's own: an incoming call rings on a ringing
@@ -87,9 +89,20 @@ server doesn't offer calls. **Not yet: calls in encrypted chats.** ChatCtrl's ca
 Linux (WebKitGTK 2.54) can't encrypt a call's sound and picture, so the others couldn't hear or
 see you; ChatCtrl says so instead of starting such a call. Calls in chats without encryption
 work in both directions.
+=======
+**Calls**: voice and video calls with the bundled Element Call (the same build as Element X),
+inside ChatCtrl's window, with Call in progress and Join, and a check of what your server offers.
+**Known problem (found 22 December 2026 on a test server): calls don't work yet.** ChatCtrl's
+call engine on Linux drops out of a call after a few seconds, and in an encrypted chat the others
+can't hear or see you at all, because the engine can't encrypt a call's sound and picture. The
+fixes for everything but encrypted chats are written and tested (branch `calls-native`); encrypted
+chats need a newer call engine. Until then use ChatCtrl for Android, Element X or Element Web for
+calls.
+>>>>>>> main
 
 **Privacy and the rest**: app lock with its own PIN (600,000 rounds of PBKDF2, refused easy PINs,
-wrong-PIN waits that survive restarts) and fingerprint unlock through fprintd, lock again after
+wrong-PIN waits that survive restarts and deleted files; the PIN's key is also bound to a value
+in the phone's keyring) and fingerprint unlock through fprintd, locks with the phone's screen, lock again after
 1, 5, 15 minutes, an hour or only at restart; with notifications off the saved sign-in is
 encrypted with the PIN while locked and the client is shut down; decrypted attachments are
 deleted when ChatCtrl locks. Back up and restore settings to a file (the Android format).
@@ -156,6 +169,10 @@ are stored encrypted on the phone. ChatCtrl writes no log files.
 ## Security
 
 Found a security problem? Please don't open a public issue: [report it privately](https://github.com/VoidedKN0X/ChatCtrl-Linux/security/advisories/new). The security policy says what counts, which versions get fixes and how releases are built and protected.
+
+## Support the project
+
+ChatCtrl is free and open source. If it's useful to you, you can support development on [GitHub Sponsors](https://github.com/sponsors/VoidedKN0X). Bugs and ideas are welcome in the [issue tracker](https://github.com/VoidedKN0X/ChatCtrl-Linux/issues). Starring the repo helps too.
 
 ## The Ctrl series
 

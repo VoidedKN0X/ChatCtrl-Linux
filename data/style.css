@@ -256,6 +256,7 @@ headerbar.ctrl-backbar .square-button image { -gtk-icon-size: 20px; }
 preferencespage > scrolledwindow > viewport > clamp > box { margin-left: 20px; margin-right: 20px; }
 /* Messages above the floating tab bar. */
 toastoverlay.above-bar > toast { margin-bottom: 76px; }
+<<<<<<< HEAD
 
 /* ---- Calls: ChatCtrl's own screen around Element Call (always dark, like the picture it frames). */
 .call-screen { background: #0b0c0f; color: #f2f3f5; }
@@ -285,3 +286,5 @@ button.call-button.call-big image { -gtk-icon-size: 28px; }
 .call-bar { padding: 8px 10px; }
 .call-bar-title { font-weight: 700; }
 .call-slot { border-radius: 10px; background: #0b0c0f; }
+=======
+>>>>>>> main
