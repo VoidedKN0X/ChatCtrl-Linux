@@ -231,7 +231,8 @@ progressbar > trough > progress { background: var(--accent-bg-color); }
 .send-button { min-width: 40px; min-height: 40px; }
 .staged-tile picture, .staged-icon { border-radius: 12px; background: var(--ctrl-raised); }
 .sticker-cell { padding: 2px; }
-.quick-reaction { font-size: 1.5em; min-width: 44px; min-height: 44px; }
+/* Six reactions and the "more" button in one row on a 403 px wide phone (they asked for 466 px). */
+.quick-reaction { font-size: 1.5em; min-width: 40px; min-height: 44px; padding: 0; }
 
 /* Bubble picker. */
 .bubble-sample { padding: 12px; }
