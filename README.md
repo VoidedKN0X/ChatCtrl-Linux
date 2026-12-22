@@ -20,7 +20,8 @@ so encryption, verification and sliding sync behave the same. No Android runtime
 Everything ChatCtrl for Android does, on a Linux phone:
 
 **Any server**: matrix.org, other public servers or your own address (Simplified Sliding Sync
-needed), with your recent servers offered again and a warning for plain http. **Sign in** with
+needed), with your recent servers offered again; plain http only to a server on your own
+network (with a warning), never to one on the internet. **Sign in** with
 OAuth (including creating an account), username and password, single sign-on, or a **QR code**
 from a device that's already signed in (read with the camera, or from a picture of the code).
 
@@ -72,7 +73,8 @@ homeserver connection rests while the window is closed). Calls ring with Answer 
 inside ChatCtrl's window, with Call in progress and Join, and a check of what your server offers.
 
 **Privacy and the rest**: app lock with its own PIN (600,000 rounds of PBKDF2, refused easy PINs,
-wrong-PIN waits that survive restarts) and fingerprint unlock through fprintd, lock again after
+wrong-PIN waits that survive restarts and deleted files; the PIN's key is also bound to a value
+in the phone's keyring) and fingerprint unlock through fprintd, locks with the phone's screen, lock again after
 1, 5, 15 minutes, an hour or only at restart; with notifications off the saved sign-in is
 encrypted with the PIN while locked and the client is shut down; decrypted attachments are
 deleted when ChatCtrl locks. Back up and restore settings to a file (the Android format).
