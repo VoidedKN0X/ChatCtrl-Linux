@@ -300,7 +300,15 @@ impl Drop for Call {
             id.remove();
         }
         self.router.finish();
+        // The output sheet belongs to the call: it goes with it.
+        if let Some(d) = OUT_SHEET.with(|o| o.take()).and_then(|w| w.upgrade()) {
+            d.close();
+        }
     }
+}
+
+thread_local! {
+    static OUT_SHEET: RefCell<Option<glib::WeakRef<adw::Dialog>>> = const { RefCell::new(None) };
 }
 
 /// While a call runs the phone neither blanks and locks its screen for lack of touches nor goes to
@@ -349,6 +357,8 @@ const WATCH: &str = r#"
     return { sdp: a.map(function(sec) { return sec.join('\r\n'); }).join('\r\n') + '\r\n', complete: complete };
   }
   window.__chatCtrlNamed = named;
+  // The three workarounds below are for WebKitGTK 2.54's GStreamer WebRTC only; libwebrtc needs none.
+  if (!OLD_ENGINE) { window.RTCPeerConnection = function(a, b) { var pc = new O(a, b); window.__chatCtrlPcs.push(pc); pc.addEventListener('connectionstatechange', function() { if (pc.connectionState === 'closed') { var i = window.__chatCtrlPcs.indexOf(pc); if (i >= 0) window.__chatCtrlPcs.splice(i, 1); } tell(); }); return pc; }; window.RTCPeerConnection.prototype = O.prototype; Object.setPrototypeOf(window.RTCPeerConnection, O); return; }
   var createOffer = O.prototype.createOffer, setLocal = O.prototype.setLocalDescription, addTransceiver = O.prototype.addTransceiver;
   window.RTCPeerConnection = function(a, b) {
     // This WebKit's WebRTC knows no "balanced" bundling (the default) and then offers every
@@ -405,8 +415,13 @@ impl Call {
         let widget_id = settings.widget_id().to_owned();
         let room_id = room.room_id().to_string();
         let (view, content) = super::make_view(super::assets_dir(), domains);
-        content.add_script(&webkit6::UserScript::new(WATCH, webkit6::UserContentInjectedFrames::TopFrame, webkit6::UserScriptInjectionTime::Start, &[], &[]));
+        let watch = WATCH.replace("OLD_ENGINE", if super::libwebrtc_engine() { "false" } else { "true" });
+        content.add_script(&webkit6::UserScript::new(&watch, webkit6::UserContentInjectedFrames::TopFrame, webkit6::UserScriptInjectionTime::Start, &[], &[]));
 
+        #[cfg(feature = "testhooks")]
+        if super::hooks::console_wanted() {
+            content.add_script(&webkit6::UserScript::new(super::hooks::CONSOLE_WATCH, webkit6::UserContentInjectedFrames::TopFrame, webkit6::UserScriptInjectionTime::Start, &[], &[]));
+        }
         #[cfg(feature = "testhooks")]
         if super::hooks::sdp_wanted() {
             content.add_script(&webkit6::UserScript::new(super::hooks::SDP_WATCH, webkit6::UserContentInjectedFrames::TopFrame, webkit6::UserScriptInjectionTime::Start, &[], &[]));
@@ -819,6 +834,7 @@ fn choose_output() {
         let outs = call.router.outputs().await;
         let list = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).margin_start(16).margin_end(16).margin_top(8).margin_bottom(20).build();
         let dialog = crate::ui::widgets::sheet(call.win.widget(), t("Audio output"), &list);
+        OUT_SHEET.with(|o| o.replace(Some(dialog.downgrade())));
         if outs.is_empty() {
             list.append(&adw::ActionRow::builder().title(t("No audio outputs found.")).build());
         }

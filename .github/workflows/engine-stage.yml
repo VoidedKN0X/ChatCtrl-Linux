@@ -1,0 +1,140 @@
+name: Call engine stage
+
+# One stage of building ChatCtrl's call engine (scripts/build-engine.sh), called by engine.yml.
+# The build takes longer than one job may run, so it is cut into stages: each one compiles for
+# up to five hours, then hands its build folder to the next as an artifact. No secrets, read-only token.
+on:
+  workflow_call:
+    inputs:
+      stage:
+        description: Number of this stage (1, 2, 3)
+        type: number
+        required: true
+      from:
+        description: Artifact with the previous stage's build folder (none for the first stage)
+        type: string
+        default: ""
+      skip:
+        description: The engine is already built (an earlier stage finished)
+        type: boolean
+        default: false
+    outputs:
+      done:
+        description: Whether the engine is built
+        value: ${{ jobs.build.outputs.done }}
+
+permissions: {}
+
+env:
+  ALPINE_IMAGE: alpine@sha256:2dea97a48e36f00d50cb2bb9dda99384da355affd1e2041e85dcf20321d9cc83
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 355
+    permissions:
+      contents: read
+    outputs:
+      done: ${{ steps.result.outputs.done }}
+    steps:
+      - name: Nothing left to do
+        if: inputs.skip
+        run: echo "The engine was finished by an earlier stage."
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: ${{ !inputs.skip }}
+        with:
+          persist-credentials: false
+
+      - name: Make room on the runner
+        if: ${{ !inputs.skip }}
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true
+          sudo mkdir -p /mnt/engine && sudo chown "$(id -u)" /mnt/engine
+          df -h / /mnt
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: ${{ !inputs.skip && inputs.from != '' }}
+        with:
+          name: ${{ inputs.from }}
+          path: /mnt/engine/in
+
+      - name: Unpack the previous stage's build folder
+        if: ${{ !inputs.skip && inputs.from != '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p /mnt/engine/work
+          zstd -dc /mnt/engine/in/state.tar.zst | tar -xpf - -C /mnt/engine/work
+          rm -rf /mnt/engine/in
+          du -sh /mnt/engine/work
+
+      - name: Start the Alpine edge container
+        if: ${{ !inputs.skip }}
+        run: |
+          mkdir -p /mnt/engine/work /mnt/engine/out
+          docker run -d --name alpine -v "$GITHUB_WORKSPACE:/src:ro" -v /mnt/engine/work:/work -v /mnt/engine/out:/out -w /src \
+            "$ALPINE_IMAGE" sleep infinity
+
+      - name: Install the build tools and libraries
+        if: ${{ !inputs.skip }}
+        run: |
+          docker exec alpine sh -euc '
+            apk upgrade -q --no-cache
+            # What Alpine itself builds its WebKitGTK with (aports community/webkit2gtk-6.0), plus what
+            # the libwebrtc backend needs: libevent, alsa-lib, opus.
+            apk add -q --no-cache bash git curl tar zstd coreutils procps gcc g++ musl-dev linux-headers clang lld llvm pkgconf \
+              bison cmake flex gperf perl python3 ruby ruby-getoptlong samurai unifdef \
+              gtk4.0-dev libsoup3-dev gstreamer-dev gst-plugins-base-dev gst-plugins-bad-dev icu-dev lcms2-dev \
+              libgcrypt-dev gnutls-dev libjpeg-turbo-dev libpng-dev libwebp-dev libxml2-dev libxslt-dev sqlite-dev \
+              mesa-dev libdrm-dev libepoxy-dev harfbuzz-dev freetype-dev fontconfig-dev pango-dev cairo-dev \
+              wayland-dev wayland-protocols at-spi2-core-dev libtasn1-dev libseccomp-dev woff2-dev openjpeg-dev \
+              libevent-dev alsa-lib-dev opus-dev openssl-dev expat-dev pulseaudio-dev vulkan-loader-dev vulkan-headers
+            git config --global --add safe.directory "*"
+            cat /etc/alpine-release; clang --version | head -1; nproc; free -m | sed -n 2p'
+
+      - name: Build (scripts/build-engine.sh, at most five hours of compiling)
+        if: ${{ !inputs.skip }}
+        id: build
+        run: |
+          rc=0
+          docker exec -e WORK=/work -e OUT=/out -e BUILD_MINUTES=295 -e HOME=/root alpine sh -euc 'sh /src/scripts/build-engine.sh' || rc=$?
+          docker exec alpine sh -c 'pkill -x clang; pkill -x clang++; pkill -x samu; sleep 3; true'
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          if [ "$rc" != 0 ] && [ "$rc" != 75 ]; then echo "::error title=Engine build failed::scripts/build-engine.sh ended with $rc"; exit 1; fi
+
+      - name: Result
+        if: ${{ !inputs.skip }}
+        id: result
+        env:
+          RC: ${{ steps.build.outputs.rc }}
+          STAGE: ${{ inputs.stage }}
+        run: |
+          if [ "$RC" = 0 ]; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            ls -la /mnt/engine/out; cat /mnt/engine/out/*.sha256
+          else
+            echo "done=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Not finished::Stage $STAGE ran out of time; the next stage goes on from its build folder."
+            docker exec alpine sh -c 'grep -c . /work/build/.ninja_log || true'
+            sudo tar -C /mnt/engine/work -cpf - . | zstd -3 -T0 -q -o /mnt/engine/state.tar.zst
+            ls -la /mnt/engine/state.tar.zst; df -h /mnt
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !inputs.skip && steps.result.outputs.done == 'false' }}
+        with:
+          name: engine-state-${{ inputs.stage }}
+          path: /mnt/engine/state.tar.zst
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !inputs.skip && steps.result.outputs.done == 'true' }}
+        with:
+          name: engine
+          path: |
+            /mnt/engine/out/chatctrl-webkit-aarch64.tar.zst
+            /mnt/engine/out/chatctrl-webkit-aarch64.tar.zst.sha256
+          compression-level: 0
+          if-no-files-found: error

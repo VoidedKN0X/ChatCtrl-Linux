@@ -278,3 +278,27 @@ fn install_actions(app: &adw::Application, win: &ui::window::Window) {
     }
     app.add_action(&quit);
 }
+
+#[cfg(test)]
+mod tests {
+    /// ChatCtrl offers itself for sending files ("Open with ChatCtrl") but must never become the
+    /// default app of a file type: the desktop entry names only types for which GNOME's and Phosh's
+    /// gnome-mimeapps.list already names a default (a type without one would fall to the first app
+    /// that lists it).
+    #[test]
+    fn open_with_only_types_that_have_a_default() {
+        let entry = include_str!("../data/com.vknxworks.ChatCtrl.desktop");
+        let with_default = [
+            "image/png", "image/jpeg", "image/gif", "image/webp", "image/heic", "image/avif", "image/bmp", "video/mp4", "video/webm", "video/quicktime", "video/x-matroska",
+            "audio/mpeg", "application/pdf", "text/plain",
+        ];
+        let line = entry.lines().find_map(|l| l.strip_prefix("MimeType=")).expect("MimeType line");
+        let types: Vec<&str> = line.split(';').filter(|t| !t.is_empty()).collect();
+        assert!(!types.is_empty());
+        for t in &types {
+            assert!(with_default.contains(t), "{t} has no default app on Phosh: ChatCtrl could become it");
+            assert!(!t.starts_with("x-scheme-handler/") && *t != "inode/directory");
+        }
+        assert!(entry.lines().any(|l| l == "Exec=chatctrl %F"), "files are handed over on the command line");
+    }
+}

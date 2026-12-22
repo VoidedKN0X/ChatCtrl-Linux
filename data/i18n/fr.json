@@ -791,5 +791,7 @@
 "📞 Started a call": "📞 A lancé un appel",
 "Send to": "Envoyer à",
 "Calls in encrypted chats don't work on this phone yet": "Les appels dans les discussions chiffrées ne fonctionnent pas encore sur ce téléphone",
-"The call would connect, but the others couldn't hear or see you: ChatCtrl's call engine on Linux can't encrypt a call's sound and picture yet. Calls work in chats without encryption; for this chat, use ChatCtrl on Android, Element X or Element Web.": "L'appel se connecterait, mais les autres ne pourraient ni vous entendre ni vous voir : le moteur d'appel de ChatCtrl sous Linux ne sait pas encore chiffrer le son et l'image d'un appel. Les appels fonctionnent dans les discussions sans chiffrement ; pour cette discussion, utilisez ChatCtrl sur Android, Element X ou Element Web."
+"The call would connect, but the others couldn't hear or see you: ChatCtrl's call engine on Linux can't encrypt a call's sound and picture yet. Calls work in chats without encryption; for this chat, use ChatCtrl on Android, Element X or Element Web.": "L'appel se connecterait, mais les autres ne pourraient ni vous entendre ni vous voir : le moteur d'appel de ChatCtrl sous Linux ne sait pas encore chiffrer le son et l'image d'un appel. Les appels fonctionnent dans les discussions sans chiffrement ; pour cette discussion, utilisez ChatCtrl sur Android, Element X ou Element Web.",
+"📞 Call started": "📞 Appel lancé",
+"📞 Call": "📞 Appel"
 }

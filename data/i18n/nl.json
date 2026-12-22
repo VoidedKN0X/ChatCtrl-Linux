@@ -791,5 +791,7 @@
 "📞 Started a call": "📞 Heeft een oproep gestart",
 "Send to": "Verzenden naar",
 "Calls in encrypted chats don't work on this phone yet": "Oproepen in versleutelde chats werken nog niet op deze telefoon",
-"The call would connect, but the others couldn't hear or see you: ChatCtrl's call engine on Linux can't encrypt a call's sound and picture yet. Calls work in chats without encryption; for this chat, use ChatCtrl on Android, Element X or Element Web.": "De oproep zou verbinden, maar de anderen zouden je niet kunnen horen of zien: de oproepmotor van ChatCtrl op Linux kan het geluid en beeld van een oproep nog niet versleutelen. Oproepen werken in chats zonder versleuteling; gebruik voor deze chat ChatCtrl op Android, Element X of Element Web."
+"The call would connect, but the others couldn't hear or see you: ChatCtrl's call engine on Linux can't encrypt a call's sound and picture yet. Calls work in chats without encryption; for this chat, use ChatCtrl on Android, Element X or Element Web.": "De oproep zou verbinden, maar de anderen zouden je niet kunnen horen of zien: de oproepmotor van ChatCtrl op Linux kan het geluid en beeld van een oproep nog niet versleutelen. Oproepen werken in chats zonder versleuteling; gebruik voor deze chat ChatCtrl op Android, Element X of Element Web.",
+"📞 Call started": "📞 Oproep gestart",
+"📞 Call": "📞 Oproep"
 }

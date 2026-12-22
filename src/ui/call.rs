@@ -43,6 +43,9 @@ pub(crate) fn assets_dir() -> PathBuf {
 
 pub(crate) const SCHEME: &str = "chatctrl-call";
 
+/// WebKit's name for the switch of RTCRtpScriptTransform (UnifiedWebPreferences.yaml).
+const ENCODED_TRANSFORM: &str = "WebRTCEncodedTransform";
+
 /// ChatCtrl's WebKit finds its WebRTC GStreamer parts (webrtcbin, libnice 0.1.24) next to
 /// itself. Called at startup, before any thread or GStreamer exists.
 pub fn init_env() {
@@ -140,17 +143,17 @@ thread_local! {
     static PENDING_UI: RefCell<Option<Rc<screen::Ui>>> = const { RefCell::new(None) };
 }
 
-/// Whether the call engine (ChatCtrl's WebKitGTK) can encrypt and decrypt a call's sound and
+/// Whether the call engine (ChatCtrl's own WebKitGTK in /opt/chatctrl/webkit) is the one with
+/// libwebrtc (WebKitGTK from 2.55 on). Only that one can encrypt and decrypt a call's sound and
 /// picture, which every call in an encrypted chat needs (Element Call does it with
 /// RTCRtpScriptTransform). WebKitGTK 2.54's GStreamer WebRTC has that interface as an empty stub
 /// (GStreamerRtpSenderTransformBackend.cpp: notImplemented): measured on the test bench, a call
-/// in an encrypted chat connects, but this side's sound goes out without frame encryption (the
-/// same packet size as in a chat without encryption), so the others' Element X, Element Web or
-/// ChatCtrl for Android throw it away and hear nothing. Until the engine can (WebKitGTK from 2.55
-/// on uses libwebrtc, which does), such a call isn't started: it would be silent for the others
-/// and would send this side's sound to the media server without the encryption the chat promises.
-/// Set to true only with an engine that passes the bench's encrypted calls.
-const FRAME_ENCRYPTION: bool = false;
+/// in an encrypted chat connected there, but this side's sound went out without frame encryption,
+/// so the others heard nothing. The answer comes from the library that is really loaded, so an
+/// old engine left on a phone can never carry a call that claims to be encrypted and isn't.
+pub(crate) fn libwebrtc_engine() -> bool {
+    (webkit6::functions::major_version(), webkit6::functions::minor_version()) >= (2, 55)
+}
 
 #[derive(Debug)]
 struct NoFrameEncryption;
@@ -243,7 +246,7 @@ async fn prepare(session: &Session, room: &Room, audio_only: bool) -> anyhow::Re
     }
     let encrypted = room.latest_encryption_state().await.map(|s| s.is_encrypted()).unwrap_or(false);
     // (Test builds: CHATCTRL_CALL_ENCRYPTED=1 tries it anyway, to measure an engine on the bench.)
-    if encrypted && !FRAME_ENCRYPTION && crate::hook!("CHATCTRL_CALL_ENCRYPTED").is_err() {
+    if encrypted && !libwebrtc_engine() && crate::hook!("CHATCTRL_CALL_ENCRYPTED").is_err() {
         return Err(NoFrameEncryption.into());
     }
     let is_dm = room.is_direct().await.unwrap_or(false);
@@ -412,7 +415,7 @@ pub(crate) fn make_view(assets: PathBuf, domains: &[String]) -> (webkit6::WebVie
                         let meta = format!("<meta http-equiv=\"Content-Security-Policy\" content=\"{policy}\">");
                         html.replacen("<head>", &format!("<head>{meta}"), 1).into_bytes()
                     }
-                    Ok(d) if rel.ends_with(".js") => two_connections(d),
+                    Ok(d) if rel.ends_with(".js") && !libwebrtc_engine() => two_connections(d),
                     Ok(d) => d,
                     Err(_) => {
                         req.finish_error(&mut glib::Error::new(gio::IOErrorEnum::NotFound, "not found"));
@@ -443,6 +446,15 @@ pub(crate) fn make_view(assets: PathBuf, domains: &[String]) -> (webkit6::WebVie
     wk.set_media_playback_requires_user_gesture(false);
     wk.set_javascript_can_open_windows_automatically(false);
     wk.set_enable_developer_extras(crate::hook!("CHATCTRL_CALL_DEBUG").is_ok());
+    // Frame encryption (RTCRtpScriptTransform) is behind a switch that is off outside Safari.
+    if let Some(features) = webkit6::Settings::all_features() {
+        for i in 0..features.length() {
+            if let Some(f) = features.get(i).filter(|f| f.identifier().as_deref() == Some(ENCODED_TRANSFORM)) {
+                wk.set_feature_enabled(&f, true);
+                hooks::event(&format!("feature {ENCODED_TRANSFORM} on={}", wk.is_feature_enabled(&f)));
+            }
+        }
+    }
     #[cfg(feature = "testhooks")]
     hooks::view_settings(&wk, &network);
 

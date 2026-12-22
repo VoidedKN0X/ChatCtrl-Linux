@@ -61,6 +61,9 @@ pub fn content(c: &TimelineItemContent, who: &str) -> String {
             AnyOtherStateEventContentChange::RoomAvatar(_) => crate::i18n::f("{who} changed the room picture", &[("who", &who as &dyn std::fmt::Display)]),
             _ => crate::i18n::f("{who} changed the room settings", &[("who", &who as &dyn std::fmt::Display)]),
         },
+        // A call shows as one line, as on Android (who is in it is the call bar's and the chat list's job).
+        TimelineItemContent::CallInvite => crate::i18n::t("📞 Call started").into(),
+        TimelineItemContent::RtcNotification { .. } => crate::i18n::t("📞 Call").into(),
         _ => crate::i18n::t("Unsupported message").into(),
     }
 }

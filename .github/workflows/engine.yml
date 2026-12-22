@@ -1,0 +1,102 @@
+name: Call engine
+
+# Builds ChatCtrl's call engine (WebKitGTK with libwebrtc, scripts/build-engine.sh) natively on
+# aarch64 in Alpine edge, attests it and publishes it as a pre-release named engine-<version>-r<n>.
+# Started by hand only (Actions > Call engine > Run workflow): it takes many hours, and the app's
+# own releases just download its result (ci.yml checks the SHA-256). It never releases the app:
+# a pre-release isn't "latest", and its tag doesn't look like an app version.
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Package revision of this engine build (the n in engine-<version>-r<n>)
+        required: true
+        default: "1"
+
+permissions: {}
+
+concurrency:
+  group: engine
+  cancel-in-progress: false
+
+jobs:
+  stage1:
+    uses: $/.github/workflows/engine-stage.yml
+    permissions:
+      contents: read
+    with:
+      stage: 1
+
+  stage2:
+    needs: stage1
+    uses: $/.github/workflows/engine-stage.yml
+    permissions:
+      contents: read
+    with:
+      stage: 2
+      from: engine-state-1
+      skip: ${{ needs.stage1.outputs.done == 'true' }}
+
+  stage3:
+    needs: [stage1, stage2]
+    uses: $/.github/workflows/engine-stage.yml
+    permissions:
+      contents: read
+    with:
+      stage: 3
+      from: engine-state-2
+      skip: ${{ needs.stage1.outputs.done == 'true' || needs.stage2.outputs.done == 'true' }}
+
+  # Publishes the engine. Runs no code from the repository (checks, gh and the attest action only).
+  publish:
+    needs: [stage1, stage2, stage3]
+    if: needs.stage1.outputs.done == 'true' || needs.stage2.outputs.done == 'true' || needs.stage3.outputs.done == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # the pre-release and its tag
+      id-token: write      # signing the build provenance attestation
+      attestations: write  # storing it
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: engine
+          path: out
+
+      - name: Check the file
+        id: check
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: |
+          set -euo pipefail
+          echo "$REVISION" | grep -qE '^[0-9]+$' || { echo "::error title=Revision::must be a number"; exit 1; }
+          cd out
+          sha256sum -c chatctrl-webkit-aarch64.tar.zst.sha256
+          zstd -dc chatctrl-webkit-aarch64.tar.zst | tar -tvf - | awk '{print $3, $6}' | sort -k2 > ../list.txt
+          cat ../list.txt
+          lib=$(grep -oE 'webkit/lib/libwebkitgtk-6\.0\.so\.[0-9]+\.[0-9]+\.[0-9]+$' ../list.txt | head -1)
+          [ -n "$lib" ] || { echo "::error title=No library::the engine holds no libwebkitgtk"; exit 1; }
+          mkdir x && zstd -dc chatctrl-webkit-aarch64.tar.zst | tar -xf - -C x
+          file -b "x/$lib" | grep -q 'ELF 64-bit LSB shared object, ARM aarch64' || { echo "::error title=Wrong library::$(file -b "x/$lib")"; exit 1; }
+          # The engine must be the one with libwebrtc and frame encryption.
+          grep -aq 'RTCRtpScriptTransform' "x/$lib" && grep -aq 'libwebrtc' "x/$lib" || { echo "::error title=No libwebrtc::the library was built without it"; exit 1; }
+          rm -rf x
+          { echo "tag=engine-2.55.2-r$REVISION"; echo "sha256=$(cut -d' ' -f1 chatctrl-webkit-aarch64.tar.zst.sha256)"; } >> "$GITHUB_OUTPUT"
+
+      - name: Attest build provenance
+        # gh attestation verify chatctrl-webkit-aarch64.tar.zst -R <owner>/ChatCtrl-Linux
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: out/chatctrl-webkit-aarch64.tar.zst
+
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.check.outputs.tag }}
+          SHA256: ${{ steps.check.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" out/chatctrl-webkit-aarch64.tar.zst out/chatctrl-webkit-aarch64.tar.zst.sha256 \
+            -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Call engine $TAG" \
+            --notes "ChatCtrl's call engine: WebKitGTK 2.55.2 with libwebrtc for aarch64 Alpine/postmarketOS, built by this repository's Call engine workflow from scripts/build-engine.sh. Not an app release: ChatCtrl's releases carry this file. SHA-256: $SHA256"
+          echo "::notice title=Engine published::$TAG, SHA-256 $SHA256"

@@ -80,6 +80,21 @@ mod on {
         }
     }
 
+    /// CHATCTRL_CALL_CONSOLE=1: what the call page writes to its console, as `calltest: sdp console` lines.
+    pub const CONSOLE_WATCH: &str = r#"
+(function() {
+  if (window.__chatCtrlConsole) return; window.__chatCtrlConsole = true;
+  function say(level, args) { try { var t = Array.prototype.map.call(args, function(a) { try { return typeof a === 'string' ? a : (a && a.stack) || (a && a.message) || JSON.stringify(a); } catch (e) { return String(a); } }).join(' ').slice(0, 600); window.webkit.messageHandlers.chatctrl.postMessage(JSON.stringify({chatctrl: 'sdp', kind: 'console ' + level + ': ' + t, sdp: ''})); } catch (e) {} }
+  ['log', 'info', 'warn', 'error', 'debug'].forEach(function(l) { var o = console[l]; console[l] = function() { say(l, arguments); return o.apply(console, arguments); }; });
+  window.addEventListener('error', function(e) { say('uncaught', [e.message, e.filename, e.lineno]); });
+  window.addEventListener('unhandledrejection', function(e) { say('rejection', [e.reason]); });
+})();
+"#;
+
+    pub fn console_wanted() -> bool {
+        crate::hook!("CHATCTRL_CALL_CONSOLE").is_ok()
+    }
+
     pub fn sdp_wanted() -> bool {
         crate::hook!("CHATCTRL_CALL_SDP").is_ok()
     }
