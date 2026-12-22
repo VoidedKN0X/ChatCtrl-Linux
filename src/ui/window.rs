@@ -242,13 +242,22 @@ impl Window {
     /// then check them in the send strip before anything is sent. Behind the app lock.
     pub fn share(&self, paths: Vec<std::path::PathBuf>) {
         self.present();
-        self.when_unlocked(move |w| {
-            let Some(s) = w.session() else { return };
-            let w2 = w.clone();
-            crate::ui::picker::pick_chat(w, &s, t("Send to"), move |room| {
-                crate::ui::room::attach::share_into(room.room_id().as_str(), paths.clone());
-                w2.open_room_at(room.room_id().as_str(), None);
-            });
+        self.when_unlocked(move |w| w.share_pick(paths, 0));
+    }
+
+    /// The chat picker for [share]. Right after a start the chats may not be there yet (the first
+    /// sync is still running): it waits for them, ten seconds at most.
+    fn share_pick(&self, paths: Vec<std::path::PathBuf>, waited: u32) {
+        let Some(s) = self.session() else { return };
+        if waited < 20 && s.client.rooms().is_empty() {
+            let w = self.clone();
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(500), move || w.share_pick(paths, waited + 1));
+            return;
+        }
+        let w2 = self.clone();
+        crate::ui::picker::pick_chat(self, &s, t("Send to"), move |room| {
+            crate::ui::room::attach::share_into(room.room_id().as_str(), paths.clone());
+            w2.open_room_at(room.room_id().as_str(), None);
         });
     }
 
