@@ -9,8 +9,7 @@ description = "ChatCtrl for Linux phones: a Matrix chat app (GTK4/libadwaita, Ma
 default = []
 # Maps (OpenStreetMap via libshumate). On for phone builds; the host may lack libshumate.
 maps = ["dep:shumate"]
-# Calls (Element Call via the chatctrl-call QtWebEngine helper, MatrixRTC).
-# In-app calls: a private WebKitGTK with WebRTC in /opt/chatctrl/webkit (scripts/install-webkit.sh).
+# In-app calls (Element Call, MatrixRTC): a private WebKitGTK with libwebrtc in /opt/chatctrl/webkit (scripts/build-engine.sh).
 calls = ["dep:webkit6"]
 # Test and measuring hooks (CHATCTRL_TEST, CHATCTRL_PAGE, frame timing, the call self-test…) for
 # checking screens on a device. Off in release builds; never enabled by the release scripts.

@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 sh scripts/build-phone.sh --release --features maps,calls
-[ -f target/chatctrl-webkit-aarch64.tar.zst ] || sh scripts/build-webkit.sh
+[ -f target/chatctrl-webkit-aarch64.tar.zst ] || sh scripts/build-engine.sh
 R=target/release-pkg/ChatCtrl-Linux-$V-aarch64-alpine
 rm -rf "$R"; mkdir -p "$R"
 cp target/aarch64-unknown-linux-musl/release/chatctrl target/chatctrl-webkit-aarch64.tar.zst "$R/"
