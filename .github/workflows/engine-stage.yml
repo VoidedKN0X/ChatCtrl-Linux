@@ -10,6 +10,10 @@ on:
         description: Number of this stage (1, 2, 3)
         type: number
         required: true
+      from:
+        description: Artifact with the previous stage's build folder (none for the first stage)
+        type: string
+        default: ""
       skip:
         description: The engine is already built (an earlier stage finished)
         type: boolean
@@ -50,13 +54,13 @@ jobs:
           df -h / /mnt
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: ${{ !inputs.skip && inputs.stage > 1 }}
+        if: ${{ !inputs.skip && inputs.from != '' }}
         with:
-          name: engine-state-${{ inputs.stage - 1 }}
+          name: ${{ inputs.from }}
           path: /mnt/engine/in
 
       - name: Unpack the previous stage's build folder
-        if: ${{ !inputs.skip && inputs.stage > 1 }}
+        if: ${{ !inputs.skip && inputs.from != '' }}
         run: |
           set -euo pipefail
           mkdir -p /mnt/engine/work

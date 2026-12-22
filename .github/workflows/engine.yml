@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   stage1:
-    uses: ./.github/workflows/engine-stage.yml
+    uses: $/.github/workflows/engine-stage.yml
     permissions:
       contents: read
     with:
@@ -29,20 +29,22 @@ jobs:
 
   stage2:
     needs: stage1
-    uses: ./.github/workflows/engine-stage.yml
+    uses: $/.github/workflows/engine-stage.yml
     permissions:
       contents: read
     with:
       stage: 2
+      from: engine-state-1
       skip: ${{ needs.stage1.outputs.done == 'true' }}
 
   stage3:
     needs: [stage1, stage2]
-    uses: ./.github/workflows/engine-stage.yml
+    uses: $/.github/workflows/engine-stage.yml
     permissions:
       contents: read
     with:
       stage: 3
+      from: engine-state-2
       skip: ${{ needs.stage1.outputs.done == 'true' || needs.stage2.outputs.done == 'true' }}
 
   # Publishes the engine. Runs no code from the repository (checks, gh and the attest action only).
