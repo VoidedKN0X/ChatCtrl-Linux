@@ -358,7 +358,7 @@ fn notification_mode(ctx: &Rc<Ctx>, row: &adw::ActionRow) {
                 })
                 .await;
                 if let Err(e) = res {
-                    c2.toast(&e.to_string());
+                    c2.toast(&crate::ui::util::humanize(&anyhow::Error::from(e)));
                 }
             });
             d2.close();

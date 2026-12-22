@@ -276,10 +276,10 @@ pub fn listen_incoming(win: &Window, session: &std::sync::Arc<crate::matrix::ses
                             }
                         }
                         if let VerificationRequestState::Cancelled(i) = req.state() {
-                            anyhow::bail!("{}", i.reason());
+                            anyhow::bail!(crate::matrix::verification::cancelled(&i));
                         }
                         if changes.next().await.is_none() {
-                            anyhow::bail!("verification request ended");
+                            anyhow::bail!(crate::ui::util::Said::t("The verification ended before it was finished. Try again."));
                         }
                     }
                 };

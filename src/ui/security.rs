@@ -3,6 +3,7 @@
 //! changing and turning off key storage with a recovery key, entering the key, resetting your
 //! identity as a last resort, this session's ID and key; and verifying another person.
 
+use crate::ui::util::Said;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -294,11 +295,11 @@ async fn emoji_ready(sas: SasVerification) -> anyhow::Result<SasVerification> {
     loop {
         match sas.state() {
             SasState::KeysExchanged { .. } | SasState::Done { .. } => return Ok(sas),
-            SasState::Cancelled(info) => anyhow::bail!("{}", info.reason()),
+            SasState::Cancelled(info) => anyhow::bail!(crate::matrix::verification::cancelled(&info)),
             _ => {}
         }
         if changes.next().await.is_none() {
-            anyhow::bail!("verification ended");
+            anyhow::bail!(Said::t("The verification ended before it was finished. Try again."));
         }
     }
 }
@@ -389,7 +390,7 @@ pub fn emoji_page(win: &Window, title: &str, waiting: &str, started: impl std::f
 pub fn verify_user(win: &Window, session: Arc<Session>, uid: OwnedUserId) {
     let client = session.client.clone();
     let started = async move {
-        let identity = client.encryption().get_user_identity(&uid).await?.ok_or_else(|| anyhow::anyhow!("they haven't set up encryption yet"))?;
+        let identity = client.encryption().get_user_identity(&uid).await?.ok_or_else(|| Said::t("They haven't set up encryption yet"))?;
         let request = identity.request_verification().await?;
         let mut changes = request.changes();
         loop {
@@ -400,15 +401,15 @@ pub fn verify_user(win: &Window, session: Arc<Session>, uid: OwnedUserId) {
                         return Ok(s);
                     }
                 }
-                VerificationRequestState::Cancelled(i) => anyhow::bail!("{}", i.reason()),
-                VerificationRequestState::Done => anyhow::bail!("already verified"),
+                VerificationRequestState::Cancelled(i) => anyhow::bail!(crate::matrix::verification::cancelled(&i)),
+                VerificationRequestState::Done => anyhow::bail!(Said::t("This person is already verified")),
                 _ => {}
             }
             if changes.next().await.is_none() {
-                anyhow::bail!("verification request ended");
+                anyhow::bail!(Said::t("The verification ended before it was finished. Try again."));
             }
         }
-        request.start_sas().await?.ok_or_else(|| anyhow::anyhow!("emoji verification isn't available"))
+        request.start_sas().await?.ok_or_else(|| Said::t("The other device didn't start comparing emojis").into())
     };
     emoji_page(win, t("Verify user"), t("Waiting for them to accept the request…"), started, t("User verified"));
 }

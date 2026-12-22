@@ -4,10 +4,28 @@
 use adw::prelude::*;
 use gtk::{gio, glib};
 
+/// A failure already told in plain words and in the phone's language.
+#[derive(Debug)]
+pub struct Said(pub String);
+impl Said {
+    pub fn t(s: &'static str) -> Self {
+        Self(crate::i18n::t(s).to_string())
+    }
+}
+impl std::fmt::Display for Said {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for Said {}
+
 /// Turns an SDK/network error into a sentence (wording from the Android app's Errors.kt). Anything
 /// it doesn't recognise is shown as the server said it, without secrets and at most 300 characters.
 pub fn humanize(err: &anyhow::Error) -> String {
     use crate::i18n::t;
+    if let Some(said) = err.downcast_ref::<Said>() {
+        return said.0.clone();
+    }
     let text = format!("{err:#}");
     let lower = text.to_lowercase();
     if lower.contains("m_forbidden") || lower.contains("invalid username or password") || lower.contains("invalid password") {

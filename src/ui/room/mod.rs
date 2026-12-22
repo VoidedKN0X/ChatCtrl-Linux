@@ -23,7 +23,8 @@ use eyeball_im::VectorDiff;
 use futures_util::StreamExt;
 use gtk::{gio, glib};
 use matrix_sdk::ruma::api::client::receipt::create_receipt::v3::ReceiptType;
-use matrix_sdk::ruma::events::{MessageLikeEventType, StateEventType};
+use matrix_sdk::ruma::events::{AnySyncTimelineEvent, MessageLikeEventType, StateEventType};
+use matrix_sdk::ruma::room_version_rules::RoomVersionRules;
 use matrix_sdk::ruma::{OwnedEventId, OwnedMxcUri, OwnedUserId};
 use matrix_sdk::{Room, RoomMemberships, RoomState};
 use matrix_sdk_ui::timeline::{RoomExt, Timeline, TimelineEventFocusThreadMode, TimelineFocus, TimelineItem, TimelineItemKind};
@@ -271,7 +272,7 @@ impl Ctx {
                 } else {
                     TimelineFocus::Live { hide_threaded_events: true }
                 };
-                room.timeline_builder().with_focus(tl_focus).build().await.map(Arc::new).map_err(anyhow::Error::from)
+                room.timeline_builder().with_focus(tl_focus).event_filter(shown_in_timeline).build().await.map(Arc::new).map_err(anyhow::Error::from)
             })
             .await;
             let timeline = match built {
@@ -994,4 +995,11 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         });
     }
     page
+}
+
+/// What the timeline shows: the usual events, without the ones that say who joined or left a call
+/// (each would read "changed the room settings"; the call bar and the call's own line show the call).
+fn shown_in_timeline(ev: &AnySyncTimelineEvent, rules: &RoomVersionRules) -> bool {
+    let call_member = matches!(ev, AnySyncTimelineEvent::State(_)) && matches!(ev.event_type().to_string().as_str(), "org.matrix.msc3401.call.member" | "m.call.member" | "org.matrix.msc3401.call" | "m.call");
+    !call_member && matrix_sdk_ui::timeline::default_event_filter(ev, rules)
 }

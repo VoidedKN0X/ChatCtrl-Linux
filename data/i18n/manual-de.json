@@ -178,5 +178,14 @@
 "You stay in its chats. If the space is private you'll need a new invite to come back.": "Du bleibst in seinen Chats. Ist der Space privat, brauchst du eine neue Einladung, um zurückzukommen.",
 "This message can't be shown": "Diese Nachricht kann nicht angezeigt werden",
 "The largest public server, run by the Matrix.org Foundation. Free and open to everyone.": "Der größte öffentliche Server, betrieben von der Matrix.org Foundation. Kostenlos und offen für alle.",
-"Mozilla's community server. Sign in with a Mozilla account or GitHub.": "Der Community-Server von Mozilla. Anmeldung mit einem Mozilla-Konto oder GitHub."
+"Mozilla's community server. Sign in with a Mozilla account or GitHub.": "Der Community-Server von Mozilla. Anmeldung mit einem Mozilla-Konto oder GitHub.",
+"There's no push gateway for Matrix at {server}": "Es gibt kein Push-Gateway für Matrix auf {server}",
+"Signed in, but the server gave no session. Try again.": "Angemeldet, aber der Server gab keine Sitzung zurück. Versuche es erneut.",
+"The sign-in couldn't be saved in the keyring.": "Die Anmeldung konnte nicht im Schlüsselbund gespeichert werden.",
+"This QR code is for signing in a new device. On your other device, choose Link new device and show its code.": "Dieser QR-Code dient zum Anmelden eines neuen Geräts. Wähle auf deinem anderen Gerät „Neues Gerät verknüpfen“ und zeige dessen Code.",
+"They haven't set up encryption yet": "Die Person hat die Verschlüsselung noch nicht eingerichtet",
+"This account has no verification set up yet": "Für dieses Konto ist die Verifizierung noch nicht eingerichtet",
+"The verification ended before it was finished. Try again.": "Die Verifizierung endete, bevor sie fertig war. Versuche es erneut.",
+"This person is already verified": "Diese Person ist bereits verifiziert",
+"The other device didn't start comparing emojis": "Das andere Gerät hat den Emoji-Vergleich nicht begonnen"
 }

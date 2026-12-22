@@ -825,5 +825,14 @@
 "Back to the pin": "Terug naar de speld",
 "No other signed-in device found. Sign in on Element or ChatCtrl elsewhere first, or use your recovery key.": "Geen ander aangemeld apparaat gevonden. Meld je eerst ergens anders aan in Element of ChatCtrl, of gebruik je herstelsleutel.",
 "The largest public server, run by the Matrix.org Foundation. Free and open to everyone.": "De grootste openbare server, beheerd door de Matrix.org Foundation. Gratis en open voor iedereen.",
-"Mozilla's community server. Sign in with a Mozilla account or GitHub.": "De communityserver van Mozilla. Meld je aan met een Mozilla-account of GitHub."
+"Mozilla's community server. Sign in with a Mozilla account or GitHub.": "De communityserver van Mozilla. Meld je aan met een Mozilla-account of GitHub.",
+"There's no push gateway for Matrix at {server}": "Er is geen pushgateway voor Matrix op {server}",
+"Signed in, but the server gave no session. Try again.": "Aangemeld, maar de server gaf geen sessie. Probeer het opnieuw.",
+"The sign-in couldn't be saved in the keyring.": "De aanmelding kon niet in de sleutelbos bewaard worden.",
+"This QR code is for signing in a new device. On your other device, choose Link new device and show its code.": "Deze QR-code is om een nieuw apparaat aan te melden. Kies op je andere apparaat Nieuw apparaat koppelen en toon die code.",
+"They haven't set up encryption yet": "Diegene heeft versleuteling nog niet ingesteld",
+"This account has no verification set up yet": "Voor dit account is verificatie nog niet ingesteld",
+"The verification ended before it was finished. Try again.": "De verificatie stopte voor ze klaar was. Probeer het opnieuw.",
+"This person is already verified": "Deze persoon is al geverifieerd",
+"The other device didn't start comparing emojis": "Het andere apparaat begon niet met het vergelijken van emoji's"
 }

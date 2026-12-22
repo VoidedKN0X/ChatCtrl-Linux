@@ -6,6 +6,7 @@
 //! On Linux the browser hands the result back through a loopback address
 //! (http://127.0.0.1:<port>/, RFC 8252), served by the SDK's local server.
 
+use crate::ui::util::Said;
 use anyhow::{anyhow, bail, Context, Result};
 use matrix_sdk::authentication::oauth::registration::{
     ApplicationType, ClientMetadata, Localized, OAuthGrantType,
@@ -143,7 +144,7 @@ pub async fn finish(p: PendingLogin) -> Result<StoredSession> {
     let auth = match p.client.session() {
         Some(matrix_sdk::AuthSession::Matrix(s)) => StoredAuth::Matrix(s),
         Some(matrix_sdk::AuthSession::OAuth(s)) => StoredAuth::OAuth(*s),
-        Some(_) | None => bail!("signed in, but the server returned no session"),
+        Some(_) | None => bail!(Said::t("Signed in, but the server gave no session. Try again.")),
     };
     let stored = StoredSession {
         auth,
@@ -152,7 +153,10 @@ pub async fn finish(p: PendingLogin) -> Result<StoredSession> {
         directory: p.paths.directory.clone(),
         sliding_sync: client::version_name(&p.client),
     };
-    session_store::save(&stored).await.context("could not save the sign-in to the keyring")?;
+    session_store::save(&stored).await.map_err(|e| {
+        tracing::warn!("saving the sign-in: {e:#}");
+        Said::t("The sign-in couldn't be saved in the keyring.")
+    })?;
     Ok(stored)
 }
 
@@ -181,7 +185,7 @@ pub async fn login_qr(data: matrix_sdk::authentication::oauth::qrcode::QrCodeDat
     let server = match data.intent_data() {
         QrCodeIntentData::Msc4108 { data: d, .. } => match d {
             matrix_sdk::authentication::oauth::qrcode::Msc4108IntentData::Reciprocate { server_name } => server_name.clone(),
-            _ => bail!("This QR code is for signing in a new device. On your other device, choose Link new device and show its code."),
+            _ => bail!(Said::t("This QR code is for signing in a new device. On your other device, choose Link new device and show its code.")),
         },
         QrCodeIntentData::Msc4388 { base_url, .. } => base_url.to_string(),
     };

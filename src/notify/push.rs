@@ -192,14 +192,18 @@ fn new_topic() -> String {
     format!("chatctrl{chars}")
 }
 
+fn no_gateway(server: &str) -> anyhow::Error {
+    crate::ui::util::Said(crate::i18n::f("There's no push gateway for Matrix at {server}", &[("server", &server)])).into()
+}
+
 /// Checks the ntfy server's Matrix gateway is there (no other gateway is ever used).
 async fn check_gateway(server: &str) -> Result<()> {
     let resp = matrix_sdk::reqwest::get(gateway(server)).await.map_err(|e| anyhow!("{e}"))?;
-    let json: serde_json::Value = serde_json::from_slice(&resp.bytes().await.map_err(|e| anyhow!("{e}"))?).map_err(|_| anyhow!("no Matrix push gateway at {server}"))?;
+    let json: serde_json::Value = serde_json::from_slice(&resp.bytes().await.map_err(|e| anyhow!("{e}"))?).map_err(|_| no_gateway(server))?;
     if json.pointer("/unifiedpush/gateway").and_then(|g| g.as_str()) == Some("matrix") {
         Ok(())
     } else {
-        Err(anyhow!("no Matrix push gateway at {server}"))
+        Err(no_gateway(server))
     }
 }
 
@@ -243,7 +247,7 @@ pub async fn enable(session: Arc<Session>) -> Result<()> {
             Ok(())
         }
         Err(e) => {
-            set_status(Status::Failed(format!("{e:#}")));
+            set_status(Status::Failed(crate::ui::util::humanize(&e)));
             Err(e)
         }
     }
