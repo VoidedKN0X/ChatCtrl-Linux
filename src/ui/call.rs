@@ -446,6 +446,8 @@ pub(crate) fn make_view(assets: PathBuf, domains: &[String]) -> (webkit6::WebVie
 
     let wk = webkit6::Settings::new();
     wk.set_enable_webrtc(true);
+    // The call has its own screen in the window; the page may not take the whole display.
+    wk.set_enable_fullscreen(false);
     wk.set_enable_media_stream(true);
     wk.set_enable_mediasource(true);
     wk.set_media_playback_requires_user_gesture(false);

@@ -321,9 +321,9 @@ impl Ctx {
             self.banners.append(&b.0);
         }
         #[cfg(feature = "calls")]
-        if self.room.has_active_room_call() && self.thread.is_none() {
-            let here = crate::ui::call::is_in(self.room.room_id().as_str());
-            let b = banner(t("Call in progress"), Some(if here { t("Back to the call") } else { t("Join") }));
+        // In the call already: its card floats over the chat, right where this would be.
+        if self.room.has_active_room_call() && self.thread.is_none() && !crate::ui::call::is_in(self.room.room_id().as_str()) {
+            let b = banner(t("Call in progress"), Some(t("Join")));
             let people = self.room.active_room_call_participants().len();
             if people > 0 {
                 if let Some(l) = b.0.first_child().and_downcast::<gtk::Label>() {
@@ -340,7 +340,7 @@ impl Ctx {
                 move |_: &gtk::Button| crate::ui::call::open(&win, session.clone(), room.clone(), name.clone(), crate::ui::call::CallRequest { audio_only })
             };
             // In a direct chat also with voice only (as on Android).
-            if !here && self.is_dm.get() {
+            if self.is_dm.get() {
                 let v = gtk::Button::builder().icon_name("call-start-symbolic").css_classes(["flat", "circular"]).valign(gtk::Align::Center).tooltip_text(t("Join with voice only")).build();
                 v.connect_clicked(join(true));
                 b.0.insert_child_after(&v, b.0.first_child().as_ref());

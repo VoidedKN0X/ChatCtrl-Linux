@@ -756,6 +756,8 @@ impl Call {
         }
         ui.full.set_visible(!mini);
         ui.bar.set_visible(mini);
+        // In the bar a tap on the picture opens the call; the page's own buttons there are out of reach.
+        self.view.set_can_target(!mini);
         // Element Call's small layout (one tile) for the bar's picture.
         let js = format!("try {{ if (window.controls) {{ controls.{}(); }} }} catch (e) {{}}", if mini { "enablePip" } else { "disablePip" });
         self.view.evaluate_javascript(&js, None, None, gio::Cancellable::NONE, |_| {});
