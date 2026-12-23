@@ -48,6 +48,12 @@ pub async fn notify_pushed(room_id: OwnedRoomId, event_id: OwnedEventId) {
     }
 }
 
+/// Signed out: the notification client, which holds the account, goes.
+pub fn stop() {
+    *NC.lock().unwrap() = None;
+    *TX.lock().unwrap() = None;
+}
+
 /// Starts delivering notifications for `session` to `on_note` (on the GTK main loop).
 pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
     let (tx, rx) = async_channel::unbounded::<Note>();

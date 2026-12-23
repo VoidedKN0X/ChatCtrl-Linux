@@ -47,8 +47,10 @@ impl Recorder {
         let dir = media::open_dir().join("voice");
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(format!("voice-{}.ogg", uuid::Uuid::new_v4()));
+        // Test builds can record a test tone instead of the microphone.
+        let source = if crate::hook!("CHATCTRL_TEST_TONE").is_ok() { "audiotestsrc is-live=true" } else { "autoaudiosrc" };
         let desc = format!(
-            "autoaudiosrc ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=1 ! level interval=100000000 post-messages=true ! opusenc bitrate=32000 ! oggmux ! filesink location=\"{}\"",
+            "{source} ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=1 ! level interval=100000000 post-messages=true ! opusenc bitrate=32000 ! oggmux ! filesink location=\"{}\"",
             path.display()
         );
         let pipeline = gst::parse::launch(&desc)?.downcast::<gst::Pipeline>().map_err(|_| anyhow::anyhow!("not a pipeline"))?;

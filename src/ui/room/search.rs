@@ -58,7 +58,7 @@ pub fn open(ctx: &Rc<Ctx>) {
         .description(t("Searches messages stored on this phone, including encrypted chats. Older history is added in the background while you search."))
         .vexpand(true)
         .build();
-    let progress = gtk::Label::builder().css_classes(["caption", "dim-label"]).margin_top(6).build();
+    let progress = gtk::Label::builder().css_classes(["caption", "dim-label"]).margin_top(6).margin_start(12).margin_end(12).wrap(true).justify(gtk::Justification::Center).build();
     let stack = gtk::Stack::new();
     stack.add_named(&status, Some("empty"));
     stack.add_named(&scrolled(&results), Some("results"));

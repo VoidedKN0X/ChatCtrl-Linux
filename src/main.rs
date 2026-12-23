@@ -95,8 +95,9 @@ fn main() -> gtk::glib::ExitCode {
     let _ = rt::rt();
     // The app lock's state in the keyring and in the app's files are brought in line, off the start
     // path (it asks the keyring). A lock that was taken off by deleting a file comes back on.
+    // Not during a "Forgot PIN?" that was cut off: that one is finished first, lock included.
     std::thread::spawn(|| {
-        if data::lock::reconcile() {
+        if !data::reset::pending() && data::lock::reconcile() {
             gtk::glib::MainContext::default().invoke(|| {
                 match ui::window::Window::current() {
                     Some(w) => w.show_lock(),

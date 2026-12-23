@@ -66,6 +66,8 @@ fn pad(title: &str, on_submit: Rc<dyn Fn(String)>, fingerprint: Option<Rc<dyn Fn
     root.set_valign(gtk::Align::Center);
     root.set_halign(gtk::Align::Center);
     root.set_margin_top(24);
+    root.set_margin_start(20);
+    root.set_margin_end(20);
     root.set_margin_bottom(24);
     let badge = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     badge.add_css_class("lock-badge");
@@ -77,7 +79,7 @@ fn pad(title: &str, on_submit: Rc<dyn Fn(String)>, fingerprint: Option<Rc<dyn Fn
     root.append(&badge);
     let brand = gtk::Label::builder().label("VKNXWORKS · CTRL").css_classes(["brand"]).build();
     root.append(&brand);
-    let tl = gtk::Label::builder().label(title).css_classes(["title-2"]).build();
+    let tl = gtk::Label::builder().label(title).css_classes(["title-2"]).wrap(true).justify(gtk::Justification::Center).build();
     root.append(&tl);
     let message = gtk::Label::builder().wrap(true).justify(gtk::Justification::Center).max_width_chars(32).css_classes(["dim-label"]).build();
     root.append(&message);
@@ -253,26 +255,12 @@ pub fn lock_screen(win: &Window) {
     }
 }
 
-/// "Forgot PIN?": signs out on this phone and deletes its copy of your chats and keys.
+/// "Forgot PIN?": signs out and erases what ChatCtrl keeps on this phone, after asking twice.
 fn forgot(win: &Window) {
     let w = win.clone();
-    confirm(win.widget(), t("Forgot your PIN?"), t("The PIN can't be recovered, because it encrypts your saved sign-in. You can sign out on this phone, which deletes its copy of your chats and keys. With recovery set up, your message history comes back after you sign in again."), t("Sign out and reset"), true, move || {
+    confirm(win.widget(), t("Forgot your PIN?"), t("The PIN can't be recovered, because it encrypts your saved sign-in. ChatCtrl can sign out and start over. That erases from this phone your sign-in, your chats, their photos and files, and your encryption keys. Files you saved yourself and your settings stay, and your chats stay on the server."), t("Continue"), true, move || {
         let w2 = w.clone();
-        rt::spawn_local(async move {
-            let session = w2.session();
-            rt::run(async move {
-                if let Some(s) = session {
-                    let _ = crate::matrix::session::sign_out(s).await;
-                } else {
-                    // Sealed: the account can't be opened, so only this phone's copy goes.
-                    crate::matrix::session::forget_local().await;
-                }
-                lock::reset().await;
-            })
-            .await;
-            crate::ui::media::clear_open_dir(true);
-            w2.signed_out();
-        });
+        confirm(w.widget(), t("Erase and sign out?"), t("Encryption keys that aren't backed up are gone for good: without another signed-in device or a recovery key, your older encrypted messages can't be read again. This can't be undone."), t("Erase and sign out"), true, move || w2.reset(w2.session()));
     });
 }
 

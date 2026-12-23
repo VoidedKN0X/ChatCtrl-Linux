@@ -140,6 +140,9 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
         let s = session.clone();
         move |m| set_default_mode(&s, true, m)
     });
+    // The choice under the title: next to it, it doesn't fit in every language.
+    group_row.set_use_subtitle(true);
+    dm_row.set_use_subtitle(true);
     g.add(&group_row);
     g.add(&dm_row);
     let mentions = switch_row(t("Mentions"), Some(t("Notify when someone mentions you, even in muted chats")), Some("user-available-symbolic"), true, {
@@ -398,6 +401,11 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
 fn quiet_combo(r: &adw::ComboRow, i: u32) {
     r.set_widget_name("quiet");
     r.set_selected(i);
+    // The row fills in its subtitle only when the choice changes, and the first one is chosen from the start.
+    if r.uses_subtitle() {
+        let name = r.selected_item().and_downcast::<gtk::StringObject>().map(|o| o.string()).unwrap_or_default();
+        r.set_subtitle(&name);
+    }
     r.set_widget_name("");
 }
 

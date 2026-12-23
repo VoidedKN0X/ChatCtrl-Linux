@@ -85,6 +85,10 @@ fn keep_tokens_saved(client: &Client, stored: StoredSession) {
     tokio::spawn(async move {
         let mut stored = stored;
         while let Ok(change) = changes.recv().await {
+            // Being erased, or erased ("Forgot PIN?"): nothing of this sign-in is saved again.
+            if crate::data::reset::pending() || !session_store::SessionPaths::for_dir(stored.directory.clone(), String::new()).data_dir.exists() {
+                break;
+            }
             if let matrix_sdk::SessionChange::UnknownToken(_) = change {
                 // The server ended this sign-in (signed out elsewhere, or the token expired): the
                 // saved sign-in is useless now, so it goes and you're asked to sign in again.
@@ -111,12 +115,21 @@ fn keep_tokens_saved(client: &Client, stored: StoredSession) {
     });
 }
 
-/// "Forgot PIN?" while the sign-in is sealed: only this phone's copy goes (every account folder
-/// and the keyring item); the session can't be signed out on the server.
-pub async fn forget_local() {
-    let _ = session_store::clear().await;
-    for base in [gtk::glib::user_data_dir(), gtk::glib::user_cache_dir()] {
-        let _ = std::fs::remove_dir_all(base.join("chatctrl").join("sessions"));
+/// "Forgot PIN?": stops syncing and asks the server to end the session, for at most `wait`.
+/// True only when the server did; the caller erases this phone's copy either way.
+pub async fn leave_server(session: &Arc<Session>, wait: std::time::Duration) -> bool {
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(3), session.sync.stop()).await;
+    let work = async {
+        crate::notify::push::remove_pusher(session).await;
+        session.client.logout().await
+    };
+    match tokio::time::timeout(wait, work).await {
+        Ok(Ok(())) => true,
+        Ok(Err(e)) => {
+            tracing::warn!("signing out at the server: {e}");
+            false
+        }
+        Err(_) => false,
     }
 }
 

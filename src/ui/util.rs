@@ -221,6 +221,13 @@ pub fn day_label(ms: u64) -> String {
 }
 
 /// A full-page spinner with a label, for loading states.
+/// A message that stays until it's read.
+pub fn notice(parent: &impl IsA<gtk::Widget>, title: &str, body: &str) {
+    let d = adw::AlertDialog::new(Some(title), Some(body));
+    d.add_response("ok", crate::i18n::t("OK"));
+    d.present(Some(parent));
+}
+
 pub fn loading_page(text: &str) -> adw::StatusPage {
     let spinner = adw::Spinner::new();
     spinner.set_size_request(48, 48);

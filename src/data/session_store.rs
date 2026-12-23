@@ -127,6 +127,7 @@ pub async fn load() -> Result<Loaded> {
 }
 
 async fn write(session: &StoredSession, sealed: bool) -> Result<()> {
+    anyhow::ensure!(!crate::data::reset::pending(), "the sign-in is being erased");
     let kr = keyring().await?;
     kr.unlock().await.ok();
     let json = serde_json::to_string(session)?;

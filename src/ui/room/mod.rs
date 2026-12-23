@@ -647,7 +647,12 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
             if ctx.stick.get() && s.n_items() > 0 && ctx.highlight.borrow().is_none() {
                 let list = ctx.list.clone();
                 let last = s.n_items() - 1;
-                glib::idle_add_local_once(move || list.scroll_to(last, gtk::ListScrollFlags::NONE, None));
+                glib::idle_add_local_once(move || {
+                    // The list can have become shorter by now.
+                    if list.model().is_some_and(|m| last < m.n_items()) {
+                        list.scroll_to(last, gtk::ListScrollFlags::NONE, None);
+                    }
+                });
                 if added > 0 {
                     ctx.mark_read();
                 }

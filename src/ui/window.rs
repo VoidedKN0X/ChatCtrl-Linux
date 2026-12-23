@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use adw::prelude::*;
 
-use crate::data::lock;
+use crate::data::{lock, reset};
 use crate::data::session_store::{self, Loaded, StoredSession};
 use crate::i18n::t;
 use crate::matrix::{session, verification};
@@ -357,7 +357,13 @@ impl Window {
     }
     pub fn toast(&self, text: &str) {
         self.lift_toasts();
-        self.0.toasts.add_toast(adw::Toast::builder().title(text).use_markup(false).build());
+        // A long text wraps instead of being cut off at the edge of the message, with fewer characters
+        // a line when the text is large (measured wider than the screen, it would be too low for its lines).
+        let chars = (34.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
+        let label = gtk::Label::builder().label(text).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
+        let toast = adw::Toast::new("");
+        toast.set_custom_title(Some(&label));
+        self.0.toasts.add_toast(toast);
     }
 
     pub fn session(&self) -> Option<Arc<session::Session>> {
@@ -374,6 +380,11 @@ impl Window {
 
     /// First thing after the window opens: restore the saved account, or start onboarding.
     pub fn start(&self) {
+        if reset::pending() {
+            // A "Forgot PIN?" that was cut off: finished before anything is opened or shown.
+            self.reset(None);
+            return;
+        }
         self.show_only("ChatCtrl", &util::loading_page(t("Opening ChatCtrl…")));
         let this = self.clone();
         rt::spawn_local(async move {
@@ -527,13 +538,65 @@ impl Window {
         if let Some(s) = self.0.session.replace(None) {
             crate::notify::push::stop(&s);
         }
+        crate::notify::push::forget();
+        crate::notify::stop();
         self.0.notifying.set(false);
         self.show_onboarding();
     }
 
+    /// "Forgot PIN?" confirmed (`session`: the open account, if any), or cut off earlier and now
+    /// finished: signs out, erases this phone's copy and takes the lock off, in that order. Until
+    /// it's done, only its own page shows.
+    pub fn reset(&self, session: Option<std::sync::Arc<session::Session>>) {
+        #[cfg(feature = "calls")]
+        if crate::ui::call::is_active() {
+            crate::ui::call::hang_up();
+        }
+        self.set_pane(None);
+        self.show_only("ChatCtrl", &util::loading_page(t("Signing out and erasing…")));
+        self.0.closed_by_lock.set(false);
+        let resumed = reset::pending();
+        let this = self.clone();
+        rt::spawn_local(async move {
+            let res = rt::run(async move { if resumed { reset::finish().await } else { reset::run(session).await } }).await;
+            match res {
+                Ok(at_server) => {
+                    this.signed_out();
+                    if !at_server {
+                        util::notice(this.widget(), t("Erased from this phone"), t("Your chats and keys are gone from this phone, but the server didn't confirm the sign-out. This phone may still be listed as a signed-in device of your account. You can sign it out from another device, or here after signing in again, under Devices."));
+                    }
+                }
+                Err(e) if reset::pending() => {
+                    tracing::warn!("reset: {e:#}");
+                    this.reset_failed();
+                }
+                Err(e) => {
+                    tracing::warn!("reset: {e:#}");
+                    this.show_lock();
+                    this.toast(t("Couldn't start the reset. Nothing was erased."));
+                }
+            }
+        });
+    }
+
+    /// The erasing stopped halfway (the keyring didn't answer, a folder wouldn't go): nothing else
+    /// shows until it is finished, now or at the next start.
+    fn reset_failed(&self) {
+        let again = gtk::Button::builder().label(t("Try again")).css_classes(["pill", "suggested-action"]).halign(gtk::Align::Center).build();
+        let w = self.clone();
+        again.connect_clicked(move |_| w.reset(None));
+        let page = adw::StatusPage::builder()
+            .icon_name("dialog-warning-symbolic")
+            .title(t("Not everything is erased yet"))
+            .description(t("ChatCtrl couldn't erase all of its data on this phone. It stays closed until that's done, and tries again at every start."))
+            .child(&again)
+            .build();
+        self.show_only("ChatCtrl", &page);
+    }
+
     /// Shows the lock screen (and closes the account when its sign-in is sealed).
     pub fn show_lock(&self) {
-        if !lock::enabled() {
+        if !lock::enabled() || reset::pending() {
             return;
         }
         if self.0.nav.visible_page().and_then(|p| p.tag()).as_deref() == Some("lock") {

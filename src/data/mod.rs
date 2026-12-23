@@ -3,5 +3,6 @@ pub mod backup;
 pub mod guard;
 pub mod lock;
 pub mod prefs;
+pub mod reset;
 pub mod servers;
 pub mod session_store;

@@ -253,13 +253,24 @@ pub async fn enable(session: Arc<Session>) -> Result<()> {
     }
 }
 
-/// Turns ntfy push off and removes the pusher from the homeserver.
-pub async fn disable(session: Arc<Session>) {
+/// The account is gone from this phone: nothing here keeps it.
+pub fn forget() {
+    *SESSION.lock().unwrap() = None;
+    set_status(Status::Off);
+}
+
+/// Removes this phone's pusher from the homeserver, when there is one.
+pub async fn remove_pusher(session: &Arc<Session>) {
     let p = crate::data::prefs::load();
     if !p.ntfy_topic.is_empty() {
         let ids = PusherIds::new(endpoint(&server(), &p.ntfy_topic), APP_ID.to_string());
         let _ = session.client.pusher().delete(ids).await;
     }
+}
+
+/// Turns ntfy push off and removes the pusher from the homeserver.
+pub async fn disable(session: Arc<Session>) {
+    remove_pusher(&session).await;
     crate::data::prefs::update(|p| p.push_ntfy = false);
     stop(&session);
     set_status(Status::Off);
