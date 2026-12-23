@@ -4,6 +4,10 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.17 (2026-12-23)
+
+"Forgot PIN?" now says what it erases, asks twice, and takes the app lock off only after your chats and keys are gone from this phone. If it is interrupted, ChatCtrl finishes it at the next start. It also works when your server can't be reached, and then says what may be left there. Some settings and messages no longer get cut off with large text.
+
 ## v1.0.16 (2026-12-22)
 
 People joining or leaving a call no longer show up as changed room settings, and what went wrong with signing in, verifying a device or notifications is told in plain words in every language.
