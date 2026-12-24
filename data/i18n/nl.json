@@ -1,4 +1,6 @@
 {
+"Your sign-in can't be read now": "Je aanmelding kan nu niet worden gelezen",
+"This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: ChatCtrl goes on by itself when the keyring answers.": "De sleutelbos van deze telefoon antwoordt niet, en die bewaart je aanmelding. Je bent niet afgemeld: ChatCtrl gaat vanzelf verder als de sleutelbos antwoordt.",
 "#room:server or a room ID": "#kamer:server of een kamer-ID",
 "(edited)": "(bewerkt)",
 "1. On a phone or computer where you're signed in (Element X, Element Web or ChatCtrl), open the device settings and choose Link new device.\n2. Choose to show a QR code there.\n3. Point the camera at it, or open a picture of it.": "1. Open op een telefoon of computer waarop je bent aangemeld (Element X, Element Web of ChatCtrl) de apparaatinstellingen en kies Nieuw apparaat koppelen.\n2. Kies daar om een QR-code te tonen.\n3. Richt de camera erop, of open een afbeelding ervan.",
@@ -833,10 +835,8 @@
 "The verification ended before it was finished. Try again.": "De verificatie stopte voor ze klaar was. Probeer het opnieuw.",
 "This person is already verified": "Deze persoon is al geverifieerd",
 "The other device didn't start comparing emojis": "Het andere apparaat begon niet met het vergelijken van emoji's",
-"The PIN can't be recovered, because it encrypts your saved sign-in. ChatCtrl can sign out and start over. That erases from this phone your sign-in, your chats, their photos and files, and your encryption keys. Files you saved yourself and your settings stay, and your chats stay on the server.": "De pincode kan niet worden hersteld, want ze versleutelt je bewaarde aanmelding. ChatCtrl kan afmelden en opnieuw beginnen. Dat wist van deze telefoon je aanmelding, je chats met hun foto's en bestanden, en je versleutelingssleutels. Bestanden die je zelf hebt bewaard en je instellingen blijven, en je chats blijven op de server.",
 "Erase and sign out?": "Wissen en afmelden?",
 "Erase and sign out": "Wissen en afmelden",
-"Encryption keys that aren't backed up are gone for good: without another signed-in device or a recovery key, your older encrypted messages can't be read again. This can't be undone.": "Versleutelingssleutels waarvan geen back-up bestaat, zijn voorgoed weg: zonder een ander aangemeld apparaat of een herstelsleutel kun je je oudere versleutelde berichten niet meer lezen. Dit kan niet ongedaan worden gemaakt.",
 "Signing out and erasing…": "Afmelden en wissen…",
 "Erased from this phone": "Van deze telefoon gewist",
 "Your chats and keys are gone from this phone, but the server didn't confirm the sign-out. This phone may still be listed as a signed-in device of your account. You can sign it out from another device, or here after signing in again, under Devices.": "Je chats en sleutels zijn van deze telefoon verdwenen, maar de server heeft de afmelding niet bevestigd. Deze telefoon staat misschien nog in de lijst met aangemelde apparaten van je account. Je kunt ze afmelden vanaf een ander apparaat, of hier nadat je je opnieuw hebt aangemeld, onder Apparaten.",
@@ -854,5 +854,11 @@
 "{who} changed their name to {name}": "{who} wijzigde de eigen naam in {name}",
 "{who} removed their display name": "{who} verwijderde de eigen weergavenaam",
 "{who} set their name to {name}": "{who} stelde de naam {name} in",
-"{who} updated their profile": "{who} werkte het eigen profiel bij"
+"{who} updated their profile": "{who} werkte het eigen profiel bij",
+"The PIN can't be recovered, because it encrypts your saved sign-in. ChatCtrl can sign out and start over. On this phone, that erases:\n\n• your sign-in\n• your chats with their photos and files\n• the keys to your encrypted messages\n\nYour chats stay on the server, and files you saved yourself and your settings stay too. To read your old encrypted messages again you need your recovery key (or another device that is still signed in). You'll confirm with your phone's password first.": "De pincode kan niet worden hersteld, want ze versleutelt je bewaarde aanmelding. ChatCtrl kan afmelden en opnieuw beginnen. Op deze telefoon wist dat:\n\n• je aanmelding\n• je chats met hun foto's en bestanden\n• de sleutels van je versleutelde berichten\n\nJe chats blijven op de server, en bestanden die je zelf bewaarde en je instellingen blijven ook. Om je oude versleutelde berichten opnieuw te lezen heb je je herstelsleutel nodig (of een ander apparaat dat nog aangemeld is). Je bevestigt eerst met het wachtwoord van je telefoon.",
+"Message keys that aren't backed up are gone for good: without your recovery key or another device that is signed in, your old encrypted messages can't be read again. This can't be undone.": "Berichtsleutels waarvan geen back-up bestaat, zijn voorgoed weg: zonder je herstelsleutel of een ander aangemeld apparaat kun je je oude versleutelde berichten niet meer lezen. Dit kan niet ongedaan worden gemaakt.",
+"Couldn't confirm it's you": "Kon niet bevestigen dat jij het bent",
+"This phone's keyring didn't answer, so the PIN couldn't be checked. Try again.": "De sleutelbos van deze telefoon antwoordde niet, dus de pincode kon niet worden gecontroleerd. Probeer het opnieuw.",
+"This phone's keyring didn't answer, so the lock is still on. Try again.": "De sleutelbos van deze telefoon antwoordde niet, dus de vergrendeling staat nog aan. Probeer het opnieuw.",
+"What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Wat deze telefoon bewaarde om je pincode mee te controleren is weg, dus geen enkele pincode kan nog worden gecontroleerd. Je pincode is niet fout. Met \"Pincode vergeten?\" begin je opnieuw."
 }

@@ -183,6 +183,15 @@ fn close_page(nav: &adw::NavigationView, page: &adw::NavigationPage) {
     }
 }
 
+/// Why the PIN didn't open the lock.
+fn refused(r: PinResult) -> &'static str {
+    match r {
+        PinResult::NoKeyring => t("This phone's keyring didn't answer, so the PIN couldn't be checked. Try again."),
+        PinResult::KeyGone => t("What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over."),
+        _ => t("Wrong PIN"),
+    }
+}
+
 /// The lock screen over the whole window, until the PIN or a fingerprint unlocks it.
 pub fn lock_screen(win: &Window) {
     let page_cell: Rc<RefCell<Option<adw::NavigationPage>>> = Rc::new(RefCell::new(None));
@@ -208,10 +217,10 @@ pub fn lock_screen(win: &Window) {
             rt::spawn_local(async move {
                 match rt::run(lock::unlock_with_pin(pin)).await {
                     PinResult::Ok => done(),
-                    _ => {
+                    r => {
                         p2.clear();
                         p2.set_enabled(true);
-                        p2.set_message(t("Wrong PIN"), true);
+                        p2.set_message(refused(r), true);
                         if lock::lockout_remaining() > 0 {
                             lockout_ticker(&p2);
                         }
@@ -258,9 +267,19 @@ pub fn lock_screen(win: &Window) {
 /// "Forgot PIN?": signs out and erases what ChatCtrl keeps on this phone, after asking twice.
 fn forgot(win: &Window) {
     let w = win.clone();
-    confirm(win.widget(), t("Forgot your PIN?"), t("The PIN can't be recovered, because it encrypts your saved sign-in. ChatCtrl can sign out and start over. That erases from this phone your sign-in, your chats, their photos and files, and your encryption keys. Files you saved yourself and your settings stay, and your chats stay on the server."), t("Continue"), true, move || {
+    confirm(win.widget(), t("Forgot your PIN?"), t("The PIN can't be recovered, because it encrypts your saved sign-in. ChatCtrl can sign out and start over. On this phone, that erases:\n\n• your sign-in\n• your chats with their photos and files\n• the keys to your encrypted messages\n\nYour chats stay on the server, and files you saved yourself and your settings stay too. To read your old encrypted messages again you need your recovery key (or another device that is still signed in). You'll confirm with your phone's password first."), t("Continue"), true, move || {
         let w2 = w.clone();
-        confirm(w.widget(), t("Erase and sign out?"), t("Encryption keys that aren't backed up are gone for good: without another signed-in device or a recovery key, your older encrypted messages can't be read again. This can't be undone."), t("Erase and sign out"), true, move || w2.reset(w2.session()));
+        confirm(w.widget(), t("Erase and sign out?"), t("Message keys that aren't backed up are gone for good: without your recovery key or another device that is signed in, your old encrypted messages can't be read again. This can't be undone."), t("Erase and sign out"), true, move || {
+            let w3 = w2.clone();
+            rt::spawn_local(async move {
+                // Only the phone's owner may reset it: the phone's own password, through its polkit prompt.
+                if !crate::data::guard::phone_password().await {
+                    w3.toast(t("Couldn't confirm it's you"));
+                    return;
+                }
+                w3.reset(w3.session());
+            });
+        });
     });
 }
 
@@ -296,7 +315,7 @@ fn flow_page(win: &Window, title: &str, intro: String, verify_current: bool, ver
                         } else {
                             p2.set_enabled(true);
                             p2.clear();
-                            p2.set_message(t("Couldn't save the PIN. Try again."), true);
+                            p2.set_message(if verify_only { t("This phone's keyring didn't answer, so the lock is still on. Try again.") } else { t("Couldn't save the PIN. Try again.") }, true);
                         }
                     });
                 }
@@ -317,7 +336,7 @@ fn flow_page(win: &Window, title: &str, intro: String, verify_current: bool, ver
                                 p2.set_message(&intro, false);
                             }
                         } else {
-                            p2.set_message(t("Wrong PIN"), true);
+                            p2.set_message(refused(r), true);
                             if lock::lockout_remaining() > 0 {
                                 lockout_ticker(&p2);
                             }
@@ -385,7 +404,9 @@ pub fn disable(win: &Window, done: impl Fn() + 'static) {
     flow_page(win, t("Turn off app lock"), t("Enter your app PIN to turn the lock off.").into(), true, true, Rc::new(move |_pin| {
         let done = done.clone();
         Box::pin(async move {
-            rt::run(lock::disable()).await;
+            if !rt::run(lock::disable()).await {
+                return false;
+            }
             done();
             true
         })

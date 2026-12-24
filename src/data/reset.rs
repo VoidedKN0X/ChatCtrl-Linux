@@ -85,7 +85,7 @@ pub async fn finish() -> Result<bool> {
         p.recent_servers.clear();
     });
     step("erased");
-    lock::reset().await;
+    anyhow::ensure!(lock::reset().await, "the keyring didn't answer, so the lock is still on");
     step("lock");
     std::fs::remove_file(marker())?;
     let _ = sync_dir(&marker());

@@ -105,15 +105,19 @@ pub enum Loaded {
     Sealed,
 }
 
+/// A keyring that hasn't answered by then counts as silent; its prompt can still be answered.
+const ANSWER: std::time::Duration = std::time::Duration::from_secs(15);
+
 async fn read_raw() -> Result<Option<Vec<u8>>> {
-    let kr = keyring().await?;
-    kr.unlock().await.ok();
-    let items = kr.search_items(&attributes()).await?;
-    let Some(item) = items.first() else { return Ok(None) };
-    Ok(Some(item.secret().await?.to_vec()))
+    let ask = crate::data::guard::keyring(crate::app_id(), "session", crate::data::guard::Secret::Get);
+    match tokio::time::timeout(ANSWER, ask).await {
+        Ok(Ok(v)) => Ok(v),
+        _ => anyhow::bail!("the keyring didn't answer"),
+    }
 }
 
-/// The saved session, or None when there is none.
+/// The saved session, or None when there is none. Err: the keyring didn't answer, so whether
+/// you're signed in isn't known.
 pub async fn load() -> Result<Loaded> {
     let Some(raw) = read_raw().await? else { return Ok(Loaded::None) };
     let text = String::from_utf8_lossy(&raw).to_string();
@@ -149,9 +153,13 @@ pub async fn apply_sealing() {
 }
 
 /// The app lock is being turned off: the sign-in is stored without the PIN again.
-pub async fn unseal_for_good() {
-    if let Ok(Loaded::Session(s)) = load().await {
-        let _ = write(&s, false).await;
+/// False: it may still be sealed, so the PIN's key must stay.
+#[must_use]
+pub async fn unseal_for_good() -> bool {
+    match load().await {
+        Ok(Loaded::Session(s)) => write(&s, false).await.is_ok(),
+        Ok(Loaded::None) => true,
+        Ok(Loaded::Sealed) | Err(_) => false,
     }
 }
 

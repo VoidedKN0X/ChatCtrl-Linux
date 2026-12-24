@@ -389,26 +389,59 @@ impl Window {
         let this = self.clone();
         rt::spawn_local(async move {
             match rt::run(session_store::load()).await {
-                Ok(Loaded::Session(stored)) => {
-                    this.open_session(stored, false);
-                    if lock::enabled() && lock::needs_unlock() {
-                        this.show_lock();
-                    }
-                }
-                Ok(Loaded::Sealed) => {
-                    this.0.closed_by_lock.set(true);
-                    this.show_lock();
-                }
-                #[cfg(feature = "testhooks")]
-                Ok(Loaded::None) if crate::test_mode() && crate::hook!("CHATCTRL_TEST_LOGIN").is_ok() => this.test_login(),
-                Ok(Loaded::None) => this.show_onboarding(),
+                Ok(l) => this.loaded(l),
                 Err(e) => {
                     tracing::warn!("keyring: {e:#}");
-                    this.toast(&util::humanize(&e));
-                    this.show_onboarding();
+                    this.wait_for_keyring().await;
                 }
             }
         });
+    }
+
+    fn loaded(&self, l: Loaded) {
+        match l {
+            Loaded::Session(stored) => {
+                self.open_session(stored, false);
+                if lock::enabled() && lock::needs_unlock() {
+                    self.show_lock();
+                }
+            }
+            Loaded::Sealed => {
+                self.0.closed_by_lock.set(true);
+                self.show_lock();
+            }
+            #[cfg(feature = "testhooks")]
+            Loaded::None if crate::test_mode() && crate::hook!("CHATCTRL_TEST_LOGIN").is_ok() => self.test_login(),
+            Loaded::None => self.show_onboarding(),
+        }
+    }
+
+    /// The keyring doesn't answer, so whether you're signed in isn't known: never the welcome page
+    /// (signing in there would replace the sign-in that is still kept). Asks again after 5, 10, …
+    /// 60 s, and at once with "Try again"; only that button makes the keyring's own prompt come back.
+    async fn wait_for_keyring(&self) {
+        let (go, now) = async_channel::bounded::<()>(1);
+        let again = gtk::Button::builder().label(t("Try again")).css_classes(["pill", "suggested-action"]).halign(gtk::Align::Center).build();
+        again.connect_clicked(move |_| {
+            crate::data::guard::ask_again();
+            let _ = go.try_send(());
+        });
+        let page = adw::StatusPage::builder()
+            .icon_name("system-lock-screen-symbolic")
+            .title(t("Your sign-in can't be read now"))
+            .description(t("This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: ChatCtrl goes on by itself when the keyring answers."))
+            .child(&again)
+            .build();
+        self.show_only("ChatCtrl", &page);
+        let mut wait = 5;
+        loop {
+            let _ = gtk::glib::future_with_timeout(std::time::Duration::from_secs(wait), now.recv()).await;
+            wait = (wait * 2).min(60);
+            if let Ok(l) = rt::run(session_store::load()).await {
+                self.loaded(l);
+                return;
+            }
+        }
     }
 
     /// Test instances only (CHATCTRL_TEST=1): CHATCTRL_TEST_LOGIN="server user password" signs in

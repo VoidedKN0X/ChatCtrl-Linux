@@ -1,4 +1,6 @@
 {
+"Your sign-in can't be read now": "Deine Anmeldung kann gerade nicht gelesen werden",
+"This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: ChatCtrl goes on by itself when the keyring answers.": "Der Schlüsselbund dieses Smartphones antwortet nicht, und er verwahrt deine Anmeldung. Du bist nicht abgemeldet: ChatCtrl macht von selbst weiter, sobald der Schlüsselbund antwortet.",
 "#room:server or a room ID": "#raum:server oder eine Raum-ID",
 "(edited)": "(bearbeitet)",
 "1. On a phone or computer where you're signed in (Element X, Element Web or ChatCtrl), open the device settings and choose Link new device.\n2. Choose to show a QR code there.\n3. Point the camera at it, or open a picture of it.": "1. Öffne auf einem Telefon oder Computer, auf dem du angemeldet bist (Element X, Element Web oder ChatCtrl), die Geräteeinstellungen und wähle „Neues Gerät verknüpfen“.\n2. Lass dort einen QR-Code anzeigen.\n3. Richte die Kamera darauf oder öffne ein Bild davon.",
@@ -833,10 +835,8 @@
 "The verification ended before it was finished. Try again.": "Die Verifizierung endete, bevor sie fertig war. Versuche es erneut.",
 "This person is already verified": "Diese Person ist bereits verifiziert",
 "The other device didn't start comparing emojis": "Das andere Gerät hat den Emoji-Vergleich nicht begonnen",
-"The PIN can't be recovered, because it encrypts your saved sign-in. ChatCtrl can sign out and start over. That erases from this phone your sign-in, your chats, their photos and files, and your encryption keys. Files you saved yourself and your settings stay, and your chats stay on the server.": "Die PIN kann nicht wiederhergestellt werden, weil sie deine gespeicherte Anmeldung verschlüsselt. ChatCtrl kann dich abmelden und neu anfangen. Das löscht von diesem Smartphone deine Anmeldung, deine Chats mit ihren Fotos und Dateien und deine Schlüssel. Dateien, die du selbst gespeichert hast, und deine Einstellungen bleiben, und deine Chats bleiben auf dem Server.",
 "Erase and sign out?": "Löschen und abmelden?",
 "Erase and sign out": "Löschen und abmelden",
-"Encryption keys that aren't backed up are gone for good: without another signed-in device or a recovery key, your older encrypted messages can't be read again. This can't be undone.": "Schlüssel, die nicht gesichert sind, sind endgültig weg: Ohne ein anderes angemeldetes Gerät oder einen Wiederherstellungsschlüssel kannst du deine älteren verschlüsselten Nachrichten nicht mehr lesen. Das lässt sich nicht rückgängig machen.",
 "Signing out and erasing…": "Abmelden und löschen…",
 "Erased from this phone": "Von diesem Smartphone gelöscht",
 "Your chats and keys are gone from this phone, but the server didn't confirm the sign-out. This phone may still be listed as a signed-in device of your account. You can sign it out from another device, or here after signing in again, under Devices.": "Deine Chats und Schlüssel sind von diesem Smartphone gelöscht, aber der Server hat die Abmeldung nicht bestätigt. Dieses Smartphone steht vielleicht noch in der Liste der angemeldeten Geräte deines Kontos. Du kannst es von einem anderen Gerät aus abmelden oder hier nach dem erneuten Anmelden unter Geräte.",
@@ -854,5 +854,11 @@
 "{who} changed their name to {name}": "{who} hat den Namen in {name} geändert",
 "{who} removed their display name": "{who} hat den Anzeigenamen entfernt",
 "{who} set their name to {name}": "{who} hat den Namen {name} festgelegt",
-"{who} updated their profile": "{who} hat das Profil aktualisiert"
+"{who} updated their profile": "{who} hat das Profil aktualisiert",
+"The PIN can't be recovered, because it encrypts your saved sign-in. ChatCtrl can sign out and start over. On this phone, that erases:\n\n• your sign-in\n• your chats with their photos and files\n• the keys to your encrypted messages\n\nYour chats stay on the server, and files you saved yourself and your settings stay too. To read your old encrypted messages again you need your recovery key (or another device that is still signed in). You'll confirm with your phone's password first.": "Die PIN lässt sich nicht wiederherstellen, weil sie deine gespeicherte Anmeldung verschlüsselt. ChatCtrl kann dich abmelden und neu anfangen. Auf diesem Smartphone löscht das:\n\n• deine Anmeldung\n• deine Chats mit ihren Fotos und Dateien\n• die Schlüssel zu deinen verschlüsselten Nachrichten\n\nDeine Chats bleiben auf dem Server, und Dateien, die du selbst gespeichert hast, und deine Einstellungen bleiben auch. Um deine alten verschlüsselten Nachrichten wieder zu lesen, brauchst du deinen Wiederherstellungsschlüssel (oder ein anderes Gerät, das noch angemeldet ist). Du bestätigst zuerst mit dem Passwort deines Smartphones.",
+"Message keys that aren't backed up are gone for good: without your recovery key or another device that is signed in, your old encrypted messages can't be read again. This can't be undone.": "Nachrichtenschlüssel, die nicht gesichert sind, sind endgültig weg: Ohne deinen Wiederherstellungsschlüssel oder ein anderes angemeldetes Gerät kannst du deine alten verschlüsselten Nachrichten nicht mehr lesen. Das lässt sich nicht rückgängig machen.",
+"Couldn't confirm it's you": "Es ließ sich nicht bestätigen, dass du es bist",
+"This phone's keyring didn't answer, so the PIN couldn't be checked. Try again.": "Der Schlüsselbund dieses Telefons hat nicht geantwortet, daher konnte die PIN nicht geprüft werden. Versuche es erneut.",
+"This phone's keyring didn't answer, so the lock is still on. Try again.": "Der Schlüsselbund dieses Telefons hat nicht geantwortet, daher ist die Sperre noch an. Versuche es erneut.",
+"What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Was dieses Telefon zum Prüfen deiner PIN aufbewahrt hat, ist weg, daher kann keine PIN mehr geprüft werden. Deine PIN ist nicht falsch. Mit „PIN vergessen?“ fängst du neu an."
 }
