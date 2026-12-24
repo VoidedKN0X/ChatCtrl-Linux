@@ -50,7 +50,7 @@ fn highlight(text: &str, q: &str) -> String {
 pub fn open(ctx: &Rc<Ctx>) {
     let root = vbox(0);
     let name = ctx.name.borrow().clone();
-    let entry = gtk::SearchEntry::builder().placeholder_text(f("Search {name}", &[("name", &name)])).hexpand(true).build();
+    let entry = gtk::SearchEntry::builder().placeholder_text(f("Search {name}", &[("name", &name)])).hexpand(true).max_width_chars(60).build();
     let results = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(crate::ui::widgets::GUTTER).margin_end(crate::ui::widgets::GUTTER).margin_top(8).margin_bottom(12).build();
     let status = adw::StatusPage::builder()
         .icon_name("system-search-symbolic")
@@ -159,9 +159,15 @@ pub fn open(ctx: &Rc<Ctx>) {
             finished = done || pages > 60;
         }
     });
+    // Once the page is there: the switch of pages takes the focus away.
+    let e = entry.downgrade();
+    page.connect_shown(move |_| {
+        if let Some(e) = e.upgrade().filter(|e| e.text().is_empty()) {
+            e.grab_focus();
+        }
+    });
     match ctx.win.pane() {
         Some(p) => p.push(&page),
         None => ctx.win.push(&page),
     }
-    entry.grab_focus();
 }

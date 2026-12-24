@@ -182,10 +182,10 @@ impl Ctx {
 
     /// Draws every row again (after a setting or the highlight changed).
     pub fn rebind_all(&self) {
-        let n = self.store.n_items();
-        if n > 0 {
-            self.store.items_changed(0, n, n);
-        }
+        // Taken away and set again: a list keeps the row of an item it already shows, without filling it again.
+        let f = self.list.factory();
+        self.list.set_factory(gtk::ListItemFactory::NONE);
+        self.list.set_factory(f.as_ref());
     }
 
     /// Back to the live end after looking at older messages.
