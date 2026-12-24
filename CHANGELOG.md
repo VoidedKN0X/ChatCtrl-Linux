@@ -4,6 +4,10 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.19 (2026-12-24)
+
+If the phone's keyring doesn't answer when ChatCtrl starts, it no longer shows the welcome page as if you were signed out: it says so and goes on by itself when the keyring answers. "Forgot PIN?" says exactly what is erased, message keys included, and that you need your recovery key for old messages; it asks twice, after your phone's password. After wrong PINs, a wait that is over no longer starts again when you open ChatCtrl again.
+
 ## v1.0.18 (2026-12-24)
 
 a name change shows the old and the new name, and a new picture says so.

@@ -67,6 +67,12 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.19" date="2026-12-24">
+      <description>
+        <p>If the phone's keyring doesn't answer when ChatCtrl starts, it no longer shows the welcome page as if you were signed out: it says so and goes on by itself when the keyring answers. "Forgot PIN?" says exactly what is erased, message keys included, and that you need your recovery key for old messages; it asks twice, after your phone's password. After wrong PINs, a wait that is over no longer starts again when you open ChatCtrl again.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.19</url>
+    </release>
     <release version="1.0.18" date="2026-12-24">
       <description>
         <p>A name change shows the old and the new name, and a new picture says so.</p>
