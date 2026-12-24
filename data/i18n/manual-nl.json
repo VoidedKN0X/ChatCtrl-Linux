@@ -187,5 +187,16 @@
 "This account has no verification set up yet": "Voor dit account is verificatie nog niet ingesteld",
 "The verification ended before it was finished. Try again.": "De verificatie stopte voor ze klaar was. Probeer het opnieuw.",
 "This person is already verified": "Deze persoon is al geverifieerd",
-"The other device didn't start comparing emojis": "Het andere apparaat begon niet met het vergelijken van emoji's"
+"The other device didn't start comparing emojis": "Het andere apparaat begon niet met het vergelijken van emoji's",
+"Not shown: sent from an unverified device.": "Niet getoond: verzonden vanaf een niet-geverifieerd apparaat.",
+"Not shown: the sender's verified identity changed.": "Niet getoond: de geverifieerde identiteit van de afzender is gewijzigd.",
+"The sender didn't share the key for this message.": "De afzender heeft de sleutel voor dit bericht niet gedeeld.",
+"The sender doesn't share keys with unverified devices.": "De afzender deelt geen sleutels met niet-geverifieerde apparaten.",
+"Waiting for this message. It may take a moment to decrypt.": "Wachten op dit bericht. Het ontsleutelen kan even duren.",
+"You don't have access to this message: it was sent before you joined.": "Je hebt geen toegang tot dit bericht: het is verzonden voor je lid werd.",
+"{who} changed their avatar": "{who} wijzigde de eigen profielfoto",
+"{who} changed their name to {name}": "{who} wijzigde de eigen naam in {name}",
+"{who} removed their display name": "{who} verwijderde de eigen weergavenaam",
+"{who} set their name to {name}": "{who} stelde de naam {name} in",
+"{who} updated their profile": "{who} werkte het eigen profiel bij"
 }

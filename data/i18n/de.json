@@ -843,5 +843,16 @@
 "Couldn't start the reset. Nothing was erased.": "Das Zurücksetzen konnte nicht gestartet werden. Es wurde nichts gelöscht.",
 "Not everything is erased yet": "Noch nicht alles gelöscht",
 "ChatCtrl couldn't erase all of its data on this phone. It stays closed until that's done, and tries again at every start.": "ChatCtrl konnte nicht alle seine Daten auf diesem Smartphone löschen. Die App bleibt geschlossen, bis das erledigt ist, und versucht es bei jedem Start erneut.",
-"Try again": "Erneut versuchen"
+"Try again": "Erneut versuchen",
+"Not shown: sent from an unverified device.": "Nicht angezeigt: von einem nicht verifizierten Gerät gesendet.",
+"Not shown: the sender's verified identity changed.": "Nicht angezeigt: Die verifizierte Identität des Absenders hat sich geändert.",
+"The sender didn't share the key for this message.": "Der Absender hat den Schlüssel für diese Nachricht nicht geteilt.",
+"The sender doesn't share keys with unverified devices.": "Der Absender teilt keine Schlüssel mit nicht verifizierten Geräten.",
+"Waiting for this message. It may take a moment to decrypt.": "Warte auf diese Nachricht. Das Entschlüsseln kann einen Moment dauern.",
+"You don't have access to this message: it was sent before you joined.": "Du hast keinen Zugriff auf diese Nachricht: Sie wurde gesendet, bevor du beigetreten bist.",
+"{who} changed their avatar": "{who} hat den Avatar geändert",
+"{who} changed their name to {name}": "{who} hat den Namen in {name} geändert",
+"{who} removed their display name": "{who} hat den Anzeigenamen entfernt",
+"{who} set their name to {name}": "{who} hat den Namen {name} festgelegt",
+"{who} updated their profile": "{who} hat das Profil aktualisiert"
 }

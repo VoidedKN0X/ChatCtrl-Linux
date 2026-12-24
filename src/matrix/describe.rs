@@ -27,6 +27,19 @@ fn caption_or(label: &str, caption: Option<&str>) -> String {
     }
 }
 
+/// A name or picture change in words. `name`: the old and new display name when that changed.
+fn profile(who: &str, user_id: &str, name: Option<(Option<&str>, Option<&str>)>, picture: bool) -> String {
+    use crate::i18n::f;
+    match name {
+        // (Their name is already the new one: the first name they set reads better after the address.)
+        Some((None, Some(new))) => f("{who} set their name to {name}", &[("who", &user_id), ("name", &new)]),
+        Some((Some(old), None)) => f("{who} removed their display name", &[("who", &old)]),
+        Some((Some(old), Some(new))) => f("{who} changed their name to {name}", &[("who", &old), ("name", &new)]),
+        _ if picture => f("{who} changed their avatar", &[("who", &who)]),
+        _ => f("{who} updated their profile", &[("who", &who)]),
+    }
+}
+
 /// `who` is the sender's display name (for state events).
 pub fn content(c: &TimelineItemContent, who: &str) -> String {
     match c {
@@ -52,7 +65,10 @@ pub fn content(c: &TimelineItemContent, who: &str) -> String {
                 _ => crate::i18n::f("{target}'s membership changed", &[("target", &target as &dyn std::fmt::Display)]),
             }
         }
-        TimelineItemContent::ProfileChange(_) => crate::i18n::f("{who} changed their profile", &[("who", &who as &dyn std::fmt::Display)]),
+        TimelineItemContent::ProfileChange(p) => {
+            let name = p.displayname_change().map(|c| (c.old.as_deref(), c.new.as_deref()));
+            profile(who, p.user_id().as_str(), name, p.avatar_url_change().is_some())
+        }
         TimelineItemContent::OtherState(s) => match s.content() {
             AnyOtherStateEventContentChange::RoomCreate(_) => crate::i18n::f("{who} created the room", &[("who", &who as &dyn std::fmt::Display)]),
             AnyOtherStateEventContentChange::RoomEncryption(_) => crate::i18n::t("Messages here are end-to-end encrypted").into(),
@@ -65,5 +81,19 @@ pub fn content(c: &TimelineItemContent, who: &str) -> String {
         TimelineItemContent::CallInvite => crate::i18n::t("📞 Call started").into(),
         TimelineItemContent::RtcNotification { .. } => crate::i18n::t("📞 Call").into(),
         _ => crate::i18n::t("Unsupported message").into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::profile;
+
+    #[test]
+    fn name_and_picture_changes_say_what_changed() {
+        assert_eq!(profile("Robin", "@r:example.org", Some((Some("Rob"), Some("Robin"))), true), "Rob changed their name to Robin");
+        assert_eq!(profile("Robin", "@r:example.org", Some((None, Some("Robin"))), false), "@r:example.org set their name to Robin");
+        assert_eq!(profile("@r:example.org", "@r:example.org", Some((Some("Robin"), None)), false), "Robin removed their display name");
+        assert_eq!(profile("Robin", "@r:example.org", None, true), "Robin changed their avatar");
+        assert_eq!(profile("Robin", "@r:example.org", None, false), "Robin updated their profile");
     }
 }

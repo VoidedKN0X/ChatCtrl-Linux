@@ -56,7 +56,6 @@ pub fn sheet(win: &Window, session: &Arc<Session>, selected: Option<String>, on_
     }
     col.append(&make);
     let (w, s) = (win.clone(), session.clone());
-    let d0 = d.clone();
     rt::spawn_local(async move {
         let s2 = s.clone();
         let filters = rt::run(async move { s2.spaces().await.space_filters().await }).await;
@@ -92,7 +91,6 @@ pub fn sheet(win: &Window, session: &Arc<Session>, selected: Option<String>, on_
             });
             lb.append(&row);
         }
-        refit(&d0);
     });
 }
 
@@ -123,7 +121,6 @@ pub fn contents(win: &Window, session: &Arc<Session>, space: OwnedRoomId, name: 
     col.append(&lb);
     col.append(&label(t("Tap a room you're in to open it, or a space you're in to look inside. Join adds a room to your chats."), &["dim-label", "caption"]));
     let (w, s) = (win.clone(), session.clone());
-    let d0 = d.clone();
     rt::spawn_local(async move {
         let s2 = s.clone();
         let rooms = rt::run(async move {
@@ -179,7 +176,6 @@ pub fn contents(win: &Window, session: &Arc<Session>, space: OwnedRoomId, name: 
             }
             lb.append(&row);
         }
-        refit(&d0);
     });
 }
 

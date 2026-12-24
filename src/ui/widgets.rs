@@ -276,40 +276,11 @@ pub fn sheet_h(parent: &impl IsA<gtk::Widget>, title: &str, content: &impl IsA<g
     tv.add_top_bar(&hb);
     let s = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(content).build();
     tv.set_content(Some(&s));
-    let d = adw::Dialog::builder().child(&tv).content_width(480).build();
+    let d = adw::Dialog::builder().child(&tv).build();
+    // Callers go on filling `content` after this: the sheet grows with it.
+    crate::ui::sheet::follow(&d, 480);
     d.present(Some(parent));
-    // Callers go on filling `content` right after this: measure once more when they are done.
-    let d2 = d.downgrade();
-    glib::idle_add_local_once(move || {
-        if let Some(d) = d2.upgrade() {
-            refit(&d);
-        }
-    });
     (d, hb)
-}
-
-/// Makes an open sheet take its content's height again. A sheet keeps the height it measured when
-/// it opened: rows that arrive later (a list that is loaded first) would otherwise end up below the
-/// edge of the screen. Call it when such content has been added.
-pub fn refit(d: &adw::Dialog) {
-    d.set_content_height(1);
-    d.set_content_height(sheet_height(d).unwrap_or(-1));
-}
-
-/// What a sheet needs at the width it has. Its own measuring takes long texts at the width they
-/// would like, which is more than a phone's: they wrap to more lines, and the last button of the
-/// sheet was cut off.
-fn sheet_height(d: &adw::Dialog) -> Option<i32> {
-    let tv = d.child().and_downcast::<adw::ToolbarView>()?;
-    let s = tv.content().and_downcast::<gtk::ScrolledWindow>()?;
-    let window = d.root()?.width();
-    // Up to this width it is a sheet as wide as the window (libadwaita's own limit).
-    let width = if window <= 450 { window } else { window.min(d.content_width()) };
-    if width <= 0 {
-        return None;
-    }
-    let bars = tv.measure(gtk::Orientation::Vertical, width).1 - s.measure(gtk::Orientation::Vertical, width).1;
-    Some(s.child()?.measure(gtk::Orientation::Vertical, width).1 + bars.max(0))
 }
 
 /// A multi-line text field with a title and a note below (the DNS server lists, client IDs).

@@ -20,6 +20,7 @@ pub mod room;
 pub mod room_list;
 pub mod security;
 pub mod settings;
+pub mod sheet;
 pub mod spaces;
 pub mod util;
 pub mod verify;

@@ -12,7 +12,9 @@ use matrix_sdk::encryption::recovery::RecoveryState;
 use matrix_sdk::ruma::events::room::message::MessageType;
 use matrix_sdk::ruma::events::room::MediaSource;
 use matrix_sdk::ruma::events::sticker::StickerMediaSource;
+use matrix_sdk_base::crypto::types::events::UtdCause;
 use matrix_sdk_ui::timeline::{
+    EncryptedMessage,
     EventSendState, EventTimelineItem, LiveLocationState, MsgLikeKind, TimelineDetails, TimelineItemKind,
     VirtualTimelineItem,
 };
@@ -480,28 +482,46 @@ fn body(ctx: &Rc<Ctx>, ev: &EventTimelineItem, flat: bool) -> gtk::Widget {
         }
         MsgLikeKind::Poll(p) => poll::view(ctx, ev, p),
         MsgLikeKind::Redacted => italic(t("Message deleted")),
-        MsgLikeKind::UnableToDecrypt(_) => utd(ctx),
+        MsgLikeKind::UnableToDecrypt(m) => utd(ctx, m),
         MsgLikeKind::LiveLocation(l) => live_location(ctx, ev, l),
         _ => italic(t("Unsupported message")),
     }
 }
 
 fn italic(text: &str) -> gtk::Widget {
-    gtk::Label::builder().label(text).xalign(0.0).css_classes(["dim-label", "italic"]).build().upcast()
+    gtk::Label::builder().label(text).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).css_classes(["dim-label", "italic"]).build().upcast()
 }
 
-fn utd(ctx: &Rc<Ctx>) -> gtk::Widget {
+/// Why a message can't be read, in words; true: an older message the recovery key may open.
+fn utd_reason(m: &EncryptedMessage) -> (&'static str, bool) {
+    let cause = match m {
+        EncryptedMessage::MegolmV1AesSha2 { cause, .. } => *cause,
+        _ => UtdCause::Unknown,
+    };
+    match cause {
+        UtdCause::SentBeforeWeJoined => (t("You don't have access to this message: it was sent before you joined."), false),
+        UtdCause::VerificationViolation => (t("Not shown: the sender's verified identity changed."), false),
+        UtdCause::UnsignedDevice | UtdCause::UnknownDevice => (t("Not shown: sent from an unverified device."), false),
+        UtdCause::HistoricalMessageAndBackupIsDisabled | UtdCause::HistoricalMessageAndDeviceIsUnverified => (t("Enter your recovery key to read older messages."), true),
+        UtdCause::WithheldForUnverifiedOrInsecureDevice => (t("The sender doesn't share keys with unverified devices."), false),
+        UtdCause::WithheldBySender => (t("The sender didn't share the key for this message."), false),
+        UtdCause::Unknown | UtdCause::Malformed => (t("Waiting for this message. It may take a moment to decrypt."), false),
+    }
+}
+
+fn utd(ctx: &Rc<Ctx>, m: &EncryptedMessage) -> gtk::Widget {
     let b = vbox(4);
-    b.append(&italic(t("🔒 Waiting for this message")));
+    let (reason, historical) = utd_reason(m);
     let enc = ctx.session.client.encryption();
     let (text, action) = if enc.verification_state().get() == VerificationState::Unverified {
         (t("Verify this device to read this message."), t("Verify"))
-    } else if enc.recovery().state() == RecoveryState::Incomplete {
+    } else if historical || enc.recovery().state() == RecoveryState::Incomplete {
         (t("Enter your recovery key to read older messages."), t("Enter key"))
     } else {
+        b.append(&italic(&format!("🔒 {reason}")));
         return b.upcast();
     };
-    b.append(&gtk::Label::builder().label(text).wrap(true).xalign(0.0).css_classes(["caption"]).build());
+    b.append(&italic(&format!("🔒 {text}")));
     let w = ctx.win.clone();
     let s = ctx.session.clone();
     b.append(&gtk::Button::builder().label(action).css_classes(["pill", "small"]).halign(gtk::Align::Start).build());

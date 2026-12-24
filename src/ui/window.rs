@@ -360,7 +360,7 @@ impl Window {
         // A long text wraps instead of being cut off at the edge of the message, with fewer characters
         // a line when the text is large (measured wider than the screen, it would be too low for its lines).
         let chars = (34.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
-        let label = gtk::Label::builder().label(text).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
+        let label = gtk::Label::builder().label(text).wrap(text.chars().count() > chars as usize).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
         let toast = adw::Toast::new("");
         toast.set_custom_title(Some(&label));
         self.0.toasts.add_toast(toast);
@@ -511,7 +511,7 @@ impl Window {
         // CHATCTRL_ROOM=<room id>: opens that chat a few seconds after the start (test builds).
         if let Ok(room) = crate::hook!("CHATCTRL_ROOM") {
             let w = self.clone();
-            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(5), move || w.open_room_at(&room, None));
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(5), move || w.open_room(&room));
         }
         let Ok(page) = crate::hook!("CHATCTRL_PAGE") else { return };
         let Some(s) = self.session() else { return };

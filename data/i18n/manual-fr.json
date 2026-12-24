@@ -187,5 +187,16 @@
 "This account has no verification set up yet": "La vérification n'est pas encore configurée pour ce compte",
 "The verification ended before it was finished. Try again.": "La vérification s'est arrêtée avant la fin. Réessayez.",
 "This person is already verified": "Cette personne est déjà vérifiée",
-"The other device didn't start comparing emojis": "L'autre appareil n'a pas commencé la comparaison des emojis"
+"The other device didn't start comparing emojis": "L'autre appareil n'a pas commencé la comparaison des emojis",
+"Not shown: sent from an unverified device.": "Non affiché : envoyé depuis un appareil non vérifié.",
+"Not shown: the sender's verified identity changed.": "Non affiché : l'identité vérifiée de l'expéditeur a changé.",
+"The sender didn't share the key for this message.": "L'expéditeur n'a pas partagé la clé de ce message.",
+"The sender doesn't share keys with unverified devices.": "L'expéditeur ne partage pas ses clés avec les appareils non vérifiés.",
+"Waiting for this message. It may take a moment to decrypt.": "En attente de ce message. Le déchiffrement peut prendre un moment.",
+"You don't have access to this message: it was sent before you joined.": "Vous n'avez pas accès à ce message : il a été envoyé avant votre arrivée.",
+"{who} changed their avatar": "{who} a changé son avatar",
+"{who} changed their name to {name}": "{who} a changé son nom en {name}",
+"{who} removed their display name": "{who} a supprimé son nom affiché",
+"{who} set their name to {name}": "{who} a choisi le nom {name}",
+"{who} updated their profile": "{who} a mis à jour son profil"
 }
