@@ -32,7 +32,7 @@ pub fn display(lat: f64, lon: f64) -> String {
 }
 
 fn open_elsewhere(ctx: &Rc<Ctx>, lat: f64, lon: f64) {
-    crate::data::lock::expect_return();
+    crate::data::away::expect_return();
     let geo = format!("geo:{lat},{lon}");
     let w = ctx.win.clone();
     gtk::UriLauncher::new(&geo).launch(Some(ctx.win.widget()), gtk::gio::Cancellable::NONE, move |r| {

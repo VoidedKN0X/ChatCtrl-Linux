@@ -237,7 +237,7 @@ fn reset_identity(win: &Window, session: Arc<Session>) {
             let pw = gtk::PasswordEntry::builder().placeholder_text(t("Password")).show_peek_icon(true).build();
             if let Some(url) = &oauth_url {
                 d.set_body(t("Approve the reset on your server's page that just opened, then come back and tap Done."));
-                crate::data::lock::expect_return();
+                crate::data::away::expect_return();
                 util::open_uri(url.clone());
                 d.add_responses(&[("cancel", t("Cancel")), ("again", t("Open the page again")), ("ok", t("Done"))]);
             } else {

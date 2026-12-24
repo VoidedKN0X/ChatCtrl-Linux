@@ -120,7 +120,7 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box, mut devices: V
             rt::spawn_local(async move {
                 match rt::run(async move { account_page(&client, None).await }).await {
                     Some(u) => {
-                        crate::data::lock::expect_return();
+                        crate::data::away::expect_return();
                         util::open_uri(u);
                     }
                     None => w.toast(t("Your server has no account page")),
@@ -271,7 +271,7 @@ fn sign_out(win: &Window, session: &Arc<Session>, content: &gtk::Box, ids: Vec<O
                     let page = rt::run(async move { account_page(&client, first.as_deref()).await }).await;
                     match page {
                         Some(u) => {
-                            crate::data::lock::expect_return();
+                            crate::data::away::expect_return();
                             util::open_uri(u);
                         }
                         None => w.toast(t("This server needs a sign-in method ChatCtrl can't do here")),

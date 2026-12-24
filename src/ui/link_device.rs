@@ -197,7 +197,7 @@ pub fn show(win: &Window, holder: &gtk::Box, step: Step) {
         Step::Approve(url, cont) => {
             b.append(&para(t("Approve the new device"), &["title-2"]));
             b.append(&para(t("Open your account page, check that the code there matches the one on the new device and approve it. Then come back and tap I've approved it."), &["dim-label"]));
-            crate::data::lock::expect_return();
+            crate::data::away::expect_return();
             util::open_uri(url.clone());
             let u2 = url.clone();
             b.append(&pill(t("Open account page"), false, move |_| util::open_uri(u2.clone())));

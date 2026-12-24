@@ -230,7 +230,7 @@ pub fn open(win: &crate::ui::window::Window, client: &Client, source: MediaSourc
         let dir = open_dir().join(uuid::Uuid::new_v4().to_string());
         match rt::run(download_to(client, source, dir, name)).await {
             Ok(path) => {
-                crate::data::lock::expect_return();
+                crate::data::away::expect_return();
                 gtk::FileLauncher::new(Some(&gio::File::for_path(&path))).launch(Some(w.widget()), gio::Cancellable::NONE, {
                     let w = w.clone();
                     move |r| {

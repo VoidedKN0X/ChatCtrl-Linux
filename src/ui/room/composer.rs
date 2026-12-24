@@ -538,7 +538,7 @@ impl Composer {
                 dialog.set_initial_folder(Some(&gio::File::for_path(pics)));
             }
         }
-        crate::data::lock::expect_return();
+        crate::data::away::expect_return();
         let me = self.clone();
         dialog.open_multiple(Some(ctx.win.widget()), gio::Cancellable::NONE, move |r| {
             let Ok(files) = r else { return };

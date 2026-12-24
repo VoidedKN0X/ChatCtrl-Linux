@@ -247,9 +247,13 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
             });
         }
         g.add(&fp);
-        g.add(&choice_row(t("Lock again"), LOCK_TIMEOUTS.iter().map(|s| (*s, timeout_label(*s).to_string())).collect(), Some(pr.lock_timeout), Some("alarm-symbolic"), |v| {
+        let again = choice_row(t("Lock again"), LOCK_TIMEOUTS.iter().map(|s| (*s, timeout_label(*s).to_string())).collect(), Some(pr.lock_timeout), Some("alarm-symbolic"), |v| {
             prefs::update(|p| p.lock_timeout = v);
-        }));
+        });
+        again.set_use_subtitle(true);
+        // The row fills its subtitle only when the choice changes.
+        again.set_subtitle(timeout_label(pr.lock_timeout));
+        g.add(&again);
     }
     {
         let w = win.clone();
@@ -518,7 +522,7 @@ fn delivery_dialog(win: &Window, session: Arc<Session>, content: gtk::Box) {
 fn save_backup(win: &Window) {
     let dialog = gtk::FileDialog::builder().initial_name("chatctrl-settings.json").modal(true).build();
     let w = win.clone();
-    crate::data::lock::expect_return();
+    crate::data::away::expect_return();
     dialog.save(Some(win.widget()), gio::Cancellable::NONE, move |r| {
         let Ok(file) = r else { return };
         let json = backup::export(&prefs::load());
@@ -530,7 +534,7 @@ fn save_backup(win: &Window) {
 fn restore_backup(win: &Window, session: Arc<Session>, content: gtk::Box) {
     let dialog = gtk::FileDialog::builder().modal(true).build();
     let w = win.clone();
-    crate::data::lock::expect_return();
+    crate::data::away::expect_return();
     dialog.open(Some(win.widget()), gio::Cancellable::NONE, move |r| {
         let Ok(file) = r else { return };
         let text = file.path().and_then(|p| {

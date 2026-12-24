@@ -52,7 +52,10 @@ pub async fn discover(address: String) -> Result<PendingLogin> {
         Ok(c) => c,
         Err(e) => {
             paths.delete_all();
-            return Err(e.context(format!("{address} could not be reached, or doesn't support sliding sync")));
+            // As it is: the error says itself whether the server is out of reach, isn't a Matrix server
+            // or lacks sliding sync, and util::humanize tells them apart by that.
+            tracing::warn!("no sign-in there: {}", crate::ui::util::redact_secrets(&format!("{e:#}")));
+            return Err(e);
         }
     };
     let oauth_meta = client.oauth().server_metadata().await.ok();

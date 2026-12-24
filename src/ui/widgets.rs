@@ -303,7 +303,7 @@ pub fn text_of(tv: &gtk::TextView) -> String {
 
 /// Opens a link in the browser (doesn't count as leaving for the app lock).
 pub fn open_uri(parent: &impl IsA<gtk::Window>, uri: &str) {
-    crate::data::lock::expect_return();
+    crate::data::away::expect_return();
     gtk::UriLauncher::new(uri).launch(Some(parent), gtk::gio::Cancellable::NONE, |_| {});
 }
 
@@ -366,6 +366,7 @@ pub fn text_input(parent: &impl IsA<gtk::Widget>, title: &str, initial: &str, la
         text = Rc::new(move || text_of(&tv));
     } else {
         let e = gtk::Entry::builder().text(initial).activates_default(true).build();
+        e.update_property(&[gtk::accessible::Property::Label(title)]);
         if let Some(l) = label_text {
             e.set_placeholder_text(Some(l));
         }

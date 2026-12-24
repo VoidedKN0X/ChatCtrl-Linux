@@ -565,7 +565,9 @@ fn security_banner(win: &Window, session: &Arc<Session>, into: &gtk::Box) {
 fn row_widget(row: &RoomRow, client: &matrix_sdk::Client, win: &Window, session: &Arc<Session>) -> gtk::Widget {
     let root = hbox(12);
     root.add_css_class("room-row");
-    if win.current_room().as_deref() == Some(row.id.as_str()) {
+    // The open chat is marked in the two-pane window only: on a phone the mark would still be there
+    // after going back to the list.
+    if win.pane().is_some() && win.current_room().as_deref() == Some(row.id.as_str()) {
         root.add_css_class("selected");
     }
     let av = adw::Avatar::new(48, Some(&row.name), true);
@@ -619,16 +621,19 @@ fn row_widget(row: &RoomRow, client: &matrix_sdk::Client, win: &Window, session:
         let buttons = hbox(8);
         buttons.set_halign(gtk::Align::End);
         let (r1, w1) = (row.room.clone(), win.clone());
-        buttons.append(&pill(t("Decline"), false, move |_| {
+        let decline = pill(t("Decline"), false, move |_| {
             let (r, w) = (r1.clone(), w1.clone());
             rt::spawn_local(async move {
                 if let Err(e) = rt::run(async move { r.leave().await }).await {
                     w.toast(&util::humanize(&e.into()));
                 }
             });
-        }));
+        });
+        // The small padding: large text in German wouldn't fit next to each other otherwise.
+        decline.add_css_class("small");
+        buttons.append(&decline);
         let (r2, w2) = (row.room.clone(), win.clone());
-        buttons.append(&pill(t("Accept"), true, move |_| {
+        let accept = pill(t("Accept"), true, move |_| {
             let (r, w) = (r2.clone(), w2.clone());
             rt::spawn_local(async move {
                 let id = r.room_id().to_string();
@@ -637,7 +642,9 @@ fn row_widget(row: &RoomRow, client: &matrix_sdk::Client, win: &Window, session:
                     Err(e) => w.toast(&util::humanize(&e.into())),
                 }
             });
-        }));
+        });
+        accept.add_css_class("small");
+        buttons.append(&accept);
         text.append(&buttons);
     }
     root.append(&text);
@@ -747,6 +754,8 @@ struct Hero {
     line: gtk::Label,
     shown: std::rc::Rc<std::cell::Cell<f64>>,
     last: std::rc::Rc<std::cell::Cell<(usize, usize)>>,
+    /// Which fill is the newest.
+    run: std::rc::Rc<std::cell::Cell<u32>>,
 }
 
 impl Hero {
@@ -780,7 +789,7 @@ impl Hero {
                 a.queue_draw();
             }
         });
-        Hero { root, area, value, line, shown, last: std::rc::Rc::new(std::cell::Cell::new((usize::MAX, 0))) }
+        Hero { root, area, value, line, shown, last: std::rc::Rc::new(std::cell::Cell::new((usize::MAX, 0))), run: Default::default() }
     }
 
     fn set(&self, unread: usize, chats: usize) {
@@ -794,7 +803,22 @@ impl Hero {
         let from = self.shown.get();
         let (shown, area) = (self.shown.clone(), self.area.clone());
         let begin = std::time::Instant::now();
+        // GTK runs the newest callback first: without this an older fill that is still there writes
+        // its share over the new one (the ring stayed dark right after signing in).
+        let run = self.run.clone();
+        run.set(run.get().wrapping_add(1));
+        let mine = run.get();
+        // Out of sight it takes its value at once: a tick callback on a hidden widget keeps the frame
+        // clock running without ever being called.
+        if !self.area.is_mapped() {
+            self.shown.set(target);
+            self.area.queue_draw();
+            return;
+        }
         self.area.add_tick_callback(move |_, _| {
+            if run.get() != mine {
+                return glib::ControlFlow::Break;
+            }
             let p = (begin.elapsed().as_secs_f64() / 0.9).min(1.0);
             let eased = 1.0 - (1.0 - p).powi(3);
             shown.set(from + (target - from) * eased);

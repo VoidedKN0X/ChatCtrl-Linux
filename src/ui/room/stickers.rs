@@ -122,7 +122,7 @@ fn add_from_file(ctx: &Rc<Ctx>, reload: Rc<dyn Fn()>) {
     f.add_mime_type("image/*");
     filters.append(&f);
     dialog.set_filters(Some(&filters));
-    crate::data::lock::expect_return();
+    crate::data::away::expect_return();
     let c = ctx.clone();
     dialog.open(Some(ctx.win.widget()), gio::Cancellable::NONE, move |r| {
         let Ok(file) = r else { return };

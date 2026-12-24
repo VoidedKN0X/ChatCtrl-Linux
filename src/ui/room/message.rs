@@ -148,12 +148,12 @@ pub fn open_link(ctx: &Rc<Ctx>, uri: &str, markup_text: &str) {
         let u = uri.to_string();
         let w = ctx.win.clone();
         confirm(ctx.win.widget(), t("Open this link?"), &f("The link says \"{shown}\" but really goes to:\n\n{url}", &[("shown", &shown), ("url", &uri)]), t("Open"), false, move || {
-            crate::data::lock::expect_return();
+            crate::data::away::expect_return();
             open_uri(w.widget(), &u);
         });
         return;
     }
-    crate::data::lock::expect_return();
+    crate::data::away::expect_return();
     open_uri(ctx.win.widget(), uri);
 }
 

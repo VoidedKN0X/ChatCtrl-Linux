@@ -92,7 +92,7 @@ impl Window {
                 w.set_visible(false);
                 #[cfg(feature = "calls")]
                 crate::ui::call::window_active();
-                lock::left_app();
+                crate::data::away::left();
                 if let Some(s) = Window::current().and_then(|w| w.session()) {
                     crate::notify::push::window_hidden(&s);
                 }
@@ -121,9 +121,7 @@ impl Window {
                 #[cfg(feature = "calls")]
                 crate::ui::call::window_active();
                 if !w.is_active() {
-                    if lock::enabled() && !lock::is_locked() {
-                        lock::left_app();
-                    }
+                    crate::data::away::left();
                 } else {
                     if let Some(s) = me.session() {
                         if crate::notify::push::status() == crate::notify::push::Status::Active {
@@ -133,6 +131,7 @@ impl Window {
                     if lock::needs_unlock() {
                         me.show_lock();
                     }
+                    crate::data::away::here();
                 }
             });
         }

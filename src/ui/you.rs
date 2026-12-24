@@ -26,7 +26,7 @@ pub fn pick_picture(win: &Window, on: impl Fn(Vec<u8>, String) + 'static) {
     f.add_mime_type("image/*");
     filters.append(&f);
     dialog.set_filters(Some(&filters));
-    crate::data::lock::expect_return();
+    crate::data::away::expect_return();
     dialog.open(Some(win.widget()), gio::Cancellable::NONE, move |r| {
         let Ok(file) = r else { return };
         let Some(path) = file.path() else { return };
@@ -190,7 +190,7 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
             if let Some(u) = url {
                 m.set_visible(true);
                 m.connect_activated(move |_| {
-                    crate::data::lock::expect_return();
+                    crate::data::away::expect_return();
                     util::open_uri(u.clone());
                 });
             }

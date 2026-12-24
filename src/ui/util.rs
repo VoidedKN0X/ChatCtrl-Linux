@@ -124,7 +124,16 @@ pub fn redact_secrets(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::redact_secrets;
+    use super::{humanize, redact_secrets};
+
+    #[test]
+    fn says_why_a_server_cannot_be_used() {
+        let say = |chain: &str| humanize(&anyhow::anyhow!("{chain}"));
+        // What the SDK says when nothing answers, for something else than Matrix, and for an old server.
+        assert_eq!(say("error sending request for url (http://127.0.0.1:9998/_matrix/client/versions): client error (Connect): tcp connect error: Connection refused (os error 111)"), "Couldn't reach the server. Check the address and your connection.");
+        assert_eq!(say("Error looking up the .well-known endpoint on auto-discovery: [404 / M_NOT_FOUND]"), "Couldn't find a Matrix server at that address. Try the full URL, like https://matrix.example.com.");
+        assert_eq!(say("`/versions` contains neither `org.matrix.simplified_msc3575` nor `org.matrix.simplified_msc3575.stable` in its `unstable_features`, or they are not set to true."), "Your server needs Simplified Sliding Sync (built into Synapse 1.114+).");
+    }
 
     #[test]
     fn redacts_credentials() {

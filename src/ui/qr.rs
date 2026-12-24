@@ -198,7 +198,7 @@ pub fn scan(win: &Window, title: &str, hint: &str, on_result: impl Fn(Vec<u8>) +
             f.add_mime_type("image/*");
             filters.append(&f);
             dialog.set_filters(Some(&filters));
-            crate::data::lock::expect_return();
+            crate::data::away::expect_return();
             let (w2, done) = (w.clone(), done.clone());
             dialog.open(Some(w.widget()), gio::Cancellable::NONE, move |r| {
                 let Ok(file) = r else { return };
@@ -231,7 +231,7 @@ pub fn scan(win: &Window, title: &str, hint: &str, on_result: impl Fn(Vec<u8>) +
                 w.toast(t("Couldn't open the camera"));
                 return;
             };
-            crate::data::lock::expect_return();
+            crate::data::away::expect_return();
             b.set_sensitive(false);
             let (w, done, p, b) = (w.clone(), done.clone(), p.clone(), b.clone());
             crate::rt::spawn_local(async move {
