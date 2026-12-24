@@ -54,8 +54,8 @@ impl Window {
             .default_height(800)
             .width_request(360)
             .height_request(294)
-            .content(&toasts)
             .build();
+        crate::ui::cover::install(&win, &toasts);
         // No text field takes the focus by itself (that pops up the phone's keyboard when a page
         // or tab opens): only after you touch the window or use its keys.
         {
@@ -312,6 +312,10 @@ impl Window {
     }
 
     pub fn present(&self) {
+        // Locked before it's on the screen again, not once it is.
+        if lock::enabled() && lock::needs_unlock() {
+            self.show_lock();
+        }
         self.0.win.present();
     }
 
@@ -584,8 +588,13 @@ impl Window {
         if crate::ui::call::is_active() {
             crate::ui::call::hang_up();
         }
+        // From "Forgot PIN?": what was open under the lock goes, and this shows instead of the lock.
+        while let Some(d) = self.0.win.visible_dialog() {
+            d.force_close();
+        }
         self.set_pane(None);
         self.show_only("ChatCtrl", &util::loading_page(t("Signing out and erasing…")));
+        crate::ui::cover::hide(&self.0.win);
         self.0.closed_by_lock.set(false);
         let resumed = reset::pending();
         let this = self.clone();
@@ -604,8 +613,12 @@ impl Window {
                 }
                 Err(e) => {
                     tracing::warn!("reset: {e:#}");
-                    this.show_lock();
-                    this.toast(t("Couldn't start the reset. Nothing was erased."));
+                    if lock::enabled() {
+                        crate::ui::lock::say_next(t("Couldn't start the reset. Nothing was erased."));
+                        this.show_lock();
+                    } else {
+                        this.toast(t("Couldn't start the reset. Nothing was erased."));
+                    }
                 }
             }
         });
@@ -631,7 +644,7 @@ impl Window {
         if !lock::enabled() || reset::pending() {
             return;
         }
-        if self.0.nav.visible_page().and_then(|p| p.tag()).as_deref() == Some("lock") {
+        if crate::ui::cover::shown(&self.0.win) {
             return;
         }
         lock::lock();

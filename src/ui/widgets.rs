@@ -161,6 +161,36 @@ pub fn set_quietly(r: &adw::SwitchRow, on: bool) {
     r.set_widget_name("");
 }
 
+/// The list of a choice row: long values over more lines instead of cut off.
+fn wrap_list(r: &adw::ComboRow) {
+    let text = |item: &gtk::ListItem| item.item().and_downcast::<gtk::StringObject>().map(|s| s.string()).unwrap_or_default();
+    let list = gtk::SignalListItemFactory::new();
+    list.connect_setup(|_, i| {
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        b.append(&gtk::Label::builder().wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).xalign(0.0).hexpand(true).max_width_chars(22).build());
+        b.append(&gtk::Image::from_icon_name("object-select-symbolic"));
+        if let Some(i) = i.downcast_ref::<gtk::ListItem>() {
+            i.set_child(Some(&b));
+            i.connect_selected_notify(|i| {
+                if let Some(c) = i.child().and_then(|b| b.last_child()) {
+                    c.set_opacity(if i.is_selected() { 1.0 } else { 0.0 });
+                }
+            });
+        }
+    });
+    list.connect_bind(move |_, i| {
+        let Some(i) = i.downcast_ref::<gtk::ListItem>() else { return };
+        let Some(b) = i.child() else { return };
+        if let Some(l) = b.first_child().and_downcast::<gtk::Label>() {
+            l.set_label(&text(i));
+        }
+        if let Some(c) = b.last_child() {
+            c.set_opacity(if i.is_selected() { 1.0 } else { 0.0 });
+        }
+    });
+    r.set_list_factory(Some(&list));
+}
+
 /// A choice from a list (GroupChoice): shows the current one, picks from a popover list.
 pub fn choice_row<T: Clone + PartialEq + 'static>(title: &str, options: Vec<(T, String)>, selected: Option<T>, icon_name: Option<&str>, on: impl Fn(T) + 'static) -> adw::ComboRow {
     let names: Vec<&str> = options.iter().map(|(_, n)| n.as_str()).collect();
@@ -170,6 +200,7 @@ pub fn choice_row<T: Clone + PartialEq + 'static>(title: &str, options: Vec<(T, 
     if let Some(n) = icon_name {
         r.add_prefix(&row_tile(n));
     }
+    wrap_list(&r);
     let idx = selected.and_then(|s| options.iter().position(|(v, _)| *v == s)).unwrap_or(gtk::INVALID_LIST_POSITION as usize);
     r.set_selected(idx as u32);
     r.connect_selected_notify(move |r| {

@@ -192,17 +192,22 @@ fn refused(r: PinResult) -> &'static str {
     }
 }
 
+thread_local! {
+    static NEXT: Cell<Option<&'static str>> = const { Cell::new(None) };
+}
+
+/// What the next lock screen says at first: a message in the app wouldn't be seen under it.
+pub fn say_next(text: &'static str) {
+    NEXT.with(|n| n.set(Some(text)));
+}
+
 /// The lock screen over the whole window, until the PIN or a fingerprint unlocks it.
 pub fn lock_screen(win: &Window) {
-    let page_cell: Rc<RefCell<Option<adw::NavigationPage>>> = Rc::new(RefCell::new(None));
     let done = {
-        let (w, pc) = (win.clone(), page_cell.clone());
+        let w = win.clone();
         Rc::new(move || {
             lock::unlocked();
-            let page = pc.borrow().clone();
-            if let Some(p) = page {
-                close_page(w.nav(), &p);
-            }
+            crate::ui::cover::hide(w.widget());
             w.unlocked();
         })
     };
@@ -250,14 +255,19 @@ pub fn lock_screen(win: &Window) {
     let p = pad(t("Unlock ChatCtrl"), submit, fingerprint.clone());
     pad_cell.replace(Some(p.clone()));
     p.set_message(if crate::data::prefs::load().app_lock_fingerprint && lock::pin_required() { t("Enter your PIN. It's needed after a restart and every 72 hours.") } else { t("Enter your PIN") }, false);
-    let w = win.clone();
-    p.bottom.append(&flat(t("Forgot PIN?"), move |_| forgot(&w)));
+    let (w, p2) = (win.clone(), Rc::downgrade(&p));
+    p.bottom.append(&flat(t("Forgot PIN?"), move |_| {
+        if let Some(p) = p2.upgrade() {
+            forgot(&w, &p);
+        }
+    }));
     if lock::lockout_remaining() > 0 {
         lockout_ticker(&p);
     }
-    let page = adw::NavigationPage::builder().title(t("Locked")).tag("lock").child(&scrolled(&p.root)).can_pop(false).build();
-    page_cell.replace(Some(page.clone()));
-    win.nav().push(&page);
+    if let Some(text) = NEXT.with(|n| n.take()) {
+        p.set_message(text, true);
+    }
+    crate::ui::cover::show(win.widget(), &scrolled(&p.root));
     p.root.grab_focus();
     if let Some(fp) = fingerprint {
         glib::idle_add_local_once(move || fp());
@@ -265,22 +275,22 @@ pub fn lock_screen(win: &Window) {
 }
 
 /// "Forgot PIN?": signs out and erases what ChatCtrl keeps on this phone, after asking twice.
-fn forgot(win: &Window) {
-    let w = win.clone();
-    confirm(win.widget(), t("Forgot your PIN?"), t("The PIN can't be recovered, because it encrypts your saved sign-in. ChatCtrl can sign out and start over. On this phone, that erases:\n\n• your sign-in\n• your chats with their photos and files\n• the keys to your encrypted messages\n\nYour chats stay on the server, and files you saved yourself and your settings stay too. To read your old encrypted messages again you need your recovery key (or another device that is still signed in). You'll confirm with your phone's password first."), t("Continue"), true, move || {
-        let w2 = w.clone();
-        confirm(w.widget(), t("Erase and sign out?"), t("Message keys that aren't backed up are gone for good: without your recovery key or another device that is signed in, your old encrypted messages can't be read again. This can't be undone."), t("Erase and sign out"), true, move || {
-            let w3 = w2.clone();
+fn forgot(win: &Window, pad: &Rc<Pad>) {
+    let (w, pad) = (win.clone(), pad.clone());
+    crate::ui::cover::own(|| confirm(win.widget(), t("Forgot your PIN?"), t("The PIN can't be recovered, because it encrypts your saved sign-in. ChatCtrl can sign out and start over. On this phone, that erases:\n\n• your sign-in\n• your chats with their photos and files\n• the keys to your encrypted messages\n\nYour chats stay on the server, and files you saved yourself and your settings stay too. To read your old encrypted messages again you need your recovery key (or another device that is still signed in). You'll confirm with your phone's password first."), t("Continue"), true, move || {
+        let (w2, pad) = (w.clone(), pad.clone());
+        crate::ui::cover::own(|| confirm(w.widget(), t("Erase and sign out?"), t("Message keys that aren't backed up are gone for good: without your recovery key or another device that is signed in, your old encrypted messages can't be read again. This can't be undone."), t("Erase and sign out"), true, move || {
+            let (w3, pad) = (w2.clone(), pad.clone());
             rt::spawn_local(async move {
                 // Only the phone's owner may reset it: the phone's own password, through its polkit prompt.
                 if !crate::data::guard::phone_password().await {
-                    w3.toast(t("Couldn't confirm it's you"));
+                    pad.set_message(t("Couldn't confirm it's you"), true);
                     return;
                 }
                 w3.reset(w3.session());
             });
-        });
-    });
+        }));
+    }));
 }
 
 /// A PIN flow page: [steps] decides what happens with each PIN entered.
