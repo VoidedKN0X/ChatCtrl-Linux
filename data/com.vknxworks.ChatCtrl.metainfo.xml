@@ -67,6 +67,12 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.20" date="2026-12-24">
+      <description>
+        <p>With the app lock on "As soon as you leave", opening a menu or a list no longer locks ChatCtrl. Leaving the app still does. When a server can't be reached at sign-in, the message now says so. The ring with unread chats is lit right after signing in. "Decline" and "Accept" fit at large text.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.20</url>
+    </release>
     <release version="1.0.19" date="2026-12-24">
       <description>
         <p>If the phone's keyring doesn't answer when ChatCtrl starts, it no longer shows the welcome page as if you were signed out: it says so and goes on by itself when the keyring answers. "Forgot PIN?" says exactly what is erased, message keys included, and that you need your recovery key for old messages; it asks twice, after your phone's password. After wrong PINs, a wait that is over no longer starts again when you open ChatCtrl again.</p>
