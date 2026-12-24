@@ -67,6 +67,14 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.18" date="2026-12-24">
+      <description>
+        <p>A name change shows the old and the new name, and a new picture says so.</p>
+        <p>A message that can't be read says why: sent before you joined, key not shared by the sender, or an unverified device. For older messages you can enter your recovery key right there.</p>
+        <p>Panels that are filled after opening, such as Spaces, now show all their rows.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.18</url>
+    </release>
     <release version="1.0.17" date="2026-12-23">
       <description>
         <p>"Forgot PIN?" now says what it erases, asks twice, and takes the app lock off only after your chats and keys are gone from this phone. If it is interrupted, ChatCtrl finishes it at the next start. It also works when your server can't be reached, and then says what may be left there. Some settings and messages no longer get cut off with large text.</p>

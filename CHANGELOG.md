@@ -4,6 +4,12 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.18 (2026-12-24)
+
+a name change shows the old and the new name, and a new picture says so.
+**New:** a message that can't be read says why: sent before you joined, key not shared by the sender, or an unverified device. For older messages you can enter your recovery key right there.
+**Fixed:** panels that are filled after opening, such as Spaces, now show all their rows.
+
 ## v1.0.17 (2026-12-23)
 
 "Forgot PIN?" now says what it erases, asks twice, and takes the app lock off only after your chats and keys are gone from this phone. If it is interrupted, ChatCtrl finishes it at the next start. It also works when your server can't be reached, and then says what may be left there. Some settings and messages no longer get cut off with large text.
