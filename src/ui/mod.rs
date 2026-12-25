@@ -10,6 +10,7 @@ pub mod link_device;
 pub mod links;
 pub mod location;
 pub mod cover;
+pub mod covered;
 pub mod lock;
 pub mod markup;
 pub mod media;

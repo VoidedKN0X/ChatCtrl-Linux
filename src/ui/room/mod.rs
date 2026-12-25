@@ -241,7 +241,7 @@ impl Ctx {
 
     /// Marks the chat read (privately when "Private read receipts" is on).
     pub fn mark_read(&self) {
-        if self.focused.get() || !self.win.widget().is_active() {
+        if self.focused.get() || !self.win.widget().is_active() || crate::data::lock::is_locked() {
             return;
         }
         let Some(t) = self.timeline() else { return };
@@ -788,6 +788,15 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
                 c.save_draft();
             }
             ctx.mark_read();
+        });
+    }
+    {
+        // What came in under the lock is read once it is seen.
+        let ctx = Rc::downgrade(&ctx);
+        crate::ui::covered::watch(&page, || {}, move || {
+            if let Some(ctx) = ctx.upgrade() {
+                ctx.mark_read();
+            }
         });
     }
     {

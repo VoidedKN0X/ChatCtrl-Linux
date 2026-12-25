@@ -182,6 +182,21 @@ pub fn scan(win: &Window, title: &str, hint: &str, on_result: impl Fn(Vec<u8>) +
         })
     };
     {
+        // The lock over it: the camera stops, and films again after unlocking.
+        let (p, p2) = (pipeline.clone(), pipeline.clone());
+        crate::ui::covered::watch(
+            &page,
+            move || {
+                if let Some(pl) = p.borrow().as_ref() {
+                    let _ = pl.set_state(gst::State::Null);
+                }
+            },
+            move || {
+                if let Some(pl) = p2.borrow().as_ref() {
+                    let _ = pl.set_state(gst::State::Playing);
+                }
+            },
+        );
         let pipeline = pipeline.clone();
         page.connect_hidden(move |_| {
             if let Some(pl) = pipeline.borrow_mut().take() {

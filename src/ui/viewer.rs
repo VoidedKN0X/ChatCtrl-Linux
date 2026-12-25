@@ -179,6 +179,23 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
                 let _ = pb.set_state(gst::State::Null);
             }
         });
+        // The lock over it: paused, and on from there after unlocking.
+        let (p, p2, was) = (pipeline.clone(), pipeline.clone(), Rc::new(Cell::new(false)));
+        let was2 = was.clone();
+        crate::ui::covered::watch(
+            &page,
+            move || {
+                if let Some(pb) = p.borrow().as_ref() {
+                    was.set(pb.current_state() == gst::State::Playing);
+                    let _ = pb.set_state(gst::State::Paused);
+                }
+            },
+            move || {
+                if let Some(pb) = p2.borrow().as_ref().filter(|_| was2.take()) {
+                    let _ = pb.set_state(gst::State::Playing);
+                }
+            },
+        );
     }
     let (w, c) = (win.clone(), client.clone());
     rt::spawn_local(async move {

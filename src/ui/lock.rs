@@ -267,6 +267,8 @@ pub fn lock_screen(win: &Window) {
     if let Some(text) = NEXT.with(|n| n.take()) {
         p.set_message(text, true);
     }
+    // A voice message doesn't talk on behind the lock.
+    crate::ui::room::voice::stop();
     crate::ui::cover::show(win.widget(), &scrolled(&p.root));
     p.root.grab_focus();
     if let Some(fp) = fingerprint {
