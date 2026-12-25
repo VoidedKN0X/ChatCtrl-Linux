@@ -15,6 +15,7 @@ macro_rules! hook {
 }
 
 mod data;
+mod haptic;
 mod i18n;
 mod intact;
 mod matrix;

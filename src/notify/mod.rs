@@ -17,6 +17,8 @@ use crate::i18n::{f, t};
 use crate::matrix::{describe, session::Session};
 use crate::rt;
 
+mod feedback;
+pub mod history;
 pub mod push;
 
 #[derive(Clone, Debug)]
@@ -34,15 +36,24 @@ pub struct Note {
     pub expires_ms: u64,
 }
 
+static CLIENT: std::sync::Mutex<Option<matrix_sdk::Client>> = std::sync::Mutex::new(None);
 static NC: std::sync::Mutex<Option<Arc<NotificationClient>>> = std::sync::Mutex::new(None);
+/// One notification at a time: what notified is looked up and then remembered.
+static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static TX: std::sync::Mutex<Option<async_channel::Sender<Note>>> = std::sync::Mutex::new(None);
 
 /// A pushed event (ntfy): decrypts it with the notification client and shows it.
 pub async fn notify_pushed(room_id: OwnedRoomId, event_id: OwnedEventId) {
     let Some(nc) = NC.lock().unwrap().clone() else { return };
     let Some(tx) = TX.lock().unwrap().clone() else { return };
+    let Some(client) = CLIENT.lock().unwrap().clone() else { return };
+    let _one = ONE.lock().await;
+    if history::known(&client, &room_id, event_id.as_str()).await {
+        return;
+    }
     if let Ok(NotificationStatus::Event(item)) = nc.get_notification(&room_id, &event_id).await {
-        if let Some(note) = note_from(room_id, Some(event_id), &item) {
+        if let Some(note) = note_from(room_id.clone(), Some(event_id.clone()), &item) {
+            history::remember(&client, &room_id, event_id.as_str()).await;
             let _ = tx.send(note).await;
         }
     }
@@ -51,6 +62,7 @@ pub async fn notify_pushed(room_id: OwnedRoomId, event_id: OwnedEventId) {
 /// Signed out: the notification client, which holds the account, goes.
 pub fn stop() {
     *NC.lock().unwrap() = None;
+    *CLIENT.lock().unwrap() = None;
     *TX.lock().unwrap() = None;
 }
 
@@ -64,6 +76,7 @@ pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
         let nc = match NotificationClient::new(client.clone(), NotificationProcessSetup::SingleProcess { sync_service: sync }).await {
             Ok(nc) => {
                 let nc = Arc::new(nc);
+                *CLIENT.lock().unwrap() = Some(client.clone());
                 *NC.lock().unwrap() = Some(nc.clone());
                 nc
             }
@@ -87,18 +100,53 @@ pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
                 }
             }
         });
+        let since = history::since(&client).await;
         client
-            .register_notification_handler(move |n, room, _client| {
+            .register_notification_handler(move |n, room, client| {
                 let (nc, tx) = (nc.clone(), tx.clone());
                 async move {
-                    let event_id = match &n.event {
-                        RawAnySyncOrStrippedTimelineEvent::Sync(raw) => raw.get_field::<OwnedEventId>("event_id").ok().flatten(),
-                        _ => None,
+                    #[derive(serde::Deserialize)]
+                    struct Unsigned {
+                        age: Option<i64>,
+                    }
+                    let (event_id, ts, age) = match &n.event {
+                        RawAnySyncOrStrippedTimelineEvent::Sync(raw) => (
+                            raw.get_field::<OwnedEventId>("event_id").ok().flatten(),
+                            raw.get_field::<u64>("origin_server_ts").ok().flatten(),
+                            raw.get_field::<Unsigned>("unsigned").ok().flatten().and_then(|u| u.age).and_then(|a| u64::try_from(a).ok()),
+                        ),
+                        _ => (None, None, None),
                     };
+                    if history::is_old(since, now_ms(), ts, age) {
+                        tracing::debug!("no notification: from before the sign-in");
+                        return;
+                    }
+                    let _one = ONE.lock().await;
+                    if let Some(id) = &event_id
+                        && history::known(&client, room.room_id(), id.as_str()).await
+                    {
+                        tracing::debug!("no notification: it was shown before");
+                        return;
+                    }
                     let note = match event_id {
                         Some(id) => match nc.get_notification(room.room_id(), &id).await {
-                            Ok(NotificationStatus::Event(item)) => note_from(room.room_id().to_owned(), Some(id), &item),
-                            _ => None,
+                            Ok(NotificationStatus::Event(item)) => {
+                                history::remember(&client, room.room_id(), id.as_str()).await;
+                                note_from(room.room_id().to_owned(), Some(id), &item)
+                            }
+                            Ok(other) => {
+                                tracing::debug!("no notification: {}", match other {
+                                    NotificationStatus::EventFilteredOut => "filtered out",
+                                    NotificationStatus::EventNotFound => "not found",
+                                    NotificationStatus::EventRedacted => "redacted",
+                                    _ => "other",
+                                });
+                                None
+                            }
+                            Err(e) => {
+                                tracing::debug!("no notification: {e}");
+                                None
+                            }
                         },
                         // Invites arrive as stripped state, without an event ID.
                         None => Some(Note {
@@ -121,6 +169,7 @@ pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
     });
     rt::spawn_local(async move {
         while let Ok(n) = rx.recv().await {
+            tracing::debug!("notification, a call that rings: {}", n.ring);
             on_note(n);
         }
     });
@@ -226,40 +275,15 @@ fn notification_id(room_id: &OwnedRoomId) -> String {
 // ---- ringing through feedbackd (the phone's ringtone and vibration)
 
 thread_local! {
-    static RING_ID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+    static RING: std::cell::RefCell<Option<feedback::Signal>> = const { std::cell::RefCell::new(None) };
 }
 
-fn feedback_proxy() -> Option<gio::DBusProxy> {
-    gio::DBusProxy::for_bus_sync(
-        gio::BusType::Session,
-        gio::DBusProxyFlags::DO_NOT_LOAD_PROPERTIES,
-        None,
-        "org.sigxcpu.Feedback",
-        "/org/sigxcpu/Feedback",
-        "org.sigxcpu.Feedback",
-        gio::Cancellable::NONE,
-    )
-    .ok()
-}
-
+/// Rings like a phone call until [ring_stop], at most for as long as a call rings (90 s).
 pub fn ring_start() {
-    ring_stop();
-    let Some(p) = feedback_proxy() else { return };
-    let hints = glib::VariantDict::new(None).end();
-    // Ring for up to a minute, like a phone call.
-    let args = ("com.vknxworks.ChatCtrl", "phone-incoming-call", hints, 60i32).to_variant();
-    p.call("TriggerFeedback", Some(&args), gio::DBusCallFlags::NONE, 2000, gio::Cancellable::NONE, |r| {
-        if let Ok(v) = r {
-            if let Some((id,)) = v.get::<(u32,)>() {
-                RING_ID.with(|c| c.set(Some(id)));
-            }
-        }
-    });
+    let s = feedback::Signal::start("com.vknxworks.ChatCtrl", "phone-incoming-call", &[], 90);
+    RING.with(|r| r.replace(Some(s)));
 }
 
 pub fn ring_stop() {
-    let Some(id) = RING_ID.with(|c| c.take()) else { return };
-    if let Some(p) = feedback_proxy() {
-        p.call("EndFeedback", Some(&(id,).to_variant()), gio::DBusCallFlags::NONE, 2000, gio::Cancellable::NONE, |_| {});
-    }
+    RING.with(|r| r.take());
 }

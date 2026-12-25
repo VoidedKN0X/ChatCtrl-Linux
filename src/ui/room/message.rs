@@ -408,6 +408,7 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
     {
         let o = open_actions.clone();
         press.connect_pressed(move |g, _, _| {
+            crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
             g.set_state(gtk::EventSequenceState::Claimed);
             o();
         });

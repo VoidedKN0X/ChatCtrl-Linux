@@ -362,7 +362,7 @@ impl Window {
         self.lift_toasts();
         // A long text wraps instead of being cut off at the edge of the message, with fewer characters
         // a line when the text is large (measured wider than the screen, it would be too low for its lines).
-        let chars = (34.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
+        let chars = (30.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
         let label = gtk::Label::builder().label(text).wrap(text.chars().count() > chars as usize).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
         let toast = adw::Toast::new("");
         toast.set_custom_title(Some(&label));

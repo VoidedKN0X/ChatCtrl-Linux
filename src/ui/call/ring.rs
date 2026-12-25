@@ -61,6 +61,7 @@ fn missed(app: &adw::Application, note: &Note) {
 /// A call that asks to ring arrived.
 pub fn incoming(win: &Window, note: &Note) {
     let left = note.expires_ms.saturating_sub(now_ms()).min(MAX_RING_MS);
+    tracing::debug!("call: rings for {left} ms");
     if left == 0 {
         missed(win.app(), note);
         return;
@@ -76,6 +77,7 @@ pub fn incoming(win: &Window, note: &Note) {
     let room = win.session().and_then(|s| s.client.get_room(&note.room_id));
     if let Some(room) = &room {
         if !room.has_active_room_call() {
+            tracing::debug!("call: nobody is in it any more");
             missed(win.app(), note);
             return;
         }

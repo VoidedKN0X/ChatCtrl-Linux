@@ -658,6 +658,7 @@ fn row_widget(row: &RoomRow, client: &matrix_sdk::Client, win: &Window, session:
     {
         let (m, a) = (menu.clone(), root.clone());
         press.connect_pressed(move |g, _, _| {
+            crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
             g.set_state(gtk::EventSequenceState::Claimed);
             m(&a);
         });

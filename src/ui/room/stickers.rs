@@ -75,6 +75,7 @@ fn fill(ctx: &Rc<Ctx>, content: &gtk::Box, d: &adw::Dialog, packs: Vec<Pack>) {
                 let press = gtk::GestureLongPress::new();
                 let (ctx, d, code) = (ctx.clone(), d.clone(), s.shortcode.clone());
                 press.connect_pressed(move |_, _, _| {
+                    crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
                     let (ctx2, d, code) = (ctx.clone(), d.clone(), code.clone());
                     confirm(ctx.win.widget(), t("Remove this sticker?"), t("It's taken out of your own pack. Stickers you already sent stay visible."), t("Remove"), true, move || {
                         d.close();

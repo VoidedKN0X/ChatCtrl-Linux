@@ -156,6 +156,7 @@ pub async fn finish(p: PendingLogin) -> Result<StoredSession> {
         directory: p.paths.directory.clone(),
         sliding_sync: client::version_name(&p.client),
     };
+    crate::notify::history::signed_in(&p.client).await;
     // (You are signing in: the keyring may show its password prompt.)
     crate::data::guard::ask_again();
     session_store::save(&stored).await.map_err(|e| {

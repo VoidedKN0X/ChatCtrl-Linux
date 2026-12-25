@@ -34,7 +34,7 @@ struct Bit {
 /// Confetti (EggKind.Confetti): 90 bits thrown up from 38% of the height, falling under gravity, in the
 /// accent, a lighter tint, gold, white and coral.
 pub fn confetti(win: &Window) {
-    crate::ui::util::haptic("button-pressed");
+    crate::ui::util::haptic(crate::haptic::FIRM);
     let pal = crate::theme::palette();
     let colors = [pal.accent, pal.accent.lerp(crate::theme::Rgb(1.0, 1.0, 1.0), 0.45), crate::theme::Rgb(1.0, 0.835, 0.31), crate::theme::Rgb(1.0, 1.0, 1.0), crate::theme::Rgb(1.0, 0.54, 0.5)];
     let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) | 1;

@@ -149,9 +149,10 @@ impl Record for LockState {
 }
 
 static FILE: std::sync::LazyLock<LockFile<LockState>> = std::sync::LazyLock::new(|| {
-    // Data from before: files that every version made.
+    // Data from before: anything else in the app's own folders.
+    let others = |d: std::fs::ReadDir| d.flatten().any(|e| !e.file_name().to_string_lossy().starts_with("lock.json"));
     let (config, data) = (crate::data::prefs::config_dir(), gtk::glib::user_data_dir().join("chatctrl"));
-    let used = config.join("settings.json").symlink_metadata().is_ok() || data.join("sessions").exists();
+    let used = [&config, &data].iter().any(|d| std::fs::read_dir(d).is_ok_and(others));
     LockFile::new(data.join("lock.json"), Some(crate::data::prefs::lock_switch), used, || gtk::glib::monotonic_time() / 1000, boot_id)
 });
 
