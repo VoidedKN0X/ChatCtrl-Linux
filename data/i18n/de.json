@@ -860,5 +860,19 @@
 "Couldn't confirm it's you": "Es ließ sich nicht bestätigen, dass du es bist",
 "This phone's keyring didn't answer, so the PIN couldn't be checked. Try again.": "Der Schlüsselbund dieses Telefons hat nicht geantwortet, daher konnte die PIN nicht geprüft werden. Versuche es erneut.",
 "This phone's keyring didn't answer, so the lock is still on. Try again.": "Der Schlüsselbund dieses Telefons hat nicht geantwortet, daher ist die Sperre noch an. Versuche es erneut.",
-"What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Was dieses Telefon zum Prüfen deiner PIN aufbewahrt hat, ist weg, daher kann keine PIN mehr geprüft werden. Deine PIN ist nicht falsch. Mit „PIN vergessen?“ fängst du neu an."
+"What this phone kept to check your PIN with is gone, so no PIN can be checked. Your PIN isn't wrong. \"Forgot PIN?\" starts over.": "Was dieses Telefon zum Prüfen deiner PIN aufbewahrt hat, ist weg, daher kann keine PIN mehr geprüft werden. Deine PIN ist nicht falsch. Mit „PIN vergessen?“ fängst du neu an.",
+"Your sign-in can't be read": "Deine Anmeldung ist nicht lesbar",
+"Sign in again": "Erneut anmelden",
+"Waiting for the keyring": "Warten auf den Schlüsselbund",
+"It isn't clear whether the app lock is on, because its file couldn't be read. This phone's keyring knows, and ChatCtrl goes on by itself as soon as it answers.": "Es ist unklar, ob die App-Sperre an ist, weil ihre Datei nicht gelesen werden konnte. Der Schlüsselbund dieses Telefons weiß es, und ChatCtrl macht von selbst weiter, sobald er antwortet.",
+"Unlocked, but this couldn't be saved. Is this phone's storage full?": "Entsperrt, aber das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?",
+"Something saved couldn't be read": "Etwas Gespeichertes konnte nicht gelesen werden",
+"What couldn't be read was not deleted.": "Was nicht gelesen werden konnte, wurde nicht gelöscht.",
+"Settings: some are back to what they were at the start. Check them.": "Einstellungen: Einige sind wieder wie am Anfang. Prüfe sie.",
+"App lock: what it saved was damaged, so the lock is off now. Set a PIN again.": "App-Sperre: Was sie gespeichert hatte, war beschädigt, deshalb ist die Sperre jetzt aus. Lege wieder eine PIN fest.",
+"This phone can't open your saved sign-in right now. Nothing was deleted: your messages and keys are still here, and ChatCtrl tries again at every start. Restart the phone first. If that doesn't help, sign in again; the old sign-in stays beside the new one.": "Dieses Telefon kann deine gespeicherte Anmeldung gerade nicht öffnen. Es wurde nichts gelöscht: Deine Nachrichten und Schlüssel sind noch da, und ChatCtrl versucht es bei jedem Start erneut. Starte zuerst das Telefon neu. Hilft das nicht, melde dich erneut an; die alte Anmeldung bleibt neben der neuen.",
+"Delete it as well. Older messages may then never be readable again.": "Ebenfalls löschen. Ältere Nachrichten sind dann vielleicht nie wieder lesbar.",
+"An earlier sign-in that couldn't be read is still kept on this phone, because it may hold the only key to older messages.": "Eine frühere Anmeldung, die nicht gelesen werden konnte, ist noch auf diesem Telefon gespeichert, weil sie den einzigen Schlüssel zu älteren Nachrichten enthalten kann.",
+"An earlier sign-in that couldn't be read wasn't deleted completely. Some of it is still on this phone.": "Eine frühere Anmeldung, die nicht gelesen werden konnte, wurde nicht vollständig gelöscht. Ein Teil davon ist noch auf diesem Telefon.",
+"The earlier sign-in couldn't be kept, so the new one wasn't saved. Try again.": "Die frühere Anmeldung konnte nicht aufbewahrt werden, deshalb wurde die neue nicht gespeichert. Versuche es noch einmal."
 }

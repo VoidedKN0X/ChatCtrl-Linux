@@ -156,9 +156,11 @@ pub async fn finish(p: PendingLogin) -> Result<StoredSession> {
         directory: p.paths.directory.clone(),
         sliding_sync: client::version_name(&p.client),
     };
+    // (You are signing in: the keyring may show its password prompt.)
+    crate::data::guard::ask_again();
     session_store::save(&stored).await.map_err(|e| {
         tracing::warn!("saving the sign-in: {e:#}");
-        Said::t("The sign-in couldn't be saved in the keyring.")
+        e.downcast::<Said>().unwrap_or_else(|_| Said::t("The sign-in couldn't be saved in the keyring."))
     })?;
     Ok(stored)
 }

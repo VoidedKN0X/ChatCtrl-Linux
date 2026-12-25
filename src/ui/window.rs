@@ -383,6 +383,7 @@ impl Window {
 
     /// First thing after the window opens: restore the saved account, or start onboarding.
     pub fn start(&self) {
+        tell_unreadable(self.widget());
         if reset::pending() {
             // A "Forgot PIN?" that was cut off: finished before anything is opened or shown.
             self.reset(None);
@@ -409,14 +410,42 @@ impl Window {
                     self.show_lock();
                 }
             }
+            // The lock's key is gone from the keyring (see lock::lost), and only that opened it.
+            Loaded::Sealed if !lock::enabled() => self.show_damaged(),
             Loaded::Sealed => {
+                // It was sealed because notifications were off. Settings that couldn't be read say they are
+                // on, and the sign-in would be saved without the PIN: they stay off until you turn them on.
+                if !session_store::seal_policy() && lock::enabled() && !crate::data::prefs::complete() {
+                    crate::data::prefs::update(|p| p.notifications = false);
+                }
                 self.0.closed_by_lock.set(true);
                 self.show_lock();
             }
             #[cfg(feature = "testhooks")]
             Loaded::None if crate::test_mode() && crate::hook!("CHATCTRL_TEST_LOGIN").is_ok() => self.test_login(),
             Loaded::None => self.show_onboarding(),
+            Loaded::Damaged => self.show_damaged(),
         }
+    }
+
+    /// A sign-in is saved, but it can't be read. Signing in again puts it aside (session_store).
+    fn show_damaged(&self) {
+        let again = gtk::Button::builder().label(t("Try again")).css_classes(["pill", "suggested-action"]).build();
+        let this = self.clone();
+        again.connect_clicked(move |_| this.start());
+        let anew = gtk::Button::builder().label(t("Sign in again")).css_classes(["pill"]).build();
+        let this = self.clone();
+        anew.connect_clicked(move |_| this.show_onboarding());
+        let buttons = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(12).halign(gtk::Align::Center).build();
+        buttons.append(&again);
+        buttons.append(&anew);
+        let page = adw::StatusPage::builder()
+            .icon_name("system-lock-screen-symbolic")
+            .title(t("Your sign-in can't be read"))
+            .description(t("This phone can't open your saved sign-in right now. Nothing was deleted: your messages and keys are still here, and ChatCtrl tries again at every start. Restart the phone first. If that doesn't help, sign in again; the old sign-in stays beside the new one."))
+            .child(&buttons)
+            .build();
+        self.show_only("ChatCtrl", &page);
     }
 
     /// The keyring doesn't answer, so whether you're signed in isn't known: never the welcome page
@@ -695,4 +724,12 @@ impl Window {
             self.run_after_unlock();
         }
     }
+}
+
+/// Says once what of the app's own files couldn't be read.
+pub fn tell_unreadable(win: &impl IsA<gtk::Widget>) {
+    crate::ui::unreadable::tell(win, &[
+        (crate::data::prefs::config_dir().join("settings.json"), t("Settings: some are back to what they were at the start. Check them.")),
+        (crate::data::lock::lost_file(), t("App lock: what it saved was damaged, so the lock is off now. Set a PIN again.")),
+    ]);
 }

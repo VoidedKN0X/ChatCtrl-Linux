@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-3.0-only
+use super::*;
+use crate::data::lock;
+use std::collections::BTreeMap;
+
+/// The keyring of the tests, and the kind that can't be written (a keyring that refuses).
+static RING: Mutex<(BTreeMap<String, Vec<u8>>, &'static str)> = Mutex::new((BTreeMap::new(), ""));
+/// The keyring and the lock's key are one for all: one test at a time.
+static ONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+pub async fn ask(kind: &str, what: Secret) -> Result<Option<Vec<u8>>> {
+    let mut r = RING.lock().unwrap();
+    let refused = !r.1.is_empty() && kind.starts_with(r.1);
+    match what {
+        Secret::Get => return Ok(r.0.get(kind).cloned()),
+        _ if refused => anyhow::bail!("refused"),
+        Secret::Put { value, .. } => drop(r.0.insert(kind.into(), value)),
+        Secret::PutNew { value, .. } => drop(r.0.entry(kind.into()).or_insert(value)),
+        Secret::Delete => drop(r.0.remove(kind)),
+    }
+    Ok(None)
+}
+
+fn who(name: &str) -> StoredSession {
+    serde_json::from_value(serde_json::json!({
+        "auth": { "Matrix": { "user_id": format!("@{name}:example.org"), "device_id": "TEST", "access_token": "t" } },
+        "homeserver_url": "https://example.org", "db_passphrase": format!("key of {name}"), "directory": name,
+    }))
+    .unwrap()
+}
+/// The app, started anew, with this in the keyring.
+fn start(raw: &[u8]) {
+    *RING.lock().unwrap() = (BTreeMap::from([(NOW.to_string(), raw.to_vec())]), "");
+    *KNOWN.lock().unwrap() = None;
+    lock::set_key(None);
+}
+fn ring(kind: &str) -> Option<Vec<u8>> {
+    RING.lock().unwrap().0.get(kind).cloned()
+}
+async fn name() -> Option<String> {
+    match load().await.unwrap() {
+        Loaded::Session(s) => Some(s.directory),
+        _ => None,
+    }
+}
+
+#[tokio::test]
+async fn an_unreadable_sign_in_stays_beside_the_new_one() {
+    let _one = ONE.lock().await;
+    let sealed = {
+        lock::set_key(Some([1; 32]));
+        lock::seal(&serde_json::to_string(&who("alice")).unwrap()).unwrap().into_bytes()
+    };
+    for (old, key) in [
+        (b"{\"auth\":{\"Mat".to_vec(), None),
+        (vec![0xff, 0, 1], None),
+        (Vec::new(), None),
+        (sealed.clone(), None),           // the lock is gone, and its key
+        (sealed.clone(), Some([2; 32])), // the lock has another key
+    ] {
+        start(&old);
+        lock::set_key(key);
+        assert!(name().await.is_none());
+        write(&who("bob"), false).await.unwrap();
+        assert_eq!((name().await.unwrap().as_str(), ring(ASIDE)), ("bob", Some(old.clone())));
+        // New tokens of the same sign-in put nothing aside, and the old one stays.
+        write(&who("bob"), false).await.unwrap();
+        assert_eq!((ring(ASIDE), RING.lock().unwrap().0.len()), (Some(old.clone()), 2));
+        // Another one later: the first stays, and so does the second. The same one again is kept once.
+        for _ in 0..2 {
+            RING.lock().unwrap().0.insert(NOW.into(), b"rubbish".to_vec());
+            write(&who("carol"), false).await.unwrap();
+            assert_eq!((ring(ASIDE), ring(&aside(2)), ring(&aside(3))), (Some(old.clone()), Some(b"rubbish".to_vec()), None));
+        }
+        clear().await.unwrap();
+        assert!(has_unreadable().await.unwrap() && ring(NOW).is_none());
+        clear_unreadable().await.unwrap();
+        assert!(!has_unreadable().await.unwrap() && RING.lock().unwrap().0.is_empty());
+    }
+    lock::set_key(None);
+}
+
+#[tokio::test]
+async fn what_cannot_be_put_aside_is_not_replaced() {
+    let _one = ONE.lock().await;
+    start(b"rubbish");
+    RING.lock().unwrap().1 = ASIDE;
+    let e = write(&who("bob"), false).await.unwrap_err();
+    assert!(e.is::<Said>());
+    assert_eq!((ring(NOW), ring(ASIDE)), (Some(b"rubbish".to_vec()), None));
+    // It works again: the next try keeps both.
+    RING.lock().unwrap().1 = "";
+    write(&who("bob"), false).await.unwrap();
+    assert_eq!((name().await.unwrap().as_str(), ring(ASIDE)), ("bob", Some(b"rubbish".to_vec())));
+}
+
+#[tokio::test]
+async fn sealed_with_the_lock() {
+    let _one = ONE.lock().await;
+    start(b"");
+    RING.lock().unwrap().0.clear();
+    lock::set_key(Some([1; 32]));
+    write(&who("alice"), true).await.unwrap();
+    assert_eq!(name().await.unwrap(), "alice");
+    // Locked: asks for the PIN. New tokens that arrive now are of this very sign-in: nothing is put aside.
+    lock::set_key(None);
+    assert!(matches!(load().await.unwrap(), Loaded::Sealed));
+    write(&who("alice"), false).await.unwrap();
+    assert!(!has_unreadable().await.unwrap());
+    // The PIN opened the lock with another key: not "locked" again, which would ask for the PIN for ever.
+    lock::set_key(Some([1; 32]));
+    write(&who("alice"), true).await.unwrap();
+    start(&ring(NOW).unwrap());
+    assert!(matches!(load().await.unwrap(), Loaded::Sealed));
+    lock::set_key(Some([2; 32]));
+    assert!(matches!(load().await.unwrap(), Loaded::Damaged));
+    // And the lock can't be turned off then: its key may still be needed.
+    assert!(!unseal_for_good().await);
+    lock::set_key(None);
+}
+
+#[tokio::test]
+async fn turning_the_lock_off_opens_what_was_put_aside() {
+    let _one = ONE.lock().await;
+    start(b"");
+    lock::set_key(Some([1; 32]));
+    let old = lock::seal("{\"a newer version's\":1}").unwrap().into_bytes();
+    RING.lock().unwrap().0.insert(NOW.into(), old.clone());
+    write(&who("bob"), true).await.unwrap();
+    assert_eq!(ring(ASIDE), Some(old.clone()));
+    RING.lock().unwrap().1 = ASIDE;
+    assert!(!unseal_for_good().await);
+    assert_eq!(ring(ASIDE), Some(old));
+    RING.lock().unwrap().1 = "";
+    assert!(unseal_for_good().await);
+    lock::set_key(None);
+    assert_eq!((name().await.unwrap().as_str(), ring(ASIDE).unwrap().as_slice()), ("bob", &b"{\"a newer version's\":1}"[..]));
+}

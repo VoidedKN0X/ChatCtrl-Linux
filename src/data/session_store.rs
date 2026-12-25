@@ -3,13 +3,16 @@
 //! in the desktop keyring (Secret Service: GNOME Keyring on Phosh), the Linux
 //! counterpart of the Android app's Keystore-encrypted store. One account at a time.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use anyhow::{Context, Result};
 use matrix_sdk::authentication::matrix::MatrixSession;
 use matrix_sdk::authentication::oauth::OAuthSession;
 use serde::{Deserialize, Serialize};
+
+use crate::data::guard::Secret;
+use crate::ui::util::Said;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub enum StoredAuth {
@@ -82,19 +85,40 @@ impl SessionPaths {
     }
 }
 
-fn attributes() -> HashMap<&'static str, &'static str> {
-    HashMap::from([("application", crate::app_id()), ("kind", "session")])
+/// The sign-in in use.
+const NOW: &str = "session";
+/// An earlier sign-in that couldn't be read, kept as it was: it may hold the only key to its messages. The
+/// first one keeps its name; others get "-2", "-3", ...
+const ASIDE: &str = "session-unreadable";
+const ASIDES: u32 = 9;
+
+#[cfg(not(test))]
+async fn ask(kind: &str, what: Secret) -> Result<Option<Vec<u8>>> {
+    crate::data::guard::keyring(crate::app_id(), kind, what).await.map_err(|()| anyhow::anyhow!("the keyring didn't answer"))
+}
+#[cfg(test)]
+use tests::ask;
+
+fn aside(n: u32) -> String {
+    if n == 1 { ASIDE.into() } else { format!("{ASIDE}-{n}") }
 }
 
-async fn keyring() -> Result<oo7::Keyring> {
-    crate::keyring_open().await.context("the keyring (Secret Service) is not available")
+/// What the item of the sign-in in use held when it was last read or written here (its hash): that one is
+/// known, and may be replaced.
+static KNOWN: Mutex<Option<u64>> = Mutex::new(None);
+
+fn hash(raw: &[u8]) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    raw.hash(&mut h);
+    h.finish()
 }
 
 /// Whether the saved sign-in is sealed with the app PIN: with the app lock on, unless
 /// notifications need the account while ChatCtrl is locked.
 pub fn seal_policy() -> bool {
     let p = crate::data::prefs::load();
-    p.app_lock && !(p.notifications && p.background)
+    crate::data::lock::enabled() && !(p.notifications && p.background)
 }
 
 /// What the keyring holds.
@@ -103,41 +127,87 @@ pub enum Loaded {
     Session(StoredSession),
     /// Sealed with the app PIN: unlock first.
     Sealed,
+    /// There is one, but it can't be opened or isn't understood. Not "signed out", and never thrown away:
+    /// signing in again puts it aside first.
+    Damaged,
 }
 
 /// A keyring that hasn't answered by then counts as silent; its prompt can still be answered.
 const ANSWER: std::time::Duration = std::time::Duration::from_secs(15);
 
-async fn read_raw() -> Result<Option<Vec<u8>>> {
-    let ask = crate::data::guard::keyring(crate::app_id(), "session", crate::data::guard::Secret::Get);
-    match tokio::time::timeout(ANSWER, ask).await {
-        Ok(Ok(v)) => Ok(v),
-        _ => anyhow::bail!("the keyring didn't answer"),
+/// What [raw] holds.
+fn read(raw: &[u8]) -> Loaded {
+    let text = String::from_utf8_lossy(raw);
+    if crate::data::lock::is_sealed(&text) {
+        return match crate::data::lock::open(&text) {
+            Some(plain) => serde_json::from_str(&plain).map_or(Loaded::Damaged, Loaded::Session),
+            // Sealed with another key than the one the PIN opened: asking for the PIN again won't help.
+            None if crate::data::lock::is_open() => Loaded::Damaged,
+            None => Loaded::Sealed,
+        };
     }
+    serde_json::from_slice(raw).map_or(Loaded::Damaged, Loaded::Session)
 }
 
 /// The saved session, or None when there is none. Err: the keyring didn't answer, so whether
 /// you're signed in isn't known.
 pub async fn load() -> Result<Loaded> {
-    let Some(raw) = read_raw().await? else { return Ok(Loaded::None) };
-    let text = String::from_utf8_lossy(&raw).to_string();
-    if crate::data::lock::is_sealed(&text) {
-        return Ok(match crate::data::lock::open(&text) {
-            Some(plain) => serde_json::from_str(&plain).map(Loaded::Session).unwrap_or(Loaded::None),
-            None => Loaded::Sealed,
-        });
+    let Some(raw) = tokio::time::timeout(ANSWER, ask(NOW, Secret::Get)).await?? else { return Ok(Loaded::None) };
+    let l = read(&raw);
+    if matches!(l, Loaded::Session(_)) {
+        *KNOWN.lock().unwrap() = Some(hash(&raw));
     }
-    Ok(serde_json::from_slice(&raw).map(Loaded::Session).unwrap_or(Loaded::None))
+    Ok(l)
+}
+
+/// Before the saved sign-in is replaced: one that isn't known and can't be read now is put aside, and read
+/// back there. Err: it isn't kept, so nothing may replace it.
+async fn keep_unreadable() -> Result<()> {
+    let Some(raw) = ask(NOW, Secret::Get).await? else { return Ok(()) };
+    if *KNOWN.lock().unwrap() == Some(hash(&raw)) || matches!(read(&raw), Loaded::Session(_)) {
+        return Ok(());
+    }
+    let kept = async {
+        for n in 1..=ASIDES {
+            let kind = aside(n);
+            if ask(&kind, Secret::Get).await?.is_none() {
+                ask(&kind, Secret::PutNew { label: "ChatCtrl session (unreadable)".into(), value: raw.clone() }).await?;
+            }
+            if ask(&kind, Secret::Get).await?.as_ref() == Some(&raw) {
+                return anyhow::Ok(());
+            }
+        }
+        anyhow::bail!("no place left")
+    };
+    kept.await.map_err(|e| {
+        tracing::warn!("keeping the unreadable sign-in: {e:#}");
+        Said::t("The earlier sign-in couldn't be kept, so the new one wasn't saved. Try again.").into()
+    })
+}
+
+/// Whether an earlier sign-in that couldn't be read is still kept.
+pub async fn has_unreadable() -> Result<bool> {
+    Ok(ask(ASIDE, Secret::Get).await?.is_some())
+}
+
+/// Deletes the earlier sign-ins that couldn't be read; the first one last, as [has_unreadable] looks there.
+pub async fn clear_unreadable() -> Result<()> {
+    for n in (1..=ASIDES).rev() {
+        if ask(&aside(n), Secret::Get).await?.is_some() {
+            ask(&aside(n), Secret::Delete).await?;
+        }
+    }
+    Ok(())
 }
 
 async fn write(session: &StoredSession, sealed: bool) -> Result<()> {
     anyhow::ensure!(!crate::data::reset::pending(), "the sign-in is being erased");
-    let kr = keyring().await?;
-    kr.unlock().await.ok();
+    keep_unreadable().await?;
     let json = serde_json::to_string(session)?;
-    let secret = if sealed { crate::data::lock::seal(&json).unwrap_or(json) } else { json };
-    kr.create_item(&format!("ChatCtrl session ({})", session.user_id()), &attributes(), secret.into_bytes(), true)
-        .await?;
+    let secret = if sealed { crate::data::lock::seal(&json).unwrap_or(json) } else { json }.into_bytes();
+    let known = hash(&secret);
+    ask(NOW, Secret::Put { label: format!("ChatCtrl session ({})", session.user_id()), value: secret }).await?;
+    *KNOWN.lock().unwrap() = Some(known);
     Ok(())
 }
 
@@ -152,19 +222,31 @@ pub async fn apply_sealing() {
     }
 }
 
-/// The app lock is being turned off: the sign-in is stored without the PIN again.
-/// False: it may still be sealed, so the PIN's key must stay.
+/// The app lock is being turned off: the sign-in is stored without the PIN again, and so is one put aside
+/// that the PIN's key opens. False: something may still be sealed, so the PIN's key must stay.
 #[must_use]
 pub async fn unseal_for_good() -> bool {
+    for n in 1..=ASIDES {
+        let kind = aside(n);
+        let Ok(raw) = ask(&kind, Secret::Get).await else { return false };
+        let Some(plain) = raw.and_then(|r| crate::data::lock::open(&String::from_utf8_lossy(&r))) else { continue };
+        if ask(&kind, Secret::Put { label: "ChatCtrl session (unreadable)".into(), value: plain.into_bytes() }).await.is_err() {
+            return false;
+        }
+    }
     match load().await {
         Ok(Loaded::Session(s)) => write(&s, false).await.is_ok(),
         Ok(Loaded::None) => true,
-        Ok(Loaded::Sealed) | Err(_) => false,
+        Ok(Loaded::Sealed | Loaded::Damaged) | Err(_) => false,
     }
 }
 
+/// Forgets the sign-in in use. (Those put aside: [clear_unreadable].)
 pub async fn clear() -> Result<()> {
-    let kr = keyring().await?;
-    kr.delete(&attributes()).await?;
+    ask(NOW, Secret::Delete).await?;
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "session_store-test.rs"]
+mod tests;

@@ -133,8 +133,9 @@ pub async fn leave_server(session: &Arc<Session>, wait: std::time::Duration) -> 
     }
 }
 
-/// Signs out on the server (best effort), then forgets the session and its databases.
-pub async fn sign_out(session: Arc<Session>) -> Result<()> {
+/// Signs out on the server (best effort), then forgets the session and its databases. [older]: also an
+/// earlier sign-in that couldn't be read, with its databases (all that are left).
+pub async fn sign_out(session: Arc<Session>, older: bool) -> Result<()> {
     if crate::data::prefs::load().push_ntfy {
         crate::notify::push::disable(session.clone()).await;
     }
@@ -142,6 +143,22 @@ pub async fn sign_out(session: Arc<Session>) -> Result<()> {
     let _ = session.client.logout().await;
     session_store::clear().await?;
     session.paths.delete_all();
+    if older {
+        let gone = async {
+            session_store::clear_unreadable().await?;
+            tokio::task::spawn_blocking(|| {
+                for dir in [gtk::glib::user_data_dir(), gtk::glib::user_cache_dir()] {
+                    crate::data::reset::erase_dir(&dir.join("chatctrl").join("sessions"))?;
+                }
+                anyhow::Ok(())
+            })
+            .await?
+        };
+        gone.await.map_err(|e| {
+            tracing::warn!("deleting the unreadable sign-in: {e:#}");
+            crate::ui::util::Said::t("An earlier sign-in that couldn't be read wasn't deleted completely. Some of it is still on this phone.")
+        })?;
+    }
     Ok(())
 }
 

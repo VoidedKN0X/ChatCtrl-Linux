@@ -6,6 +6,9 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::data::intact::{self, State};
+use crate::data::lock;
+
 /// The six chat bubble designs (BubbleStyle in Prefs.kt), in the Android order.
 pub const BUBBLE_STYLES: [&str; 6] = ["MODERN", "ROUND", "SHARP", "OUTLINED", "VIVID", "FLAT"];
 
@@ -44,7 +47,9 @@ pub struct Prefs {
     pub ntfy_topic: String,
 
     // ---- Privacy and security
-    pub app_lock: bool,
+    /// Whether the lock is on is in lock.json since 1.0.21 (lockstate.rs). Written here as well, for an
+    /// older version that may be installed again. None: these settings don't say.
+    pub app_lock: Option<bool>,
     pub app_lock_fingerprint: bool,
     /// One of [LOCK_TIMEOUTS].
     pub lock_timeout: i64,
@@ -79,7 +84,7 @@ impl Default for Prefs {
             push_ntfy: false,
             ntfy_server: "https://ntfy.sh".into(),
             ntfy_topic: String::new(),
-            app_lock: false,
+            app_lock: None,
             app_lock_fingerprint: false,
             lock_timeout: 0,
             verified_devices_only: false,
@@ -100,7 +105,7 @@ impl Default for Prefs {
 impl Prefs {
     /// Whether notifications show the sender and the text.
     pub fn show_notification_content(&self) -> bool {
-        self.notification_content.unwrap_or(!self.app_lock)
+        self.notification_content.unwrap_or(!lock::enabled())
     }
 }
 
@@ -119,24 +124,41 @@ pub fn load() -> Prefs {
     if let Some(p) = CACHE.lock().unwrap().clone() {
         return p;
     }
-    let p: Prefs = std::fs::read(path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let p: Prefs = intact::load(&path());
     *CACHE.lock().unwrap() = Some(p.clone());
     p
 }
 
-pub fn save(p: &Prefs) {
-    let path = path();
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+/// The app lock's switch as versions before 1.0.21 kept it here, and how the settings were found.
+pub fn lock_switch() -> (bool, State) {
+    let (p, state) = intact::load_checked::<Prefs>(&path());
+    match p.app_lock {
+        Some(on) => (on, state),
+        None => (false, if state.suspect() { state } else { State::Missing }),
     }
+}
+
+/// Settings that could only partly be read are written again (the file as it was is kept, intact.rs).
+pub fn repair() {
+    if lock_switch().1 == State::Damaged {
+        update(|_| {});
+    }
+}
+
+/// Every setting was read as it was saved.
+pub fn complete() -> bool {
+    intact::complete(&path())
+}
+
+pub fn save(p: &Prefs) {
+    // While it isn't known whether the lock is on, the switch can't be written either.
+    if lock::asking() {
+        return;
+    }
+    let p = &Prefs { app_lock: Some(lock::enabled()), ..p.clone() };
     if let Ok(json) = serde_json::to_vec_pretty(p) {
-        // Only for you: it holds the ntfy topic, which is enough to read ChatCtrl's pushes.
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        if let Ok(mut f) = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&path) {
-            let _ = f.write_all(&json);
-        }
-        let _ = std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600));
+        // Only for you (0600): it holds the ntfy topic, which is enough to read ChatCtrl's pushes.
+        let _ = intact::write(&path(), &json);
     }
     *CACHE.lock().unwrap() = Some(p.clone());
     set_autostart(p.background && p.notifications);

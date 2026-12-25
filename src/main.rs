@@ -16,6 +16,7 @@ macro_rules! hook {
 
 mod data;
 mod i18n;
+mod intact;
 mod matrix;
 mod notify;
 mod ntfyctrl;
@@ -62,15 +63,26 @@ pub fn app_id() -> &'static str {
     APP_ID
 }
 
-/// How long a keyring (Secret Service) call may take before giving up, instead of hanging the
-/// window when the keyring is locked and its prompt never shows.
-pub const KEYRING_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
-
-/// The keyring, opened and unlocked, or None after [KEYRING_WAIT].
-pub async fn keyring_open() -> Option<oo7::Keyring> {
-    let kr = tokio::time::timeout(KEYRING_WAIT, oo7::Keyring::new()).await.ok()?.ok()?;
-    let _ = tokio::time::timeout(KEYRING_WAIT, kr.unlock()).await;
-    Some(kr)
+/// What the keyring said about the app lock.
+pub fn lock_settled(s: data::lock::Settled) {
+    use data::lock::Settled;
+    match (s, ui::window::Window::current()) {
+        (Settled::Nothing, _) => {}
+        (Settled::TurnedOn, Some(w)) => {
+            if !ui::lock::answered(&w) {
+                w.show_lock();
+            }
+        }
+        (Settled::TurnedOn, None) => data::lock::lock(),
+        (Settled::Open, Some(w)) => {
+            ui::lock::answered(&w);
+            // (The lock's file may have turned out to be damaged only now.)
+            if data::lock::lost() {
+                ui::window::tell_unreadable(w.widget());
+            }
+        }
+        (Settled::Open, None) => {}
+    }
 }
 
 fn main() -> gtk::glib::ExitCode {
@@ -93,16 +105,17 @@ fn main() -> gtk::glib::ExitCode {
     // Start the runtime before any SDK call.
     data::guard::harden_process();
     let _ = rt::rt();
+    // How the lock's file is, before anything is written.
+    data::lock::init();
     // The app lock's state in the keyring and in the app's files are brought in line, off the start
     // path (it asks the keyring). A lock that was taken off by deleting a file comes back on.
     // Not during a "Forgot PIN?" that was cut off: that one is finished first, lock included.
     std::thread::spawn(|| {
-        if !data::reset::pending() && data::lock::reconcile() {
-            gtk::glib::MainContext::default().invoke(|| {
-                match ui::window::Window::current() {
-                    Some(w) => w.show_lock(),
-                    None => data::lock::lock(),
-                }
+        if !data::reset::pending() {
+            let settled = data::lock::reconcile();
+            gtk::glib::MainContext::default().invoke(move || {
+                data::prefs::repair();
+                lock_settled(settled);
             });
         }
     });

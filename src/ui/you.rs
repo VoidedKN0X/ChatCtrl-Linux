@@ -251,14 +251,36 @@ fn confirm_sign_out(win: &Window, session: Arc<Session>) {
         t("Recovery isn't set up. If this is your only device, you'll lose access to your encrypted messages.")
     };
     let w = win.clone();
-    confirm(win.widget(), t("Sign out?"), body, t("Sign out"), true, move || {
-        let (w, session) = (w.clone(), session.clone());
-        w.toast(t("Signing out…"));
-        rt::spawn_local(async move {
-            if let Err(e) = rt::run(session::sign_out(session)).await {
-                w.toast(&util::humanize(&e));
-            }
-            w.signed_out();
+    rt::spawn_local(async move {
+        // (No answer: signing out says it, as it needs the keyring too.)
+        let older = rt::run(crate::data::session_store::has_unreadable()).await.unwrap_or(false);
+        let body = if older {
+            format!("{body}\n\n{}", t("An earlier sign-in that couldn't be read is still kept on this phone, because it may hold the only key to older messages."))
+        } else {
+            body.to_string()
+        };
+        let d = adw::AlertDialog::new(Some(t("Sign out?")), Some(&body));
+        let too = older.then(|| {
+            let label = gtk::Label::builder().label(t("Delete it as well. Older messages may then never be readable again.")).wrap(true).xalign(0.).build();
+            let c = gtk::CheckButton::builder().child(&label).build();
+            d.set_extra_child(Some(&c));
+            c
         });
+        d.add_responses(&[("cancel", t("Cancel")), ("ok", t("Sign out"))]);
+        d.set_response_appearance("ok", adw::ResponseAppearance::Destructive);
+        d.set_default_response(Some("cancel"));
+        let w2 = w.clone();
+        d.connect_response(Some("ok"), move |_, _| {
+            let (w, session, older) = (w2.clone(), session.clone(), too.as_ref().is_some_and(|c| c.is_active()));
+            w.toast(t("Signing out…"));
+            rt::spawn_local(async move {
+                if let Err(e) = rt::run(session::sign_out(session, older)).await {
+                    w.toast(&util::humanize(&e));
+                }
+                w.signed_out();
+            });
+        });
+        d.present(Some(w.widget()));
+        auto_respond(&d);
     });
 }

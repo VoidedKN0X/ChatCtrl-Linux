@@ -69,6 +69,7 @@ pub async fn finish() -> Result<bool> {
     let signed_out = std::fs::read(marker()).is_ok_and(|t| t == SIGNED_OUT);
     // The saved sign-in first: it also holds the key to the message and key databases.
     session_store::clear().await?;
+    session_store::clear_unreadable().await?;
     step("keyring");
     tokio::task::spawn_blocking(|| {
         for dir in [gtk::glib::user_data_dir().join("chatctrl").join("sessions"), gtk::glib::user_cache_dir().join("chatctrl")] {
@@ -86,6 +87,9 @@ pub async fn finish() -> Result<bool> {
     });
     step("erased");
     anyhow::ensure!(lock::reset().await, "the keyring didn't answer, so the lock is still on");
+    for dir in [prefs::config_dir(), gtk::glib::user_data_dir().join("chatctrl")] {
+        let _ = crate::intact::forget(&dir);
+    }
     step("lock");
     std::fs::remove_file(marker())?;
     let _ = sync_dir(&marker());
@@ -94,7 +98,7 @@ pub async fn finish() -> Result<bool> {
 
 /// Deletes a folder. A database that is still closing can make a file while its folder is being
 /// emptied, so a failure is tried again a few times.
-fn erase_dir(dir: &Path) -> std::io::Result<()> {
+pub fn erase_dir(dir: &Path) -> std::io::Result<()> {
     let mut tries = 0;
     loop {
         match std::fs::remove_dir_all(dir) {

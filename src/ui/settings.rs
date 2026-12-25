@@ -118,7 +118,7 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
     }
     g.add(&switch_row(
         t("Show message content"),
-        Some(if pr.app_lock && pr.notification_content.is_none() { t("Hidden while the app lock is on, until you choose") } else { t("Show who wrote what in notifications") }),
+        Some(if crate::data::lock::enabled() && pr.notification_content.is_none() { t("Hidden while the app lock is on, until you choose") } else { t("Show who wrote what in notifications") }),
         Some("view-reveal-symbolic"),
         pr.show_notification_content(),
         |on| {
@@ -181,7 +181,7 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
     content.append(&g);
 
     // ---------- Privacy and security
-    let lock_on = pr.app_lock;
+    let lock_on = crate::data::lock::enabled();
     let footer = if !lock_on {
         t("The app lock keeps ChatCtrl closed behind its own PIN.")
     } else if pr.notifications && pr.background {

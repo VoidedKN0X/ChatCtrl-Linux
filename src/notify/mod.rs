@@ -208,7 +208,7 @@ pub fn show(app: &adw::Application, n: &Note) {
         notif.add_button_with_target_value(t("Mark as read"), "app.mark-read", Some(&target));
         // Phosh has no inline reply: Reply opens the chat with the keyboard ready. Never with
         // the app lock on (nobody can answer as you without the PIN).
-        if !crate::data::prefs::load().app_lock {
+        if !crate::data::lock::enabled() {
             notif.add_button_with_target_value(t("Reply"), "app.reply", Some(&target));
         }
     }
