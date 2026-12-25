@@ -4,6 +4,10 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.21 (2026-12-25)
+
+A damaged settings or lock file no longer counts as empty: it is kept under another name, you are told once, and the app lock stays on. A sign-in that can't be read is kept too, with the messages it belongs to; sign in again to go on, and when you sign out ChatCtrl asks whether to delete it as well. The app lock can't be turned off while the phone's keyring doesn't answer. The app lock now covers open menus and dialogs too, videos and voice messages pause behind it and behind another app, and nothing counts as read there.
+
 ## v1.0.20 (2026-12-24)
 
 With the app lock on "As soon as you leave", opening a menu or a list no longer locks ChatCtrl. Leaving the app still does. When a server can't be reached at sign-in, the message now says so. The ring with unread chats is lit right after signing in. "Decline" and "Accept" fit at large text.
