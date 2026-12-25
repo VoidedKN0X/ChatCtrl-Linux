@@ -67,6 +67,14 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.22" date="2026-12-25">
+      <description>
+        <p>Incoming calls didn't ring: the phone's service for ringtones and vibration refused the request. Now it's asked the right way, and the ringing ends when you decline, when the caller hangs up and when it has rung out.</p>
+        <p>Right after signing in, ChatCtrl showed a notification for the last message of nearly every chat. What was there before you signed in no longer notifies, and no message notifies twice. Messages that came while ChatCtrl was closed still do, at the next start. (An account that signed in with an older version keeps notifying as it did; an invite in the first minute after signing in only shows in the list.)</p>
+        <p>A short vibration for PIN keys, switches, another tab and a long press, and a firmer one for a wrong PIN. It follows the phone's own feedback setting and makes no sound.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.22</url>
+    </release>
     <release version="1.0.21" date="2026-12-25">
       <description>
         <p>A damaged settings or lock file no longer counts as empty: it is kept under another name, you are told once, and the app lock stays on. A sign-in that can't be read is kept too, with the messages it belongs to; sign in again to go on, and when you sign out ChatCtrl asks whether to delete it as well. The app lock can't be turned off while the phone's keyring doesn't answer. The app lock now covers open menus and dialogs too, videos and voice messages pause behind it and behind another app, and nothing counts as read there.</p>

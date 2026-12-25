@@ -4,6 +4,13 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.22 (2026-12-25)
+
+incoming calls didn't ring: the phone's service for ringtones and vibration refused the request. Now it's asked the right way, and the ringing ends when you decline, when the caller hangs up and when it has rung out.
+**Fixed:** right after signing in, ChatCtrl showed a notification for the last message of nearly every chat. What was there before you signed in no longer notifies, and no message notifies twice. Messages that came while ChatCtrl was closed still do, at the next start. (An account that signed in with an older version keeps notifying as it did; an invite in the first minute after signing in only shows in the list.)
+**New:** a short vibration for PIN keys, switches, another tab and a long press, and a firmer one for a wrong PIN. It follows the phone's own feedback setting and makes no sound.
+Seen on a Fairphone 6, with stand-ins for the server and for the ringing service: calls ringing, declining, the caller hanging up; signing in without old notifications, and one notification for each new message. Not tried: a real call, the real ringtone, answering, and the vibrations in this app (the same code was tried in ClockCtrl).
+
 ## v1.0.21 (2026-12-25)
 
 A damaged settings or lock file no longer counts as empty: it is kept under another name, you are told once, and the app lock stays on. A sign-in that can't be read is kept too, with the messages it belongs to; sign in again to go on, and when you sign out ChatCtrl asks whether to delete it as well. The app lock can't be turned off while the phone's keyring doesn't answer. The app lock now covers open menus and dialogs too, videos and voice messages pause behind it and behind another app, and nothing counts as read there.
