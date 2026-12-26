@@ -16,6 +16,7 @@ use matrix_sdk::ruma::events::room::MediaSource;
 use super::Ctx;
 use crate::i18n::t;
 use crate::rt;
+use crate::ui::hand::Hand;
 use crate::ui::media;
 
 pub fn init() -> bool {
@@ -135,8 +136,10 @@ fn downsample(src: &[f32], n: usize) -> Vec<f32> {
 
 struct Playing {
     key: String,
-    playbin: gst::Element,
-    on_stop: Box<dyn Fn()>,
+    /// (When it goes, the player is stopped, on its own thread.)
+    hand: Hand,
+    /// (True: because it can't be played.)
+    on_stop: Box<dyn Fn(bool)>,
 }
 
 thread_local! {
@@ -145,9 +148,13 @@ thread_local! {
 
 /// Stops whatever voice message or clip is playing.
 pub fn stop() {
+    ended(false);
+}
+
+fn ended(failed: bool) {
     if let Some(p) = CURRENT.with(|c| c.borrow_mut().take()) {
-        let _ = p.playbin.set_state(gst::State::Null);
-        (p.on_stop)();
+        drop(p.hand);
+        (p.on_stop)(failed);
     }
 }
 
@@ -155,9 +162,8 @@ fn position() -> Option<(u64, u64)> {
     CURRENT.with(|c| {
         let c = c.borrow();
         let p = c.as_ref()?;
-        let pos = p.playbin.query_position::<gst::ClockTime>()?.mseconds();
-        let dur = p.playbin.query_duration::<gst::ClockTime>().map(|d| d.mseconds()).unwrap_or(0);
-        Some((pos, dur))
+        let pos = p.hand.place.position(true)?;
+        Some((pos as u64, p.hand.place.duration().unwrap_or(0) as u64))
     })
 }
 
@@ -168,21 +174,21 @@ fn playing_key() -> Option<String> {
 fn seek(fraction: f64) {
     CURRENT.with(|c| {
         if let Some(p) = c.borrow().as_ref() {
-            if let Some(d) = p.playbin.query_duration::<gst::ClockTime>() {
-                let to = gst::ClockTime::from_mseconds((d.mseconds() as f64 * fraction) as u64);
-                let _ = p.playbin.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, to);
+            if let Some(d) = p.hand.place.duration() {
+                p.hand.seek((d as f64 * fraction) as i64);
             }
         }
     });
 }
 
 /// Plays a local file (used by the media gallery and the staging preview too).
-pub fn play_file(key: String, path: &std::path::Path, on_stop: Box<dyn Fn()>) -> bool {
+pub fn play_file(key: String, path: &std::path::Path, on_stop: Box<dyn Fn(bool)>) -> bool {
     stop();
     if !init() {
         return false;
     }
-    let Ok(playbin) = gst::ElementFactory::make("playbin").property("uri", glib::filename_to_uri(path, None).map(|u| u.to_string()).unwrap_or_default()).build() else { return false };
+    let Ok(playbin) = gst::ElementFactory::make("playbin").build() else { return false };
+    let Ok(uri) = glib::filename_to_uri(path, None) else { return false };
     // Audio only: no video window.
     if let Ok(fake) = gst::ElementFactory::make("fakesink").build() {
         playbin.set_property("video-sink", &fake);
@@ -192,7 +198,7 @@ pub fn play_file(key: String, path: &std::path::Path, on_stop: Box<dyn Fn()>) ->
         let _ = bus.add_watch_local(move |_, msg| match msg.view() {
             gst::MessageView::Eos(_) | gst::MessageView::Error(_) => {
                 if playing_key().as_deref() == Some(k.as_str()) {
-                    stop();
+                    ended(matches!(msg.view(), gst::MessageView::Error(_)));
                 }
                 glib::ControlFlow::Break
             }
@@ -200,10 +206,9 @@ pub fn play_file(key: String, path: &std::path::Path, on_stop: Box<dyn Fn()>) ->
         })
         .map(std::mem::forget);
     }
-    if playbin.set_state(gst::State::Playing).is_err() {
-        return false;
-    }
-    CURRENT.with(|c| c.replace(Some(Playing { key, playbin, on_stop })));
+    let Some(hand) = Hand::new(&playbin) else { return false };
+    hand.load(uri.to_string(), gst::State::Playing);
+    CURRENT.with(|c| c.replace(Some(Playing { key, hand, on_stop })));
     true
 }
 
@@ -264,27 +269,50 @@ pub fn player(ctx: &Rc<Ctx>, key: String, source: MediaSource, filename: String,
         }
         let (b, key, area, time, progress, client, source, filename, w) = (b.clone(), key.clone(), area.clone(), time.clone(), progress.clone(), client.clone(), source.clone(), filename.clone(), w.clone());
         rt::spawn_local(async move {
+            // Whether this message is there to be seen: not in another chat, behind the lock or behind another app.
+            let seen = {
+                let (b, w) = (b.clone(), w.clone());
+                move || {
+                    let win = w.widget();
+                    b.is_mapped() && win.is_visible() && !win.is_suspended() && !crate::ui::cover::shown(win)
+                }
+            };
+            let tell = {
+                let (seen, w) = (seen.clone(), w.clone());
+                move |text: &str| {
+                    if seen() {
+                        w.toast(text);
+                    }
+                }
+            };
             let dir = media::open_dir().join("audio");
             let name = if filename.is_empty() { "audio.ogg".to_string() } else { filename.clone() };
             let path = match rt::run(media::download_to(client, source, dir.join(uuid::Uuid::new_v4().to_string()), name)).await {
                 Ok(p) => p,
                 Err(e) => {
-                    w.toast(&crate::ui::util::humanize(&e));
+                    tell(&crate::ui::util::humanize(&e));
                     return;
                 }
             };
+            // Out of sight by the time it came in: it doesn't start by itself then.
+            if !seen() {
+                return;
+            }
             let on_stop = {
-                let (b, area, progress, time) = (b.clone(), area.clone(), progress.clone(), time.clone());
-                Box::new(move || {
+                let (b, area, progress, time, tell) = (b.clone(), area.clone(), progress.clone(), time.clone(), tell.clone());
+                Box::new(move |failed| {
                     b.set_icon_name("media-playback-start-symbolic");
                     b.set_tooltip_text(Some(t("Play")));
                     progress.set(0.0);
                     area.queue_draw();
                     time.set_label(&media::duration(duration_ms));
+                    if failed {
+                        tell(t("Couldn't play this"));
+                    }
                 })
             };
             if !play_file(key.clone(), &path, on_stop) {
-                w.toast(t("Couldn't play this"));
+                tell(t("Couldn't play this"));
                 return;
             }
             b.set_icon_name("media-playback-pause-symbolic");

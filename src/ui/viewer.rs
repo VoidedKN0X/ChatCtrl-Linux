@@ -14,7 +14,7 @@ use matrix_sdk::Client;
 
 use crate::i18n::t;
 use crate::rt;
-use crate::ui::{media, window::Window};
+use crate::ui::{hand::Hand, media, window::Window};
 
 fn shell(win: &Window, title: &str, content: &impl IsA<gtk::Widget>, client: &Client, source: &MediaSource, name: &str) -> (adw::NavigationPage, adw::ToolbarView) {
     let tv = adw::ToolbarView::new();
@@ -138,6 +138,15 @@ pub fn image(win: &Window, client: &Client, source: MediaSource, name: String, c
     win.push(&page);
 }
 
+/// What the button does, seen and read aloud: play (or, false, pause).
+fn shows_play(b: &gtk::Button, on: bool) {
+    let icon = if on { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" };
+    if b.icon_name().as_deref() != Some(icon) {
+        b.set_icon_name(icon);
+        b.set_tooltip_text(Some(if on { t("Play") } else { t("Pause") }));
+    }
+}
+
 /// A video, played with GStreamer into the window.
 pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, caption: Option<String>) {
     let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).build();
@@ -168,31 +177,33 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
     let (page, _) = shell(win, &name, &stack, client, &source, &name);
     win.push(&page);
     crate::ui::room::voice::stop();
-    let pipeline: Rc<RefCell<Option<gst::Element>>> = Default::default();
+    // Only here: when the page goes, the player is stopped, on its own thread.
+    let pipeline: Rc<RefCell<Option<Hand>>> = Default::default();
+    // Whether it is to play; and whether it waits for that, because the page can't be seen now.
+    let (playing, away) = (Rc::new(Cell::new(true)), Rc::new(Cell::new(false)));
     // Closed while the video was still coming in: it must not start playing out of sight.
     let closed = Rc::new(Cell::new(false));
     {
         let (p, closed) = (pipeline.clone(), closed.clone());
         page.connect_hidden(move |_| {
             closed.set(true);
-            if let Some(pb) = p.borrow_mut().take() {
-                let _ = pb.set_state(gst::State::Null);
-            }
+            p.borrow_mut().take();
         });
         // The lock over it: paused, and on from there after unlocking.
-        let (p, p2, was) = (pipeline.clone(), pipeline.clone(), Rc::new(Cell::new(false)));
-        let was2 = was.clone();
+        // (Also when it comes in only then.)
+        let (p, p2, playing, away, away2) = (pipeline.clone(), pipeline.clone(), playing.clone(), away.clone(), away.clone());
         crate::ui::covered::watch(
             &page,
             move || {
+                away.set(true);
                 if let Some(pb) = p.borrow().as_ref() {
-                    was.set(pb.current_state() == gst::State::Playing);
-                    let _ = pb.set_state(gst::State::Paused);
+                    pb.set_state(gst::State::Paused);
                 }
             },
             move || {
-                if let Some(pb) = p2.borrow().as_ref().filter(|_| was2.take()) {
-                    let _ = pb.set_state(gst::State::Playing);
+                away2.set(false);
+                if let Some(pb) = p2.borrow().as_ref().filter(|_| playing.get()) {
+                    pb.set_state(gst::State::Playing);
                 }
             },
         );
@@ -214,7 +225,7 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
             w.toast(t("Couldn't play this"));
             return;
         }
-        let Ok(playbin) = gst::ElementFactory::make("playbin").property("uri", glib::filename_to_uri(&path, None).map(|u| u.to_string()).unwrap_or_default()).build() else {
+        let (Ok(playbin), Ok(uri)) = (gst::ElementFactory::make("playbin").build(), glib::filename_to_uri(&path, None)) else {
             w.toast(t("Couldn't play this"));
             return;
         };
@@ -257,52 +268,49 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
                 }
             });
         }
-        let _ = playbin.set_state(gst::State::Playing);
+        let Some(hand) = Hand::new(&playbin) else {
+            w.toast(t("Couldn't play this"));
+            return;
+        };
+        drop(playbin);
+        hand.load(uri.to_string(), if away.get() { gst::State::Paused } else { gst::State::Playing });
         stack.set_visible_child_name("video");
-        pipeline.replace(Some(playbin.clone()));
+        pipeline.replace(Some(hand));
         {
-            let pb = playbin.clone();
+            let (pb, playing) = (pipeline.clone(), playing.clone());
             play.connect_clicked(move |p| {
+                let pb = pb.borrow();
+                let Some(pb) = pb.as_ref() else { return };
                 // At the end: from the start again.
-                if let (Some(pos), Some(d)) = (pb.query_position::<gst::ClockTime>(), pb.query_duration::<gst::ClockTime>()) {
-                    if pos.mseconds() + 300 >= d.mseconds() {
-                        let _ = pb.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::ZERO);
-                        let _ = pb.set_state(gst::State::Playing);
-                        p.set_icon_name("media-playback-pause-symbolic");
-                        return;
-                    }
+                let end = matches!((pb.place.position(playing.get()), pb.place.duration()), (Some(pos), Some(d)) if pos + 300 >= d);
+                if end {
+                    pb.seek(0);
                 }
-                let playing = pb.current_state() == gst::State::Playing;
-                let _ = pb.set_state(if playing { gst::State::Paused } else { gst::State::Playing });
-                p.set_icon_name(if playing { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" });
+                let on = end || !playing.get();
+                pb.set_state(if on { gst::State::Playing } else { gst::State::Paused });
+                playing.set(on);
+                shows_play(p, !on);
             });
         }
-        let seeking = Rc::new(Cell::new(false));
         {
-            let (pb, seeking) = (playbin.clone(), seeking.clone());
+            let pb = pipeline.clone();
             scale.connect_change_value(move |_, _, v| {
-                seeking.set(true);
-                if let Some(d) = pb.query_duration::<gst::ClockTime>() {
-                    let _ = pb.seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, gst::ClockTime::from_mseconds((d.mseconds() as f64 * v) as u64));
+                if let Some(pb) = pb.borrow().as_ref() {
+                    if let Some(d) = pb.place.duration() {
+                        pb.seek((d as f64 * v) as i64);
+                    }
                 }
-                seeking.set(false);
                 glib::Propagation::Proceed
             });
         }
-        let weak = playbin.downgrade();
         glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
-            let Some(pb) = weak.upgrade() else { return glib::ControlFlow::Break };
-            if pb.current_state() == gst::State::Null {
-                return glib::ControlFlow::Break;
-            }
-            if let (Some(pos), Some(d)) = (pb.query_position::<gst::ClockTime>(), pb.query_duration::<gst::ClockTime>()) {
-                if !seeking.get() && d.mseconds() > 0 {
-                    scale.set_value(pos.mseconds() as f64 / d.mseconds() as f64);
-                }
-                time.set_label(&format!("{} / {}", media::duration(pos.mseconds()), media::duration(d.mseconds())));
-                if pos.mseconds() + 300 >= d.mseconds() && d.mseconds() > 0 {
-                    play.set_icon_name("media-playback-start-symbolic");
-                }
+            let pb = pipeline.borrow();
+            let Some(pb) = pb.as_ref() else { return glib::ControlFlow::Break };
+            if let (Some(pos), Some(d)) = (pb.place.position(playing.get()), pb.place.duration()) {
+                let pos = pos.min(d);
+                scale.set_value(pos as f64 / d as f64);
+                time.set_label(&format!("{} / {}", media::duration(pos as u64), media::duration(d as u64)));
+                shows_play(&play, !(playing.get() && pos + 300 < d));
             }
             glib::ControlFlow::Continue
         });
