@@ -67,6 +67,12 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.23" date="2026-12-26">
+      <description>
+        <p>A phone sound service that doesn't answer no longer holds up ChatCtrl's window when you play a video or a voice message. A video or voice message that is still loading no longer starts by itself behind the app lock or another app: a video waits and starts once you unlock, a voice message waits for another tap. A voice message that can't be loaded or played now says so, but only while its chat is open. A video's button is called Play or Pause according to what it shows, also for a screen reader. The PIN keys stay where they are when a message appears above them.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.23</url>
+    </release>
     <release version="1.0.22" date="2026-12-25">
       <description>
         <p>Incoming calls didn't ring: the phone's service for ringtones and vibration refused the request. Now it's asked the right way, and the ringing ends when you decline, when the caller hangs up and when it has rung out.</p>

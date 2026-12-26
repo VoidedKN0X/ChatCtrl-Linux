@@ -4,6 +4,12 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.23 (2026-12-26)
+
+A phone sound service that doesn't answer no longer holds up ChatCtrl's window when you play a video or a voice message. A video or voice message that is still loading no longer starts by itself behind the app lock or another app: a video waits and starts once you unlock, a voice message waits for another tap. A voice message that can't be loaded or played now says so, but only while its chat is open. A video's button is called Play or Pause according to what it shows, also for a screen reader. The PIN keys stay where they are when a message appears above them.
+These faults were found by reading the code. The repaired version was tried on a Fairphone 6 with a stand-in for the server: a slow video and a slow voice message while the app was covered, a broken voice message, the end of a video, a sound service that never answers, the PIN page, and the update from 1.0.22 with a PIN and with damaged files.
+A voice message that is already playing goes on when you open another app; it stops when ChatCtrl locks. (The notes for 1.0.21 said it pauses behind another app. That is only so for videos.) Not tried: a real Matrix server, real calls and unlocking with a fingerprint.
+
 ## v1.0.22 (2026-12-25)
 
 incoming calls didn't ring: the phone's service for ringtones and vibration refused the request. Now it's asked the right way, and the ringing ends when you decline, when the caller hangs up and when it has rung out.
