@@ -106,6 +106,10 @@ the composer floating over a blur of the chat scrolling under it, and "Reduce tr
 /tableflip easter egg (with confetti), a second pane for chats on tablets, and English, Dutch,
 French and German.
 
+**Short vibrations** when you switch tabs, flip a switch or type your PIN; a firmer one when you
+hold a message or a chat and after a wrong PIN. They follow the phone's own feedback setting
+(feedbackd): on silent nothing vibrates. The app has no switch of its own for them.
+
 Not possible on Phosh: hiding ChatCtrl in screenshots and in the app switcher (Phosh has no such
 feature for apps), the Android battery-optimisation and vendor warnings (Linux has no per-app
 battery limits), typing a reply inside the notification (Phosh notifications have no text field,
