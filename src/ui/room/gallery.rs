@@ -72,18 +72,8 @@ pub fn open(ctx: &Rc<Ctx>) {
                         let ov = gtk::Overlay::builder().width_request(110).height_request(110).halign(gtk::Align::Center).valign(gtk::Align::Start).css_classes(["media-tile"]).overflow(gtk::Overflow::Hidden).build();
                         // The picture fills the square, cut at the long side (as on Android); as an overlay it
                         // doesn't ask for room of its own.
-                        let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).css_classes(["media-loading"]).build();
-                        {
-                            let weak = pic.downgrade();
-                            media::load(&ctx.session.client, thumb, 240, move |d| {
-                                let Some(p) = weak.upgrade() else { return };
-                                p.remove_css_class("media-loading");
-                                match d {
-                                    Some(d) => p.set_paintable(Some(&d.first())),
-                                    None => p.add_css_class("no-picture"),
-                                }
-                            });
-                        }
+                        let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).build();
+                        media::fill(&pic, &ctx.session.client, thumb, 240, |p, d| p.set_paintable(Some(&d.first())));
                         ov.set_child(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
                         ov.add_overlay(&pic);
                         if video {

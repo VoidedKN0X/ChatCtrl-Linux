@@ -692,8 +692,8 @@ fn row_widget(row: &RoomRow, client: &matrix_sdk::Client, win: &Window, session:
         let decline = pill(t("Decline"), false, move |_| {
             let (r, w) = (r1.clone(), w1.clone());
             rt::spawn_local(async move {
-                if let Err(e) = rt::run(async move { r.leave().await }).await {
-                    w.toast(&util::humanize(&e.into()));
+                if let Err(e) = rt::run(async move { crate::matrix::whole::leave(&r).await }).await {
+                    w.toast(&util::humanize(&e));
                 }
             });
         });
@@ -705,9 +705,9 @@ fn row_widget(row: &RoomRow, client: &matrix_sdk::Client, win: &Window, session:
             let (r, w) = (r2.clone(), w2.clone());
             rt::spawn_local(async move {
                 let id = r.room_id().to_string();
-                match rt::run(async move { r.join().await }).await {
+                match rt::run(async move { crate::matrix::whole::accept(&r).await }).await {
                     Ok(()) => w.open_room_at(&id, None),
-                    Err(e) => w.toast(&util::humanize(&e.into())),
+                    Err(e) => w.toast(&util::humanize(&e)),
                 }
             });
         });
@@ -802,8 +802,8 @@ fn row_menu(_anchor: &gtk::Box, row: &RoomRow, win: &Window) {
             confirm(w.widget(), &f("Leave {name}?", &[("name", &name)]), if dm { t("You'll stop receiving messages from this chat.") } else { t("You'll need an invite to rejoin if the room is private.") }, t("Leave"), true, move || {
                 let (r, w3) = (r.clone(), w2.clone());
                 rt::spawn_local(async move {
-                    if let Err(e) = rt::run(async move { r.leave().await }).await {
-                        w3.toast(&util::humanize(&e.into()));
+                    if let Err(e) = rt::run(async move { crate::matrix::whole::leave(&r).await }).await {
+                        w3.toast(&util::humanize(&e));
                     }
                 });
             });

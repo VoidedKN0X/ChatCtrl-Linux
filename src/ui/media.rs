@@ -185,22 +185,42 @@ fn remember(key: String, d: Decoded) {
 
 /// Loads a picture (thumbnail of [px] or the file) and calls [done] on the main loop.
 pub fn load(client: &Client, source: MediaSource, px: u32, done: impl FnOnce(Option<Decoded>) + 'static) {
+    load_or(client, source, px, move |r| done(r.ok()));
+}
+
+/// Why a picture doesn't show.
+enum Failed {
+    /// It didn't come: another try may bring it.
+    Later,
+    /// The server doesn't have it (any more) or keeps it to itself, or it can't be shown.
+    Never,
+}
+
+fn failed(e: &anyhow::Error) -> Failed {
+    use matrix_sdk::ruma::api::error::ErrorKind;
+    match e.downcast_ref::<matrix_sdk::Error>().and_then(|e| e.client_api_error_kind()) {
+        Some(ErrorKind::NotFound | ErrorKind::Forbidden { .. }) => Failed::Never,
+        _ => Failed::Later,
+    }
+}
+
+fn load_or(client: &Client, source: MediaSource, px: u32, done: impl FnOnce(Result<Decoded, Failed>) + 'static) {
     let key = source_key(&source, px);
     if let Some(d) = CACHE.with(|c| c.borrow().get(&key).cloned()) {
-        done(Some(d));
+        done(Ok(d));
         return;
     }
     let client = client.clone();
     rt::spawn_local(async move {
         let thumb = (px <= 800).then_some(px);
         let decoded = rt::run(async move {
-            let data = bytes(client, source, thumb).await.ok()?;
+            let data = bytes(client, source, thumb).await.map_err(|e| failed(&e))?;
             let max = (px as i32).max(64);
-            decode(&data, max.max(320))
+            decode(&data, max.max(320)).ok_or(Failed::Never)
         })
         .await
-        .and_then(|r| r.finish(px.max(320) as i32));
-        if let Some(d) = &decoded {
+        .and_then(|r| r.finish(px.max(320) as i32).ok_or(Failed::Never));
+        if let Ok(d) = &decoded {
             // (Large ones aren't kept: they are made again from the downloaded file.)
             if px <= 800 {
                 remember(key, d.clone());
@@ -235,17 +255,134 @@ pub fn show(pic: &gtk::Picture, d: &Decoded) {
 /// A picture that fills itself from the homeserver. [px] is the wanted size.
 pub fn picture(client: &Client, source: MediaSource, px: u32) -> gtk::Picture {
     let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Cover).can_shrink(true).build();
+    fill(&pic, client, source, px, show);
+    pic
+}
+
+/// Fills [pic] from the homeserver; `put` shows what came. One that didn't come is asked for again
+/// when it comes into view and when the server is back.
+pub fn fill(pic: &gtk::Picture, client: &Client, source: MediaSource, px: u32, put: fn(&gtk::Picture, &Decoded)) {
     pic.add_css_class("media-loading");
-    let weak = pic.downgrade();
-    load(client, source, px, move |d| {
+    ask(pic, client, source, px, put, 0);
+}
+
+fn ask(pic: &gtk::Picture, client: &Client, source: MediaSource, px: u32, put: fn(&gtk::Picture, &Decoded), times: u32) {
+    // (Weak: a session that was closed isn't kept by a picture that waits.)
+    let (weak, again) = (pic.downgrade(), client.downgrade());
+    load_or(client, source.clone(), px, move |r| {
         let Some(p) = weak.upgrade() else { return };
         p.remove_css_class("media-loading");
-        match d {
-            Some(d) => show(&p, &d),
-            None => p.add_css_class("no-picture"),
+        match r {
+            Ok(d) => {
+                p.remove_css_class("no-picture");
+                put(&p, &d);
+            }
+            Err(why) => {
+                p.add_css_class("no-picture");
+                if matches!(why, Failed::Later) {
+                    let ask = move |p: &gtk::Picture| {
+                        if let Some(c) = again.get() {
+                            ask(p, &c, source, px, put, times + 1);
+                        }
+                    };
+                    wait(&p, times, Box::new(ask));
+                }
+            }
         }
     });
-    pic
+}
+
+/// A picture that didn't come.
+struct Missing {
+    pic: glib::WeakRef<gtk::Picture>,
+    ask: Box<dyn FnOnce(&gtk::Picture)>,
+    /// Not before this, or a server that is down is asked at every scroll.
+    from: std::time::Instant,
+}
+
+thread_local! {
+    static MISSING: RefCell<Vec<Missing>> = const { RefCell::new(Vec::new()) };
+    /// The scrolled pages that are watched.
+    static WATCHED: RefCell<Vec<glib::WeakRef<gtk::Adjustment>>> = const { RefCell::new(Vec::new()) };
+    static LOOKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The pause before a picture that failed [times] times before is asked for again: 5 s up to 5 minutes.
+fn pause(times: u32) -> std::time::Duration {
+    std::time::Duration::from_secs((5u64 << times.min(6)).min(300))
+}
+
+fn wait(pic: &gtk::Picture, times: u32, ask: Box<dyn FnOnce(&gtk::Picture)>) {
+    MISSING.with(|m| m.borrow_mut().push(Missing { pic: pic.downgrade(), ask, from: std::time::Instant::now() + pause(times) }));
+    if times > 0 {
+        return;
+    }
+    pic.connect_map(|p| {
+        watch(p);
+        look_soon();
+    });
+    if pic.is_mapped() {
+        watch(pic);
+    }
+}
+
+fn scroller(w: &impl IsA<gtk::Widget>) -> Option<gtk::ScrolledWindow> {
+    w.ancestor(gtk::ScrolledWindow::static_type()).and_downcast()
+}
+
+fn watch(pic: &gtk::Picture) {
+    let Some(adj) = scroller(pic).map(|s| s.vadjustment()) else { return };
+    let new = WATCHED.with(|w| {
+        let mut w = w.borrow_mut();
+        w.retain(|a| a.upgrade().is_some());
+        let new = !w.iter().any(|a| a.upgrade().as_ref() == Some(&adj));
+        if new {
+            w.push(adj.downgrade());
+        }
+        new
+    });
+    if new {
+        adj.connect_value_changed(|_| look_soon());
+    }
+}
+
+fn look_soon() {
+    if MISSING.with(|m| m.borrow().is_empty()) || LOOKING.with(|l| l.replace(true)) {
+        return;
+    }
+    glib::timeout_add_local_once(std::time::Duration::from_millis(300), || {
+        LOOKING.with(|l| l.set(false));
+        look();
+    });
+}
+
+/// Asks again for the missing pictures that are in view.
+fn look() {
+    let now = std::time::Instant::now();
+    let in_view = |p: &gtk::Picture| {
+        p.is_mapped() && scroller(p).is_none_or(|s| p.compute_bounds(&s).is_some_and(|b| b.y() + b.height() > 0.0 && b.y() < s.height() as f32))
+    };
+    let mut due = vec![];
+    MISSING.with(|m| {
+        let mut m = m.borrow_mut();
+        for x in std::mem::take(&mut *m) {
+            match x.pic.upgrade() {
+                None => {}
+                Some(p) if x.from <= now && in_view(&p) => due.push((p, x.ask)),
+                Some(_) => m.push(x),
+            }
+        }
+    });
+    for (p, ask) in due {
+        ask(&p);
+    }
+}
+
+/// The server answers again: the pictures in view now, the others as soon as they come into view.
+pub fn back() {
+    let now = std::time::Instant::now();
+    MISSING.with(|m| m.borrow_mut().iter_mut().for_each(|x| x.from = now));
+    look_soon();
 }
 
 /// Where decrypted copies handed to other apps go (cleared when ChatCtrl locks).
@@ -388,6 +525,14 @@ mod tests {
         }
         b.extend(b"\0\0\0\x01IDATx\0\0\0\0");
         b
+    }
+
+    /// A picture that keeps failing is asked for less and less often, and never less than every 5 minutes.
+    #[test]
+    fn pauses_grow() {
+        let secs: Vec<u64> = (0..9).map(|n| super::pause(n).as_secs()).collect();
+        assert_eq!(secs, [5, 10, 20, 40, 80, 160, 300, 300, 300]);
+        assert_eq!(super::pause(u32::MAX).as_secs(), 300);
     }
 
     #[test]

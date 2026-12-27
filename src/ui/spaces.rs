@@ -163,11 +163,11 @@ pub fn contents(win: &Window, session: &Arc<Session>, space: OwnedRoomId, name: 
                     let (w, client, id, via, b) = (w.clone(), client.clone(), id.clone(), via.clone(), b.clone());
                     rt::spawn_local(async move {
                         let target: matrix_sdk::ruma::OwnedRoomOrAliasId = id.clone().into();
-                        match rt::run(async move { client.join_room_by_id_or_alias(&target, &via).await }).await {
+                        match rt::run(async move { crate::matrix::whole::join(&client, &target, &via).await }).await {
                             Ok(_) => b.set_label(t("Joined")),
                             Err(e) => {
                                 b.set_sensitive(true);
-                                w.toast(&format!("{}: {}", t("Couldn't join"), util::humanize(&e.into())));
+                                w.toast(&format!("{}: {}", t("Couldn't join"), util::humanize(&e)));
                             }
                         }
                     });
@@ -464,12 +464,12 @@ impl Manage {
             confirm(m.win.widget(), t("Leave this space?"), t("You stay in its chats. If the space is private you'll need a new invite to come back."), t("Leave"), true, move || {
                 let (m3, room) = (m2.clone(), m2.room.clone());
                 rt::spawn_local(async move {
-                    match rt::run(async move { room.leave().await }).await {
+                    match rt::run(async move { crate::matrix::whole::leave(&room).await }).await {
                         Ok(()) => {
                             m3.win.close_page(&m3.page);
                             m3.win.toast(t("You left the space"));
                         }
-                        Err(e) => m3.toast_err(e.into()),
+                        Err(e) => m3.toast_err(e),
                     }
                 });
             });

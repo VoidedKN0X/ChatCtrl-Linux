@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use adw::prelude::*;
-use gtk::{gio, glib};
+use gtk::gio;
 use matrix_sdk::ruma::events::relation::{Reply, Thread};
 use matrix_sdk::ruma::events::sticker::StickerEventContent;
 use matrix_sdk::ruma::events::room::message::Relation;
@@ -14,7 +14,7 @@ use matrix_sdk::ruma::events::AnyMessageLikeEventContent;
 use matrix_sdk::ruma::events::room::MediaSource;
 
 use super::Ctx;
-use crate::i18n::t;
+use crate::i18n::{f, t};
 use crate::matrix::stickers::{self, Pack, Sticker};
 use crate::rt;
 use crate::ui::{media, util, widgets::*};
@@ -36,8 +36,8 @@ pub fn open(ctx: &Rc<Ctx>) {
             let (ctx, content, d) = (ctx.clone(), content.clone(), d.clone());
             rt::spawn_local(async move {
                 let (client, room) = (ctx.session.client.clone(), ctx.room.clone());
-                let packs = rt::run(async move { stickers::packs(&client, Some(&room)).await }).await;
-                fill(&ctx, &content, &d, packs);
+                let (packs, unread) = rt::run(async move { stickers::packs(&client, Some(&room)).await }).await;
+                fill(&ctx, &content, &d, packs, unread);
             });
         })
     };
@@ -46,10 +46,16 @@ pub fn open(ctx: &Rc<Ctx>) {
     add.connect_clicked(move |_| add_from_file(&ctx2, reload.clone()));
 }
 
-fn fill(ctx: &Rc<Ctx>, content: &gtk::Box, d: &adw::Dialog, packs: Vec<Pack>) {
+fn fill(ctx: &Rc<Ctx>, content: &gtk::Box, d: &adw::Dialog, packs: Vec<Pack>, unread: Option<String>) {
     clear(content);
     let total: usize = packs.iter().map(|p| p.stickers.len()).sum();
+    if let Some(why) = &unread {
+        content.append(&label(&f("Your own stickers couldn't be loaded: {reason}", &[("reason", why)]), &["dim-label"]));
+    }
     if total == 0 {
+        if unread.is_some() {
+            return;
+        }
         content.append(&label(t("No stickers yet. Tap Add to put a picture from your phone in your own pack, or hold a sticker someone sent and choose Add to my stickers. Packs you made or turned on in FluffyChat, Cinny or Nheko show up here too."), &["dim-label"]));
         return;
     }
@@ -74,7 +80,9 @@ fn fill(ctx: &Rc<Ctx>, content: &gtk::Box, d: &adw::Dialog, packs: Vec<Pack>) {
             if p.own {
                 let press = gtk::GestureLongPress::new();
                 let (ctx, d, code) = (ctx.clone(), d.clone(), s.shortcode.clone());
-                press.connect_pressed(move |_, _, _| {
+                press.connect_pressed(move |g, _, _| {
+                    // The button doesn't get this one: letting go would send the sticker to the chat.
+                    g.set_state(gtk::EventSequenceState::Claimed);
                     crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
                     let (ctx2, d, code) = (ctx.clone(), d.clone(), code.clone());
                     confirm(ctx.win.widget(), t("Remove this sticker?"), t("It's taken out of your own pack. Stickers you already sent stay visible."), t("Remove"), true, move || {
@@ -120,9 +128,9 @@ pub fn send(ctx: &Rc<Ctx>, s: &Sticker) {
 fn add_from_file(ctx: &Rc<Ctx>, reload: Rc<dyn Fn()>) {
     let dialog = gtk::FileDialog::builder().modal(true).build();
     let filters = gio::ListStore::new::<gtk::FileFilter>();
-    let f = gtk::FileFilter::new();
-    f.add_mime_type("image/*");
-    filters.append(&f);
+    let pictures = gtk::FileFilter::new();
+    pictures.add_mime_type("image/*");
+    filters.append(&pictures);
     dialog.set_filters(Some(&filters));
     crate::data::away::expect_return();
     let c = ctx.clone();

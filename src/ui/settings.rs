@@ -2,18 +2,18 @@
 //! Settings (SettingsScreen.kt) in the Ctrl series order: Appearance, Notifications, Privacy and
 //! security, then Chats, Calls, Ignored people, Back up and restore, and Troubleshooting.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
-use matrix_sdk::notification_settings::{IsEncrypted, IsOneToOne, RoomNotificationMode};
-use matrix_sdk::ruma::push::{PredefinedOverrideRuleId, RuleKind};
+use matrix_sdk::ruma::push::PredefinedOverrideRuleId;
 
 use crate::data::backup;
 use crate::data::prefs::{self, BUBBLE_STYLES, LOCK_TIMEOUTS};
 use crate::i18n::{f, t};
-use crate::matrix::session::Session;
+use crate::matrix::{push_rules::{self, Mode}, session::Session, whole};
 use crate::rt;
 use crate::ui::{util, widgets::*, window::Window};
 
@@ -132,51 +132,84 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
             (2u8, t("Off").to_string()),
         ]
     };
-    let group_row = choice_row(t("Group chats"), modes(), None, Some("system-users-symbolic"), {
-        let s = session.clone();
-        move |m| set_default_mode(&s, false, m)
+    // A change that was refused shows why, and the rows show again what your account has.
+    let read_again: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::default();
+    let after = |win: &Window| {
+        let (w, again) = (win.clone(), Rc::downgrade(&read_again));
+        // `read`: show what the server has now, also when it went well.
+        move |r: Result<(), String>, read: bool| {
+            match r {
+                Err(why) => w.toast(&why),
+                Ok(()) if !read => return,
+                Ok(()) => {}
+            }
+            if let Some(f) = again.upgrade().and_then(|a| a.borrow().clone()) {
+                f();
+            }
+        }
+    };
+    // Never without a choice: such a row picks the first one by itself, and that went to your account as if you had
+    // chosen it. Until the account's own is read, a row does nothing.
+    let group_row = choice_row(t("Group chats"), modes(), Some(0), Some("system-users-symbolic"), {
+        let (s, after) = (session.clone(), after(win));
+        move |m| set_default_mode(&s, false, m, after.clone())
     });
-    let dm_row = choice_row(t("Direct chats"), modes(), None, Some("avatar-default-symbolic"), {
-        let s = session.clone();
-        move |m| set_default_mode(&s, true, m)
+    let dm_row = choice_row(t("Direct chats"), modes(), Some(0), Some("avatar-default-symbolic"), {
+        let (s, after) = (session.clone(), after(win));
+        move |m| set_default_mode(&s, true, m, after.clone())
     });
+    group_row.set_widget_name("quiet");
+    dm_row.set_widget_name("quiet");
     // The choice under the title: next to it, it doesn't fit in every language.
     group_row.set_use_subtitle(true);
     dm_row.set_use_subtitle(true);
     g.add(&group_row);
     g.add(&dm_row);
     let mentions = switch_row(t("Mentions"), Some(t("Notify when someone mentions you, even in muted chats")), Some("user-available-symbolic"), true, {
-        let s = session.clone();
-        move |on| set_rule(&s, PredefinedOverrideRuleId::IsUserMention, on)
+        let (s, after) = (session.clone(), after(win));
+        move |on| set_rule(&s, PredefinedOverrideRuleId::IsUserMention, on, after.clone())
     });
     let invites = switch_row(t("Invites"), Some(t("Notify when you're invited to a chat")), Some("mail-unread-symbolic"), true, {
-        let s = session.clone();
-        move |on| set_rule(&s, PredefinedOverrideRuleId::InviteForMe, on)
+        let (s, after) = (session.clone(), after(win));
+        move |on| set_rule(&s, PredefinedOverrideRuleId::InviteForMe, on, after.clone())
     });
     g.add(&mentions);
     g.add(&invites);
+    for r in [&group_row, &dm_row] {
+        r.set_sensitive(false);
+        r.set_subtitle(t("Loading…"));
+    }
+    for r in [&mentions, &invites] {
+        r.set_sensitive(false);
+    }
+    let read: Rc<dyn Fn()> = {
+        let (client, gr, dr, mr, ir) = (session.client.clone(), group_row.downgrade(), dm_row.downgrade(), mentions.downgrade(), invites.downgrade());
+        let says = [mentions.subtitle().unwrap_or_default(), invites.subtitle().unwrap_or_default()];
+        Rc::new(move || {
+            let (client, gr, dr, mr, ir, says) = (client.clone(), gr.clone(), dr.clone(), mr.clone(), ir.clone(), says.clone());
+            rt::spawn_local(async move {
+                let rules = rt::run(async move { push_rules::read(&client).await }).await;
+                let (Some(gr), Some(dr), Some(mr), Some(ir)) = (gr.upgrade(), dr.upgrade(), mr.upgrade(), ir.upgrade()) else { return };
+                let (rules, why) = match rules {
+                    Ok(r) => (Some(r), t("Your server doesn't have this setting").to_string()),
+                    Err(why) => (None, f("Couldn't be read from your server: {reason}", &[("reason", &why)])),
+                };
+                show_mode(&gr, rules.and_then(|r| r.groups), &why);
+                show_mode(&dr, rules.and_then(|r| r.direct), &why);
+                for (row, on, text) in [(&mr, rules.and_then(|r| r.mentions), &says[0]), (&ir, rules.and_then(|r| r.invites), &says[1])] {
+                    set_quietly(row, on.unwrap_or(false));
+                    row.set_sensitive(on.is_some());
+                    row.set_subtitle(&if on.is_some() { text.clone() } else { glib::markup_escape_text(&why) });
+                }
+            });
+        })
+    };
+    read();
+    read_again.replace(Some(read));
+    // The page owns it.
     {
-        let (client, gr, dr, mr, ir) = (session.client.clone(), group_row.clone(), dm_row.clone(), mentions.clone(), invites.clone());
-        rt::spawn_local(async move {
-            let (gm, dm, m, i) = rt::run(async move {
-                let ns = client.notification_settings().await;
-                let gm = ns.get_default_room_notification_mode(IsEncrypted::No, IsOneToOne::No).await;
-                let dm = ns.get_default_room_notification_mode(IsEncrypted::No, IsOneToOne::Yes).await;
-                let m = ns.is_push_rule_enabled(RuleKind::Override, PredefinedOverrideRuleId::IsUserMention.as_str()).await.unwrap_or(true);
-                let i = ns.is_push_rule_enabled(RuleKind::Override, PredefinedOverrideRuleId::InviteForMe.as_str()).await.unwrap_or(true);
-                (gm, dm, m, i)
-            })
-            .await;
-            let idx = |m: RoomNotificationMode| match m {
-                RoomNotificationMode::AllMessages => 0,
-                RoomNotificationMode::MentionsAndKeywordsOnly => 1,
-                RoomNotificationMode::Mute => 2,
-            };
-            quiet_combo(&gr, idx(gm));
-            quiet_combo(&dr, idx(dm));
-            set_quietly(&mr, m);
-            set_quietly(&ir, i);
-        });
+        let keep = RefCell::new(Some(read_again));
+        crate::ui::release::on_close(&g, move || drop(keep.take()));
     }
     content.append(&g);
 
@@ -373,27 +406,24 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
         let (client, ig, w) = (session.client.clone(), ig.clone(), win.clone());
         rt::spawn_local(async move {
             let c2 = client.clone();
-            let users: Vec<matrix_sdk::ruma::OwnedUserId> = rt::run(async move {
-                c2.account()
-                    .account_data::<matrix_sdk::ruma::events::ignored_user_list::IgnoredUserListEventContent>()
-                    .await
-                    .ok()
-                    .flatten()
-                    .and_then(|r| r.deserialize().ok())
-                    .map(|c| c.ignored_users.into_keys().collect())
-                    .unwrap_or_default()
-            })
-            .await;
-            for u in users {
+            let users = match rt::run(async move { whole::ignored(&c2).await }).await {
+                Ok(users) => users,
+                Err(why) => {
+                    ig.add(&row(t("Couldn't load the people you ignore"), Some(&why), Some("dialog-warning-symbolic")));
+                    ig.set_visible(true);
+                    return;
+                }
+            };
+            for u in users.into_iter().filter_map(|u| matrix_sdk::ruma::OwnedUserId::try_from(u).ok()) {
                 let r = row(u.as_str(), Some(t("Tap to unignore")), Some("action-unavailable-symbolic"));
                 r.set_activatable(true);
                 let (client, w, u2) = (client.clone(), w.clone(), u.clone());
                 r.connect_activated(move |r| {
                     let (client, w, u3, r) = (client.clone(), w.clone(), u2.clone(), r.clone());
                     rt::spawn_local(async move {
-                        match rt::run(async move { client.account().unignore_user(&u3).await }).await {
+                        match rt::run(async move { whole::ignore(&client, &u3, false).await }).await {
                             Ok(()) => r.set_visible(false),
-                            Err(e) => w.toast(&util::humanize(&e.into())),
+                            Err(e) => w.toast(&util::humanize(&e)),
                         }
                     });
                 });
@@ -420,39 +450,41 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
     content.append(&para(t("GOOGLE-FREE · TELEMETRY-FREE · ARM64"), &["footer-badges"]));
 }
 
-fn quiet_combo(r: &adw::ComboRow, i: u32) {
+/// What the account has. `None`: not known, then the row does nothing and says `why`.
+fn show_mode(r: &adw::ComboRow, mode: Option<Mode>, why: &str) {
+    let Some(names) = r.model().and_downcast::<gtk::StringList>() else { return };
+    let text = |all: bool| if all { t("All messages") } else { t("Mentions and keywords") };
     r.set_widget_name("quiet");
-    r.set_selected(i);
-    // The row fills in its subtitle only when the choice changes, and the first one is chosen from the start.
-    if r.uses_subtitle() {
-        let name = r.selected_item().and_downcast::<gtk::StringObject>().map(|o| o.string()).unwrap_or_default();
-        r.set_subtitle(&name);
-    }
-    r.set_widget_name("");
-}
-
-fn set_default_mode(session: &Arc<Session>, dm: bool, m: u8) {
-    let mode = match m {
-        0 => RoomNotificationMode::AllMessages,
-        1 => RoomNotificationMode::MentionsAndKeywordsOnly,
-        _ => RoomNotificationMode::Mute,
+    // The fourth is there only while the two kinds of chat differ; choosing it does nothing.
+    names.splice(3, names.n_items().saturating_sub(3), &[]);
+    let said = match mode {
+        Some(m) if m.plain == m.encrypted => {
+            r.set_selected(if m.plain { 0 } else { 1 });
+            text(m.plain).to_string()
+        }
+        Some(m) => {
+            let both = f("Encrypted chats: {encrypted}. Other chats: {plain}", &[("encrypted", &text(m.encrypted)), ("plain", &text(m.plain))]);
+            names.append(&both);
+            r.set_selected(3);
+            both
+        }
+        None => why.to_string(),
     };
-    let client = session.client.clone();
-    rt::rt().spawn(async move {
-        let ns = client.notification_settings().await;
-        let one = if dm { IsOneToOne::Yes } else { IsOneToOne::No };
-        let _ = ns.set_default_room_notification_mode(IsEncrypted::No, one, mode).await;
-        let one = if dm { IsOneToOne::Yes } else { IsOneToOne::No };
-        let _ = ns.set_default_room_notification_mode(IsEncrypted::Yes, one, mode).await;
-    });
+    r.set_subtitle_lines(0);
+    r.set_subtitle(&said);
+    r.set_sensitive(mode.is_some());
+    r.set_widget_name(if mode.is_some() { "" } else { "quiet" });
 }
 
-fn set_rule(session: &Arc<Session>, rule: PredefinedOverrideRuleId, on: bool) {
+fn set_default_mode(session: &Arc<Session>, dm: bool, m: u8, after: impl Fn(Result<(), String>, bool) + 'static) {
     let client = session.client.clone();
-    rt::rt().spawn(async move {
-        let ns = client.notification_settings().await;
-        let _ = ns.set_push_rule_enabled(RuleKind::Override, rule.as_str(), on).await;
-    });
+    // On the server "Off" is the same as "Mentions and keywords": reading again would show that one instead.
+    rt::spawn_local(async move { after(rt::run(async move { push_rules::set_mode(&client, dm, m == 0).await }).await, m != 2) });
+}
+
+fn set_rule(session: &Arc<Session>, rule: PredefinedOverrideRuleId, on: bool, after: impl Fn(Result<(), String>, bool) + 'static) {
+    let client = session.client.clone();
+    rt::spawn_local(async move { after(rt::run(async move { push_rules::set_switch(&client, rule, on).await }).await, false) });
 }
 
 /// The MatrixRTC (LiveKit) service your homeserver announces, as the call engine finds it.

@@ -364,17 +364,15 @@ impl Window {
     }
     pub fn toast(&self, text: &str) {
         self.lift_toasts();
-        // A long text wraps instead of being cut off at the edge of the message, with fewer characters
-        // a line when the text is large (measured wider than the screen, it would be too low for its lines).
-        let chars = (30.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
-        let label = gtk::Label::builder().label(text).wrap(text.chars().count() > chars as usize).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
-        let toast = adw::Toast::new("");
-        toast.set_custom_title(Some(&label));
-        // The same message again: once, or they wait for each other for as long as there are.
-        if let Some((_, old)) = self.0.said.replace(Some((text.to_string(), toast.clone()))).filter(|(s, _)| s == text) {
-            old.dismiss();
-        }
-        self.0.toasts.add_toast(toast);
+        let (me, text) = (Rc::downgrade(&self.0), text.to_string());
+        crate::ui::says::say(&self.0.win, &self.0.toasts, move || {
+            let toast = message(&text);
+            // The same message again: once, or they wait for each other for as long as there are.
+            if let Some((_, old)) = me.upgrade().and_then(|w| w.said.replace(Some((text.clone(), toast.clone()))).filter(|(s, _)| *s == text)) {
+                old.dismiss();
+            }
+            toast
+        });
     }
 
     pub fn session(&self) -> Option<Arc<session::Session>> {
@@ -551,6 +549,15 @@ impl Window {
                             }
                         });
                     }
+                    // The server answers again: the pictures that didn't come are asked for once more.
+                    let mut states = s.sync.state();
+                    rt::spawn_local(async move {
+                        while let Some(state) = states.next().await {
+                            if matches!(state, matrix_sdk_ui::sync_service::State::Running) {
+                                crate::ui::media::back();
+                            }
+                        }
+                    });
                     crate::ui::verify::listen_incoming(&this, &s);
                     crate::notify::push::start(&s);
                     let client = s.client.clone();
@@ -760,4 +767,15 @@ pub fn tell_unreadable(win: &impl IsA<gtk::Widget>) {
         (crate::data::prefs::config_dir().join("settings.json"), settings.as_str()),
         (crate::data::lock::lost_file(), t("App lock: what it saved was damaged, so the lock is off now. Set a PIN again.")),
     ]);
+}
+
+/// A message: long text on several lines, never wider than the screen.
+fn message(text: &str) -> adw::Toast {
+    // A long text wraps instead of being cut off at the edge of the message, with fewer characters
+    // a line when the text is large (measured wider than the screen, it would be too low for its lines).
+    let chars = (30.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
+    let label = gtk::Label::builder().label(text).wrap(text.chars().count() > chars as usize).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
+    let toast = adw::Toast::new("");
+    toast.set_custom_title(Some(&label));
+    toast
 }

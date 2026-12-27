@@ -91,9 +91,9 @@ pub fn join_dialog(win: &Window, target: OwnedRoomOrAliasId, preview: Option<mat
         let (w, target, event) = (w.clone(), target.clone(), event.clone());
         rt::spawn_local(async move {
             let client = session.client.clone();
-            match rt::run(async move { client.join_room_by_id_or_alias(&target, &[]).await }).await {
+            match rt::run(async move { crate::matrix::whole::join(&client, &target, &[]).await }).await {
                 Ok(room) => w.open_room_at(room.room_id().as_str(), event),
-                Err(e) => w.toast(&format!("{}: {}", t("Couldn't join"), util::humanize(&e.into()))),
+                Err(e) => w.toast(&format!("{}: {}", t("Couldn't join"), util::humanize(&e))),
             }
         });
     });

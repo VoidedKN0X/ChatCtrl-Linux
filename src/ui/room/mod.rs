@@ -451,7 +451,9 @@ impl Ctx {
                 row.append(&pill(t("Decline"), false, move |_| {
                     let (me2, room) = (me.clone(), me.room.clone());
                     rt::spawn_local(async move {
-                        let _ = rt::run(async move { room.leave().await }).await;
+                        if let Err(e) = rt::run(async move { crate::matrix::whole::leave(&room).await }).await {
+                            return me2.toast(&util::humanize(&e));
+                        }
                         if let Some(p) = me2.page.borrow().as_ref() {
                             me2.win.close_page(p);
                         }
@@ -461,12 +463,12 @@ impl Ctx {
                 row.append(&pill(t("Accept"), true, move |_| {
                     let (me2, room) = (me.clone(), me.room.clone());
                     rt::spawn_local(async move {
-                        match rt::run(async move { room.join().await }).await {
+                        match rt::run(async move { crate::matrix::whole::accept(&room).await }).await {
                             Ok(()) => {
                                 me2.update_bottom();
                                 me2.load(Focus::default());
                             }
-                            Err(e) => me2.toast(&util::humanize(&e.into())),
+                            Err(e) => me2.toast(&util::humanize(&e)),
                         }
                     });
                 }));

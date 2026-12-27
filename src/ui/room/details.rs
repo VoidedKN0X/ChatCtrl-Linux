@@ -17,7 +17,7 @@ use matrix_sdk::{Room, RoomMemberships, RoomState};
 
 use super::Ctx;
 use crate::i18n::{f, t};
-use crate::matrix::session::Session;
+use crate::matrix::{session::Session, whole};
 use crate::rt;
 use crate::ui::{avatar, util, widgets::*, window::Window};
 
@@ -28,6 +28,12 @@ fn mode_label(m: Option<RoomNotificationMode>) -> &'static str {
         Some(RoomNotificationMode::MentionsAndKeywordsOnly) => t("Mentions and keywords"),
         Some(RoomNotificationMode::Mute) => t("Off"),
     }
+}
+
+/// The row says what a tap does now.
+fn name_ignore(r: &adw::ActionRow, ignored: bool) {
+    r.set_title(if ignored { t("Unignore") } else { t("Ignore") });
+    r.set_subtitle(if ignored { t("You'll see their messages again.") } else { t("Hide their messages and invites everywhere.") });
 }
 
 fn join_rule_label(r: Option<JoinRule>) -> String {
@@ -299,14 +305,14 @@ fn fill(ctx: &Rc<Ctx>, content: &gtk::Box, page: &adw::NavigationPage) {
             let (c3, room) = (c2.clone(), c2.room.clone());
             let _ = &p3;
             rt::spawn_local(async move {
-                match rt::run(async move { room.leave().await }).await {
+                match rt::run(async move { crate::matrix::whole::leave(&room).await }).await {
                     Ok(()) => {
                         c3.win.nav().pop_to_tag("home");
                         if let Some(p) = c3.win.pane() {
                             p.replace(&[crate::ui::home::empty_pane()]);
                         }
                     }
-                    Err(e) => c3.toast(&util::humanize(&e.into())),
+                    Err(e) => c3.toast(&util::humanize(&e)),
                 }
             });
         });
@@ -343,8 +349,9 @@ fn notification_mode(ctx: &Rc<Ctx>, row: &adw::ActionRow) {
                 return;
             }
             row2.set_subtitle(mode_label(mode));
-            let (client, rid, c2) = (c.session.client.clone(), c.room.room_id().to_owned(), c.clone());
+            let (client, rid, c2, row3) = (c.session.client.clone(), c.room.room_id().to_owned(), c.clone(), row2.clone());
             rt::spawn_local(async move {
+                let (client2, rid2) = (client.clone(), rid.clone());
                 let res = rt::run(async move {
                     let ns = client.notification_settings().await;
                     match mode {
@@ -355,6 +362,8 @@ fn notification_mode(ctx: &Rc<Ctx>, row: &adw::ActionRow) {
                 .await;
                 if let Err(e) = res {
                     c2.toast(&crate::ui::util::humanize(&anyhow::Error::from(e)));
+                    // Not taken: the row shows again what applies.
+                    row3.set_subtitle(mode_label(rt::run(async move { client2.notification_settings().await.get_user_defined_room_notification_mode(&rid2).await }).await));
                 }
             });
             d2.close();
@@ -521,34 +530,25 @@ pub fn user_page(win: &Window, session: Arc<Session>, uid: OwnedUserId, ctx: Opt
         {
             let (client, u2, r2, ic) = (session.client.clone(), uid.clone(), r.clone(), ignored_cell.clone());
             rt::spawn_local(async move {
-                let ig = rt::run(async move {
-                    client
-                        .account()
-                        .account_data::<matrix_sdk::ruma::events::ignored_user_list::IgnoredUserListEventContent>()
-                        .await
-                        .ok()
-                        .flatten()
-                        .and_then(|r| r.deserialize().ok())
-                        .is_some_and(|c| c.ignored_users.contains_key(&u2))
-                })
-                .await;
+                let ig = rt::run(async move { whole::ignored(&client).await }).await.is_ok_and(|l| l.iter().any(|x| x == u2.as_str()));
                 ic.set(ig);
-                if ig {
-                    r2.set_title(t("Unignore"));
-                    r2.set_subtitle(t("You'll see their messages again."));
-                }
+                name_ignore(&r2, ig);
             });
         }
-        r.connect_activated(move |_| {
+        r.connect_activated(move |r| {
             let ignored = ignored_cell.get();
-            let (w, s, u) = (w.clone(), s.clone(), u.clone());
+            let (w, s, u, r, ic) = (w.clone(), s.clone(), u.clone(), r.clone(), ignored_cell.clone());
             rt::spawn_local(async move {
                 let u2 = u.clone();
                 let client = s.client.clone();
-                let res = rt::run(async move { if ignored { client.account().unignore_user(&u2).await } else { client.account().ignore_user(&u2).await } }).await;
+                let res = rt::run(async move { whole::ignore(&client, &u2, !ignored).await }).await;
                 match res {
-                    Ok(()) => w.toast(if ignored { t("You'll see their messages again.") } else { t("Ignored") }),
-                    Err(e) => w.toast(&util::humanize(&e.into())),
+                    Ok(()) => {
+                        ic.set(!ignored);
+                        name_ignore(&r, !ignored);
+                        w.toast(if ignored { t("You'll see their messages again.") } else { t("Ignored") });
+                    }
+                    Err(e) => w.toast(&util::humanize(&e)),
                 }
             });
         });

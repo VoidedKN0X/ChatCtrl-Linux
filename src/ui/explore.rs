@@ -207,7 +207,7 @@ fn result_row(win: &Window, session: &Arc<Session>, r: PublicRoomsChunk, server:
         let (win, session, target, via, b) = (win.clone(), session.clone(), target.clone(), via.clone(), b.clone());
         rt::spawn_local(async move {
             let client = session.client.clone();
-            let joined = rt::run(async move { client.join_room_by_id_or_alias(&target, &via).await.map_err(anyhow::Error::from) }).await;
+            let joined = rt::run(async move { crate::matrix::whole::join(&client, &target, &via).await }).await;
             b.set_sensitive(true);
             match joined {
                 Ok(room_obj) => {

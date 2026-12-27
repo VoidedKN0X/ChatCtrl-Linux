@@ -5,15 +5,14 @@
 //! `im.ponies.emote_rooms` lists the room packs you turned on everywhere. A sticker is sent as
 //! an `m.sticker` event pointing at the pack's picture, so nothing is uploaded when sending.
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{bail, Result};
 use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
 use matrix_sdk::ruma::events::room::ImageInfo;
 use matrix_sdk::ruma::events::sticker::StickerEventContent;
-use matrix_sdk::ruma::events::{GlobalAccountDataEventType, StateEventType};
-use matrix_sdk::ruma::serde::Raw;
+use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::{OwnedMxcUri, OwnedRoomId};
 use matrix_sdk::{Client, Room};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 const USER: &str = "im.ponies.user_emotes";
 const ROOM: &str = "im.ponies.room_emotes";
@@ -56,15 +55,9 @@ fn parse_images(pack: &Value) -> Vec<Sticker> {
     out
 }
 
-async fn account_json(client: &Client, kind: &str) -> Value {
-    client
-        .account()
-        .account_data_raw(GlobalAccountDataEventType::from(kind))
-        .await
-        .ok()
-        .flatten()
-        .and_then(|r| serde_json::from_str(r.json().get()).ok())
-        .unwrap_or(json!({}))
+/// The phone's own copy, for showing only (never to change and send back: see whole.rs).
+async fn kept(client: &Client, kind: &str) -> Result<Option<Value>> {
+    Ok(super::whole::kept(client, kind).await?.and_then(|text| serde_json::from_str(&text).ok()))
 }
 
 async fn room_packs(room: &Room, only: Option<&[String]>) -> Vec<(String, Value)> {
@@ -86,12 +79,24 @@ async fn room_packs(room: &Room, only: Option<&[String]>) -> Vec<(String, Value)
         .collect()
 }
 
-/// Your own pack, the packs you enabled from other rooms, and this room's packs.
-pub async fn packs(client: &Client, room: Option<&Room>) -> Vec<Pack> {
+/// Your own pack, the packs you enabled from other rooms, and this room's packs. The second value
+/// is why your own pack isn't known, when neither the server nor the phone's copy tells.
+pub async fn packs(client: &Client, room: Option<&Room>) -> (Vec<Pack>, Option<String>) {
     let mut out = Vec::new();
-    let mine = account_json(client, USER).await;
+    let mut unread = None;
+    // From the server: a sticker added a moment ago isn't in the phone's copy before the next sync.
+    let mine = match super::whole::read(client, USER).await {
+        Ok(map) => Value::Object(map),
+        Err(why) => match kept(client, USER).await {
+            Ok(Some(v)) => v,
+            _ => {
+                unread = Some(why);
+                json!({})
+            }
+        },
+    };
     out.push(Pack { name: "".into(), own: true, stickers: parse_images(&mine) });
-    let enabled = account_json(client, ENABLED).await;
+    let enabled = kept(client, ENABLED).await.ok().flatten().unwrap_or(json!({}));
     let mut seen = std::collections::HashSet::new();
     if let Some(rooms) = enabled.get("rooms").and_then(|r| r.as_object()) {
         for (room_id, keys) in rooms {
@@ -117,7 +122,7 @@ pub async fn packs(client: &Client, room: Option<&Room>) -> Vec<Pack> {
         }
     }
     out.retain(|p| p.own || !p.stickers.is_empty());
-    out
+    (out, unread)
 }
 
 /// The `m.sticker` content for [s].
@@ -140,10 +145,23 @@ fn free_shortcode(images: &serde_json::Map<String, Value>, body: &str) -> String
     code
 }
 
-async fn save_mine(client: &Client, pack: Value) -> Result<()> {
-    let raw: Raw<matrix_sdk::ruma::events::AnyGlobalAccountDataEventContent> = Raw::from_json(serde_json::value::to_raw_value(&pack)?);
-    client.account().set_account_data_raw(GlobalAccountDataEventType::from(USER), raw).await?;
-    Ok(())
+/// Puts a picture in the pack; false when it is there already.
+fn put(pack: &mut Map<String, Value>, url: &str, body: &str, info: Value) -> Result<bool> {
+    let images = super::whole::inner(pack, "images")?;
+    if images.values().any(|i| i.get("url").and_then(|u| u.as_str()) == Some(url)) {
+        return Ok(false);
+    }
+    let code = free_shortcode(images, body);
+    images.insert(code, json!({ "url": url, "body": body, "info": info, "usage": ["sticker"] }));
+    Ok(true)
+}
+
+/// Takes a picture out of the pack; false when it isn't there (any more).
+fn take(pack: &mut Map<String, Value>, shortcode: &str) -> Result<bool> {
+    if !pack.contains_key("images") {
+        return Ok(false);
+    }
+    Ok(super::whole::inner(pack, "images")?.remove(shortcode).is_some())
 }
 
 /// Adds a picture that is already on a homeserver (a sticker someone sent) to your own pack.
@@ -151,18 +169,7 @@ pub async fn add_existing(client: &Client, url: &str, body: &str, info: Value) -
     if !url.starts_with("mxc://") {
         bail!("{}", crate::i18n::t("Couldn't add the sticker"));
     }
-    let mut pack = account_json(client, USER).await;
-    if !pack.is_object() {
-        pack = json!({});
-    }
-    let obj = pack.as_object_mut().unwrap();
-    let images = obj.entry("images").or_insert(json!({})).as_object_mut().ok_or_else(|| anyhow!("bad pack"))?;
-    if images.values().any(|i| i.get("url").and_then(|u| u.as_str()) == Some(url)) {
-        return Ok(());
-    }
-    let code = free_shortcode(images, body);
-    images.insert(code, json!({ "url": url, "body": body, "info": info, "usage": ["sticker"] }));
-    save_mine(client, pack).await
+    super::whole::change(client, USER, |pack| put(pack, url, body, info)).await
 }
 
 /// Uploads a picture from the phone (pack pictures are never encrypted) into your own pack.
@@ -182,9 +189,57 @@ pub async fn add_file(client: &Client, data: Vec<u8>, mime: &str, name: &str, wi
 
 /// Takes a sticker out of your own pack. The picture itself stays on the homeserver.
 pub async fn remove(client: &Client, shortcode: &str) -> Result<()> {
-    let mut pack = account_json(client, USER).await;
-    if let Some(images) = pack.get_mut("images").and_then(|i| i.as_object_mut()) {
-        images.remove(shortcode);
+    super::whole::change(client, USER, |pack| take(pack, shortcode)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pack() -> Map<String, Value> {
+        serde_json::from_value(json!({
+            "images": {
+                "fox": {"url": "mxc://example.org/fox", "body": "Fox", "com.example.extra": 7},
+                "owl": {"url": "mxc://example.org/owl", "body": "Owl"},
+                "lantern": {"url": "mxc://example.org/lantern", "body": "Lantern"}
+            },
+            "pack": {"display_name": "Mine", "attribution": "Me"},
+            "com.example.other": [1, 2]
+        }))
+        .unwrap()
     }
-    save_mine(client, pack).await
+
+    #[test]
+    fn a_fourth_leaves_the_three() {
+        let (mut p, old) = (pack(), pack());
+        assert!(put(&mut p, "mxc://example.org/new", "Fox", json!({"w": 2})).unwrap());
+        let images = p["images"].as_object().unwrap();
+        assert_eq!(images.len(), 4);
+        assert_eq!(images["fox_2"], json!({"url": "mxc://example.org/new", "body": "Fox", "info": {"w": 2}, "usage": ["sticker"]}));
+        for k in ["fox", "owl", "lantern"] {
+            assert_eq!(images[k], old["images"][k]);
+        }
+        assert_eq!((&p["pack"], &p["com.example.other"]), (&old["pack"], &old["com.example.other"]));
+        // The same picture twice: nothing to write.
+        assert!(!put(&mut p, "mxc://example.org/new", "Again", json!({})).unwrap());
+    }
+
+    #[test]
+    fn one_out_and_the_rest_stays() {
+        let mut p = pack();
+        assert!(take(&mut p, "owl").unwrap());
+        assert!(!take(&mut p, "owl").unwrap());
+        let mut old = pack();
+        old["images"].as_object_mut().unwrap().remove("owl");
+        assert_eq!(p, old);
+        assert!(!take(&mut Map::new(), "owl").unwrap());
+    }
+
+    #[test]
+    fn an_unknown_form_is_left_alone() {
+        let mut p: Map<String, Value> = serde_json::from_value(json!({"images": ["fox"]})).unwrap();
+        assert!(put(&mut p, "mxc://example.org/new", "New", json!({})).is_err());
+        assert!(take(&mut p, "fox").is_err());
+        assert_eq!(Value::Object(p), json!({"images": ["fox"]}));
+    }
 }

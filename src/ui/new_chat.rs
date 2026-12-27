@@ -96,13 +96,13 @@ pub fn start_dm(win: &Window, session: &Arc<Session>, uid: &OwnedUserId, button:
     }
     let (w, client, uid, b) = (win.clone(), session.client.clone(), uid.clone(), button.cloned());
     rt::spawn_local(async move {
-        let res = rt::run(async move { client.create_dm(&uid).await }).await;
+        let res = rt::run(async move { crate::matrix::whole::create_dm(&client, &uid).await }).await;
         if let Some(b) = b {
             b.set_sensitive(true);
         }
         match res {
             Ok(room) => w.open_room_at(room.room_id().as_str(), None),
-            Err(e) => w.toast(&util::humanize(&e.into())),
+            Err(e) => w.toast(&util::humanize(&e)),
         }
     });
 }

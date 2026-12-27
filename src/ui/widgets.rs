@@ -84,7 +84,16 @@ pub fn column() -> gtk::Box {
     b
 }
 
+/// Before a part is built again: without this GTK gives the focus of a tapped button that goes to the first button of
+/// the page, and the page jumps there.
+pub fn let_go(part: &impl IsA<gtk::Widget>) {
+    if let Some(root) = part.root().filter(|r| r.focus().is_some_and(|w| w.is_ancestor(part))) {
+        root.set_focus(None::<&gtk::Widget>);
+    }
+}
+
 pub fn clear(b: &gtk::Box) {
+    let_go(b);
     while let Some(c) = b.first_child() {
         b.remove(&c);
     }
@@ -228,7 +237,8 @@ fn wrap_list(r: &adw::ComboRow) {
 pub fn choice_row<T: Clone + PartialEq + 'static>(title: &str, options: Vec<(T, String)>, selected: Option<T>, icon_name: Option<&str>, on: impl Fn(T) + 'static) -> adw::ComboRow {
     let names: Vec<&str> = options.iter().map(|(_, n)| n.as_str()).collect();
     let model = gtk::StringList::new(&names);
-    let r = adw::ComboRow::builder().title(glib::markup_escape_text(title)).model(&model).build();
+    // Plain text: a combo row doesn't read its texts as markup (an escaped apostrophe would show "&apos;").
+    let r = adw::ComboRow::builder().title(title).use_markup(false).model(&model).build();
     r.set_title_lines(0);
     if let Some(n) = icon_name {
         r.add_prefix(&row_tile(n));
@@ -240,13 +250,16 @@ pub fn choice_row<T: Clone + PartialEq + 'static>(title: &str, options: Vec<(T, 
         r.set_subtitle_lines(0);
         // The row itself fills it only when another one is chosen: not for the first in the list.
         if let Some((_, n)) = selected.as_ref().and_then(|s| options.iter().find(|(v, _)| v == s)) {
-            r.set_subtitle(&glib::markup_escape_text(n));
+            r.set_subtitle(n);
         }
     }
     let idx = selected.and_then(|s| options.iter().position(|(v, _)| *v == s)).unwrap_or(gtk::INVALID_LIST_POSITION as usize);
     r.set_selected(idx as u32);
+    // libadwaita says "selected" again when nothing was chosen, for example from set_use_subtitle: only another
+    // choice counts.
+    let last = std::cell::Cell::new(r.selected());
     r.connect_selected_notify(move |r| {
-        if r.widget_name() == "quiet" {
+        if last.replace(r.selected()) == r.selected() || r.widget_name() == "quiet" {
             return;
         }
         if let Some((v, _)) = options.get(r.selected() as usize) {
@@ -352,6 +365,7 @@ pub fn sheet_h(parent: &impl IsA<gtk::Widget>, title: &str, content: &impl IsA<g
     let d = adw::Dialog::builder().child(&tv).build();
     // Callers go on filling `content` after this: the sheet grows with it.
     crate::ui::sheet::follow(&d, 480);
+    crate::ui::says::says(&d);
     d.present(Some(parent));
     (d, hb)
 }
