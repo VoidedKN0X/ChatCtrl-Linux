@@ -58,6 +58,7 @@ pub fn view(ctx: &Rc<Ctx>, ev: &EventTimelineItem, p: &PollState) -> gtk::Widget
             let (c, id) = (ctx.clone(), a.id.clone());
             btn.connect_clicked(move |_| {
                 let Some(tl) = c.timeline() else { return };
+                c.sending_on();
                 let content = UnstablePollResponseEventContent::new(vec![id.clone()], start.clone());
                 let c2 = c.clone();
                 rt::spawn_local(async move {
@@ -163,6 +164,7 @@ pub fn create(ctx: &Rc<Ctx>) {
         let content = NewUnstablePollStartEventContent::plain_text(q, block);
         d.close();
         let Some(tl) = ctx2.timeline() else { return };
+        ctx2.sending_on();
         let c = ctx2.clone();
         rt::spawn_local(async move {
             if let Err(e) = rt::run(async move { tl.send(AnyMessageLikeEventContent::UnstablePollStart(content.into())).await }).await {

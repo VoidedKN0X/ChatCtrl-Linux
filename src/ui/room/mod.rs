@@ -115,6 +115,11 @@ impl Ctx {
         self.timeline.borrow().clone()
     }
 
+    /// Before something new is sent: the sending in this chat may have stopped after a failure.
+    pub fn sending_on(&self) {
+        self.room.send_queue().set_enabled(true);
+    }
+
     pub fn me(&self) -> Option<OwnedUserId> {
         self.session.client.user_id().map(|u| u.to_owned())
     }
@@ -194,8 +199,33 @@ impl Ctx {
             self.load(Focus::default());
         } else if self.store.n_items() > 0 {
             self.stick.set(true);
-            self.list.scroll_to(self.store.n_items() - 1, gtk::ListScrollFlags::NONE, None);
+            self.to_end();
         }
+    }
+
+    /// Shows the last message whole. `scroll_to` alone lets it end under the input field: it doesn't
+    /// count the room the list keeps for that, so the rest follows while the new row gets its height.
+    fn to_end(self: &Rc<Self>) {
+        let last = self.store.n_items();
+        // The list can have become shorter by now.
+        if last == 0 || self.list.model().is_none_or(|m| last > m.n_items()) {
+            return;
+        }
+        self.list.scroll_to(last - 1, gtk::ListScrollFlags::NONE, None);
+        let (weak, frames) = (Rc::downgrade(self), Cell::new(0));
+        self.list.add_tick_callback(move |list, _| {
+            if !weak.upgrade().is_some_and(|c| c.stick.get() && c.highlight.borrow().is_none()) {
+                return glib::ControlFlow::Break;
+            }
+            if let Some(a) = list.vadjustment() {
+                let end = a.upper() - a.page_size();
+                if end - a.value() > 0.5 {
+                    a.set_value(end);
+                }
+            }
+            frames.set(frames.get() + 1);
+            if frames.get() < 10 { glib::ControlFlow::Continue } else { glib::ControlFlow::Break }
+        });
     }
 
     fn paginate(self: &Rc<Self>) {
@@ -645,12 +675,10 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         store.connect_items_changed(move |s, _, _, added| {
             let Some(ctx) = weak.upgrade() else { return };
             if ctx.stick.get() && s.n_items() > 0 && ctx.highlight.borrow().is_none() {
-                let list = ctx.list.clone();
-                let last = s.n_items() - 1;
+                let weak = weak.clone();
                 glib::idle_add_local_once(move || {
-                    // The list can have become shorter by now.
-                    if list.model().is_some_and(|m| last < m.n_items()) {
-                        list.scroll_to(last, gtk::ListScrollFlags::NONE, None);
+                    if let Some(ctx) = weak.upgrade() {
+                        ctx.to_end();
                     }
                 });
                 if added > 0 {

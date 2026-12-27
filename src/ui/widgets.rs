@@ -9,6 +9,39 @@ use gtk::glib;
 
 use crate::i18n::t;
 
+thread_local! {
+    static PRESSED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Sees when a finger or a mouse button goes down on the window and up again, and takes nothing.
+pub fn watch_press(win: &impl IsA<gtk::Widget>) {
+    use gtk::gdk::EventType::*;
+    let c = gtk::EventControllerLegacy::new();
+    c.set_propagation_phase(gtk::PropagationPhase::Capture);
+    c.connect_event(|_, e| {
+        match e.event_type() {
+            ButtonPress | TouchBegin => PRESSED.set(Some(std::time::Instant::now())),
+            ButtonRelease | TouchEnd | TouchCancel => PRESSED.set(None),
+            _ => {}
+        }
+        glib::Propagation::Proceed
+    });
+    win.add_controller(c);
+}
+
+/// A finger is on the window. (One that never went up, as far as the window saw, counts for 15 s.)
+pub fn pressed() -> bool {
+    PRESSED.get().is_some_and(|t| t.elapsed().as_secs() < 15)
+}
+
+/// Goes on once no finger is on the window: for a list that changes by itself.
+pub async fn no_finger() {
+    // (And what the tap did a moment to be dealt with.)
+    while pressed() {
+        glib::timeout_future(std::time::Duration::from_millis(300)).await;
+    }
+}
+
 /// A long address or code that has to break in the middle breaks without a hyphen, which would read
 /// as part of it.
 pub fn no_hyphens(l: &gtk::Label) {
@@ -201,6 +234,15 @@ pub fn choice_row<T: Clone + PartialEq + 'static>(title: &str, options: Vec<(T, 
         r.add_prefix(&row_tile(n));
     }
     wrap_list(&r);
+    // Large text: the choice below the name, where beside it nothing of it would fit.
+    if gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304 * 5 / 4) {
+        r.set_use_subtitle(true);
+        r.set_subtitle_lines(0);
+        // The row itself fills it only when another one is chosen: not for the first in the list.
+        if let Some((_, n)) = selected.as_ref().and_then(|s| options.iter().find(|(v, _)| v == s)) {
+            r.set_subtitle(&glib::markup_escape_text(n));
+        }
+    }
     let idx = selected.and_then(|s| options.iter().position(|(v, _)| *v == s)).unwrap_or(gtk::INVALID_LIST_POSITION as usize);
     r.set_selected(idx as u32);
     r.connect_selected_notify(move |r| {

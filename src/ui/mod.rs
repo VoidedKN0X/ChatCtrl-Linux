@@ -7,6 +7,7 @@ pub mod devices;
 pub mod egg;
 pub mod explore;
 pub mod hand;
+pub mod fit;
 pub mod home;
 pub mod link_device;
 pub mod links;

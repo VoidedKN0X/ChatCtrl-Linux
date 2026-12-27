@@ -56,6 +56,7 @@ impl Window {
             .height_request(294)
             .build();
         crate::ui::cover::install(&win, &toasts);
+        crate::ui::widgets::watch_press(&win);
         // No text field takes the focus by itself (that pops up the phone's keyboard when a page
         // or tab opens): only after you touch the window or use its keys.
         {
@@ -383,6 +384,15 @@ impl Window {
 
     /// First thing after the window opens: restore the saved account, or start onboarding.
     pub fn start(&self) {
+        let me = self.clone();
+        crate::saved::on_failure(move || {
+            let now = me.0.win.is_visible() && !crate::ui::cover::shown(&me.0.win) && !lock::needs_unlock();
+            if now {
+                me.toast(t("This couldn't be saved. Is this phone's storage full?"));
+            }
+            now
+        });
+        gtk::glib::idle_add_local_once(crate::saved::later);
         tell_unreadable(self.widget());
         if reset::pending() {
             // A "Forgot PIN?" that was cut off: finished before anything is opened or shown.
@@ -524,6 +534,11 @@ impl Window {
                         gtk::gio::NetworkMonitor::default().connect_network_changed(move |_, up| {
                             use matrix_sdk_ui::sync_service::State;
                             let Some(s) = weak.upgrade() else { return };
+                            if up && !matches!(s.sync.state().get(), State::Idle | State::Terminated) {
+                                // What waits to be sent, too.
+                                let client = s.client.clone();
+                                rt::rt().spawn(async move { client.send_queue().set_enabled(true).await });
+                            }
                             if up && matches!(s.sync.state().get(), State::Error(_) | State::Offline) {
                                 rt::rt().spawn(async move { s.sync.start().await });
                             }
@@ -718,6 +733,8 @@ impl Window {
 
     /// After unlocking.
     pub fn unlocked(&self) {
+        rt::rt().spawn(session_store::apply_sealing());
+        crate::saved::later();
         if self.0.closed_by_lock.replace(false) {
             self.start();
         } else {
@@ -728,8 +745,12 @@ impl Window {
 
 /// Says once what of the app's own files couldn't be read.
 pub fn tell_unreadable(win: &impl IsA<gtk::Widget>) {
+    let mut settings = t("Settings: some are back to what they were at the start. Check them.").to_string();
+    if crate::data::prefs::verified_in_doubt() {
+        settings = format!("{settings} {}", t("Whether \"Verified devices only\" was on isn't known, so it is on now."));
+    }
     crate::ui::unreadable::tell(win, &[
-        (crate::data::prefs::config_dir().join("settings.json"), t("Settings: some are back to what they were at the start. Check them.")),
+        (crate::data::prefs::config_dir().join("settings.json"), settings.as_str()),
         (crate::data::lock::lost_file(), t("App lock: what it saved was damaged, so the lock is off now. Set a PIN again.")),
     ]);
 }

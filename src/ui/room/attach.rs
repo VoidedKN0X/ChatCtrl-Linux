@@ -200,6 +200,7 @@ pub fn stage(ctx: &Rc<Ctx>, mut paths: Vec<PathBuf>) {
 /// Sends files one after the other (each through the send queue, with its own progress).
 pub fn send_all(ctx: &Rc<Ctx>, paths: Vec<PathBuf>, caption: Option<String>, reply: Option<OwnedEventId>) {
     let Some(tl) = ctx.timeline() else { return };
+    ctx.sending_on();
     let w = ctx.win.clone();
     rt::spawn_local(async move {
         let mut first = true;
@@ -309,6 +310,7 @@ async fn send_one(tl: &matrix_sdk_ui::timeline::Timeline, f: Staged, caption: Op
 /// Sends a recorded voice message.
 pub fn send_voice(ctx: &Rc<Ctx>, clip: VoiceClip, reply: Option<OwnedEventId>) {
     let Some(tl) = ctx.timeline() else { return };
+    ctx.sending_on();
     let w = ctx.win.clone();
     rt::spawn_local(async move {
         let res = rt::run(async move {

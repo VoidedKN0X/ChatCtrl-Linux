@@ -868,11 +868,15 @@
 "Unlocked, but this couldn't be saved. Is this phone's storage full?": "Déverrouillé, mais cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?",
 "Something saved couldn't be read": "Quelque chose d'enregistré n'a pas pu être lu",
 "What couldn't be read was not deleted.": "Ce qui n'a pas pu être lu n'a pas été supprimé.",
+"Not sent, and what you write after it waits. Tap to retry, hold for options.": "Non envoyé, et ce que vous écrivez ensuite attend. Appuyez pour réessayer, maintenez pour les options.",
+"Whether \"Verified devices only\" was on isn't known, so it is on now.": "On ne sait pas si « Appareils vérifiés uniquement » était activé ; il l'est donc maintenant.",
 "Settings: some are back to what they were at the start. Check them.": "Paramètres : certains sont revenus à leur valeur de départ. Vérifiez-les.",
 "App lock: what it saved was damaged, so the lock is off now. Set a PIN again.": "Verrouillage de l'appli : ses données étaient abîmées, le verrouillage est donc désactivé. Choisissez de nouveau un code PIN.",
 "This phone can't open your saved sign-in right now. Nothing was deleted: your messages and keys are still here, and ChatCtrl tries again at every start. Restart the phone first. If that doesn't help, sign in again; the old sign-in stays beside the new one.": "Ce téléphone ne peut pas ouvrir votre connexion enregistrée pour le moment. Rien n'a été supprimé : vos messages et vos clés sont toujours là, et ChatCtrl réessaie à chaque démarrage. Redémarrez d'abord le téléphone. Si cela n'aide pas, reconnectez-vous ; l'ancienne connexion reste à côté de la nouvelle.",
 "Delete it as well. Older messages may then never be readable again.": "La supprimer aussi. Les anciens messages ne pourront peut-être plus jamais être lus.",
 "An earlier sign-in that couldn't be read is still kept on this phone, because it may hold the only key to older messages.": "Une connexion précédente qui n'a pas pu être lue est encore conservée sur ce téléphone, car elle contient peut-être la seule clé d'anciens messages.",
 "An earlier sign-in that couldn't be read wasn't deleted completely. Some of it is still on this phone.": "Une connexion précédente qui n'a pas pu être lue n'a pas été entièrement supprimée. Une partie est encore sur ce téléphone.",
-"The earlier sign-in couldn't be kept, so the new one wasn't saved. Try again.": "La connexion précédente n'a pas pu être conservée, donc la nouvelle n'a pas été enregistrée. Réessayez."
+"The earlier sign-in couldn't be kept, so the new one wasn't saved. Try again.": "La connexion précédente n'a pas pu être conservée, donc la nouvelle n'a pas été enregistrée. Réessayez.",
+"This couldn't be saved. Is this phone's storage full?": "Cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?",
+"A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Une empreinte a été ajoutée ou supprimée. Déverrouillez avec votre code PIN, puis réactivez le déverrouillage par empreinte."
 }

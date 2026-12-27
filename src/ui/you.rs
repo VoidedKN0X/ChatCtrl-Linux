@@ -203,7 +203,13 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
             w.toast(t("Homeserver address copied"));
         });
         if session.client.homeserver().scheme() == "http" {
-            hs.add_suffix(&gtk::Label::builder().label(t("Not encrypted")).css_classes(["caption", "error"]).build());
+            // (Large text: beside the row's name it left that no room, so it goes under the address.)
+            if gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304 * 5 / 4) {
+                let url = glib::markup_escape_text(session.client.homeserver().as_str());
+                hs.set_subtitle(&format!("{url}\n<b>{}</b>", glib::markup_escape_text(t("Not encrypted"))));
+            } else {
+                hs.add_suffix(&gtk::Label::builder().label(t("Not encrypted")).css_classes(["caption", "error"]).build());
+            }
         }
         account.add(&hs);
     }
@@ -233,6 +239,7 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     content.append(&about);
     let support = gtk::Button::builder().css_classes(["suggested-action", "support-button"]).build();
     support.set_child(Some(&adw::ButtonContent::builder().icon_name("emote-love-symbolic").label(t("Support ChatCtrl")).build()));
+    crate::ui::fit::button(&support);
     support.connect_clicked(|_| util::open_uri(SPONSOR_URL.into()));
     content.append(&support);
     content.append(&para(t("ChatCtrl is free and open source. Sponsor development on GitHub"), &["dim-label", "caption"]));

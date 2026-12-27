@@ -51,9 +51,12 @@ pub struct Prefs {
     /// older version that may be installed again. None: these settings don't say.
     pub app_lock: Option<bool>,
     pub app_lock_fingerprint: bool,
+    /// The fingers that were enrolled then (fprint.rs). None: turned on by a version that didn't look.
+    pub app_lock_fingers: Option<String>,
     /// One of [LOCK_TIMEOUTS].
     pub lock_timeout: i64,
-    pub verified_devices_only: bool,
+    /// None: never saved. (What can't be read counts as on, see [load].)
+    pub verified_devices_only: Option<bool>,
     pub private_read_receipts: bool,
     pub send_typing: bool,
 
@@ -86,8 +89,9 @@ impl Default for Prefs {
             ntfy_topic: String::new(),
             app_lock: None,
             app_lock_fingerprint: false,
+            app_lock_fingers: None,
             lock_timeout: 0,
-            verified_devices_only: false,
+            verified_devices_only: None,
             private_read_receipts: false,
             send_typing: true,
             chat_avatars: true,
@@ -103,6 +107,11 @@ impl Default for Prefs {
 }
 
 impl Prefs {
+    /// "Verified devices only".
+    pub fn verified_only(&self) -> bool {
+        self.verified_devices_only.unwrap_or(false)
+    }
+
     /// Whether notifications show the sender and the text.
     pub fn show_notification_content(&self) -> bool {
         self.notification_content.unwrap_or(!lock::enabled())
@@ -118,15 +127,35 @@ fn path() -> PathBuf {
     config_dir().join("settings.json")
 }
 
+/// "Verified devices only" was turned on because the settings couldn't be read.
+static DOUBT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn verified_in_doubt() -> bool {
+    DOUBT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 static CACHE: std::sync::Mutex<Option<Prefs>> = std::sync::Mutex::new(None);
 
 pub fn load() -> Prefs {
     if let Some(p) = CACHE.lock().unwrap().clone() {
         return p;
     }
-    let p: Prefs = intact::load(&path());
+    let (mut p, state) = intact::load_checked::<Prefs>(&path());
+    if settle(&mut p, state) {
+        DOUBT.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     *CACHE.lock().unwrap() = Some(p.clone());
     p
+}
+
+/// When it isn't known whether "Verified devices only" was on, it is: else messages' keys would go to devices
+/// nobody verified, now and (once the settings are written again) from then on. The window says so (window.rs).
+fn settle(p: &mut Prefs, state: State) -> bool {
+    let doubt = state.suspect() && p.verified_devices_only.is_none();
+    if doubt {
+        p.verified_devices_only = Some(true);
+    }
+    doubt
 }
 
 /// The app lock's switch as versions before 1.0.21 kept it here, and how the settings were found.
@@ -156,16 +185,17 @@ pub fn save(p: &Prefs) {
         return;
     }
     let p = &Prefs { app_lock: Some(lock::enabled()), ..p.clone() };
-    if let Ok(json) = serde_json::to_vec_pretty(p) {
-        // Only for you (0600): it holds the ntfy topic, which is enough to read ChatCtrl's pushes.
-        let _ = intact::write(&path(), &json);
-    }
+    // Only for you (0600): it holds the ntfy topic, which is enough to read ChatCtrl's pushes.
+    crate::saved::json(p, |b| intact::write(&path(), b));
     *CACHE.lock().unwrap() = Some(p.clone());
     set_autostart(p.background && p.notifications);
 }
 
 /// Changes the settings and saves them; returns the new settings.
 pub fn update(f: impl FnOnce(&mut Prefs)) -> Prefs {
+    // One at a time: the lock and push change these on other threads. (Never call this from inside `f`.)
+    static CHANGING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = CHANGING.lock();
     let mut p = load();
     f(&mut p);
     save(&p);
@@ -203,4 +233,28 @@ pub fn set_autostart(on: bool) {
              Exec={exe} --background\nIcon=com.vknxworks.ChatCtrl\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n"
         ),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(json: &str, state: State) -> (bool, bool) {
+        let mut p: Prefs = serde_json::from_str(json).unwrap();
+        let doubt = settle(&mut p, state);
+        (p.verified_only(), doubt)
+    }
+
+    #[test]
+    fn verified_devices_only_is_on_when_it_isnt_known() {
+        for state in [State::Damaged, State::Untouchable] {
+            assert_eq!(read("{}", state), (true, true));
+            // What could still be read of the file holds.
+            assert_eq!(read(r#"{"verified_devices_only":false}"#, state), (false, false));
+            assert_eq!(read(r#"{"verified_devices_only":true}"#, state), (true, false));
+        }
+        // A first start, and settings of an older version.
+        assert_eq!(read("{}", State::Missing), (false, false));
+        assert_eq!(read("{}", State::Good), (false, false));
+    }
 }

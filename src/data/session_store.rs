@@ -211,19 +211,57 @@ async fn write(session: &StoredSession, sealed: bool) -> Result<()> {
     Ok(())
 }
 
+/// One at a time: whoever writes the saved sign-in, or reads it to write it again (sealed or not). Without this an older sign-in
+/// could take the place of one with new tokens, and the server knows the old ones no more.
+pub static SAVING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The sign-in that was saved here last (its directory, a new one for each), empty after signing out, None since the start: new
+/// tokens of an earlier one that arrive late don't bring it back.
+static LAST: Mutex<Option<String>> = Mutex::new(None);
+
+/// A new sign-in.
 pub async fn save(session: &StoredSession) -> Result<()> {
+    let _one = SAVING.lock().await;
+    write(session, seal_policy() && crate::data::lock::is_open()).await?;
+    *LAST.lock().unwrap() = Some(session.directory.clone());
+    Ok(())
+}
+
+/// New tokens of the sign-in in use.
+pub async fn save_renewed(session: &StoredSession) -> Result<()> {
+    let _one = SAVING.lock().await;
+    if LAST.lock().unwrap().as_ref().is_some_and(|d| *d != session.directory) {
+        return Ok(());
+    }
     write(session, seal_policy() && crate::data::lock::is_open()).await
 }
 
-/// After the app lock or notifications changed: seals or unseals the saved sign-in to match.
+/// After the app lock or notifications changed, and after an unlock (the lock came on while it was being turned off, or the keyring
+/// didn't answer at that time): seals or unseals the saved sign-in to match.
 pub async fn apply_sealing() {
-    if let Ok(Loaded::Session(s)) = load().await {
-        let _ = save(&s).await;
+    let _one = SAVING.lock().await;
+    seal_as_wanted().await;
+}
+
+/// The same for who holds [SAVING]. A sign-in that is as it should be isn't written again.
+pub async fn seal_as_wanted() {
+    let seal = seal_policy();
+    // (Sealing needs the lock's key.)
+    if seal && !crate::data::lock::is_open() {
+        return;
+    }
+    let Ok(Ok(Some(raw))) = tokio::time::timeout(ANSWER, ask(NOW, Secret::Get)).await else { return };
+    if crate::data::lock::is_sealed(&String::from_utf8_lossy(&raw)) == seal {
+        return;
+    }
+    if let Loaded::Session(s) = read(&raw) {
+        *KNOWN.lock().unwrap() = Some(hash(&raw));
+        let _ = write(&s, seal).await;
     }
 }
 
 /// The app lock is being turned off: the sign-in is stored without the PIN again, and so is one put aside
-/// that the PIN's key opens. False: something may still be sealed, so the PIN's key must stay.
+/// that the PIN's key opens. False: something may still be sealed, so the PIN's key must stay. (For who holds [SAVING].)
 #[must_use]
 pub async fn unseal_for_good() -> bool {
     for n in 1..=ASIDES {
@@ -243,7 +281,9 @@ pub async fn unseal_for_good() -> bool {
 
 /// Forgets the sign-in in use. (Those put aside: [clear_unreadable].)
 pub async fn clear() -> Result<()> {
+    let _one = SAVING.lock().await;
     ask(NOW, Secret::Delete).await?;
+    *LAST.lock().unwrap() = Some(String::new());
     Ok(())
 }
 

@@ -326,6 +326,7 @@ impl Composer {
         let (md, ids) = self.with_mentions(body.trim());
         let mode = self.mode.borrow().clone();
         self.clear_mode(true);
+        ctx.sending_on();
         self.text.buffer().set_text("");
         self.mentions.borrow_mut().clear();
         self.typing(false);

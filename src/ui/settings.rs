@@ -220,26 +220,44 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
         g.add(&nav_row(t("Change app PIN"), Some(&f("At least {n} digits", &[("n", &crate::data::lock::PIN_MIN)])), Some("dialog-password-symbolic"), move || crate::ui::lock::change(&w)));
         let fp = switch_row(t("Unlock with fingerprint"), Some(t("The PIN is still needed after a restart and at least every 72 hours")), Some("auth-fingerprint-symbolic"), pr.app_lock_fingerprint, {
             let w = win.clone();
+            // (Left without the PIN: the row is right again when this page shows, below.)
             move |on| {
-                let w = w.clone();
-                rt::spawn_local(async move {
-                    if on {
-                        w.toast(t("Touch the fingerprint sensor"));
-                        let ok = crate::data::lock::verify_fingerprint().await && rt::run(crate::data::lock::enable_fingerprint()).await;
+                use crate::data::lock;
+                if on == prefs::load().app_lock_fingerprint {
+                    return;
+                }
+                if !on {
+                    rt::spawn_local(async { rt::run(lock::disable_fingerprint()).await });
+                    return;
+                }
+                let w2 = w.clone();
+                crate::ui::lock::before_fingerprint(&w, std::rc::Rc::new(move |at| {
+                    if lock::locks() != at {
+                        return;
+                    }
+                    let w = w2.clone();
+                    w.toast(t("Touch the fingerprint sensor"));
+                    rt::spawn_local(async move {
+                        let ok = crate::ui::lock::turn_on_fingerprint(&w, at).await;
+                        if lock::locks() != at {
+                            return;
+                        }
                         if !ok {
                             w.toast(t("Couldn't set up fingerprint unlock"));
                         }
-                    } else {
-                        rt::run(crate::data::lock::disable_fingerprint()).await;
-                    }
-                });
+                        // (Settings may have been left meanwhile: only the row changes, never the page in front.)
+                        sync_fp_row();
+                    });
+                }));
             }
         });
+        FP_ROW.with(|r| r.replace(fp.downgrade()));
+        fp.connect_map(|r| r.set_active(prefs::load().app_lock_fingerprint));
         fp.set_sensitive(false);
         {
             let (fp, enabled) = (fp.clone(), pr.app_lock_fingerprint);
             rt::spawn_local(async move {
-                let available = crate::data::lock::fingerprint_available().await;
+                let available = crate::data::fprint::available().await;
                 fp.set_sensitive(available || enabled);
                 if !available && !enabled {
                     fp.set_subtitle(t("No fingerprint is set up on this phone"));
@@ -257,7 +275,7 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
     }
     {
         let w = win.clone();
-        let strict = switch_row(t("Verified devices only"), Some(t("Share message keys only with devices their owner has verified, and hide messages from devices that aren't")), Some("security-high-symbolic"), pr.verified_devices_only, |_| {});
+        let strict = switch_row(t("Verified devices only"), Some(t("Share message keys only with devices their owner has verified, and hide messages from devices that aren't")), Some("security-high-symbolic"), pr.verified_only(), |_| {});
         let s2 = strict.clone();
         strict.connect_active_notify(move |r| {
             if r.widget_name() == "quiet" {
@@ -277,7 +295,7 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
             d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
             d.connect_response(None, move |_, resp| {
                 if resp == "ok" {
-                    prefs::update(|p| p.verified_devices_only = on);
+                    prefs::update(|p| p.verified_devices_only = Some(on));
                     restart(&w2);
                 } else {
                     set_quietly(&r2, !on);
@@ -341,7 +359,7 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
             r.set_subtitle(&match res {
                 Ok(Some(host)) => f("Ready: media goes through {host}", &[("host", &host)]),
                 Ok(None) => t("Not set up: your homeserver doesn't announce a MatrixRTC (LiveKit) service").to_string(),
-                Err(e) => f("Couldn't check whether your server supports calls: {error}", &[("error", &e)]),
+                Err(e) => f("Couldn't check whether your server supports calls: {error}", &[("error", &util::humanize(&anyhow::anyhow!(e)))]),
             });
         });
     }
@@ -519,6 +537,17 @@ fn delivery_dialog(win: &Window, session: Arc<Session>, content: gtk::Box) {
     });
 }
 
+thread_local! {
+    /// The fingerprint row that shows now: this page is filled again after every change.
+    static FP_ROW: std::cell::RefCell<gtk::glib::WeakRef<adw::SwitchRow>> = std::cell::RefCell::new(gtk::glib::WeakRef::new());
+}
+
+fn sync_fp_row() {
+    if let Some(r) = FP_ROW.with(|r| r.borrow().upgrade()) {
+        r.set_active(prefs::load().app_lock_fingerprint);
+    }
+}
+
 fn save_backup(win: &Window) {
     let dialog = gtk::FileDialog::builder().initial_name("chatctrl-settings.json").modal(true).build();
     let w = win.clone();
@@ -526,7 +555,7 @@ fn save_backup(win: &Window) {
     dialog.save(Some(win.widget()), gio::Cancellable::NONE, move |r| {
         let Ok(file) = r else { return };
         let json = backup::export(&prefs::load());
-        let ok = file.path().map(|p| std::fs::write(p, json).is_ok()).unwrap_or(false);
+        let ok = file.path().is_some_and(|p| crate::data::save_as::write(&p, json.as_bytes()).is_ok());
         w.toast(if ok { t("Settings saved") } else { t("Couldn't save the file") });
     });
 }

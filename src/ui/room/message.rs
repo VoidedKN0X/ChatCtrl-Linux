@@ -277,6 +277,7 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
         meta.append(&gtk::Label::builder().label(util::clock_time(u64::from(ev.timestamp().0))).css_classes(["meta"]).build());
     }
     let mut failed: Option<String> = None;
+    let mut refused = false;
     match ev.send_state() {
         Some(EventSendState::NotSentYet { progress }) => {
             meta.append(&gtk::Image::builder().icon_name("content-loading-symbolic").pixel_size(12).tooltip_text(t("Sending")).css_classes(["meta"]).build());
@@ -287,7 +288,8 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
                 bubble.append(&bar);
             }
         }
-        Some(EventSendState::SendingFailed { error, .. }) => {
+        Some(EventSendState::SendingFailed { error, is_recoverable }) => {
+            refused = !is_recoverable;
             meta.append(&gtk::Image::builder().icon_name("dialog-error-symbolic").pixel_size(14).tooltip_text(t("Not sent, tap to retry")).css_classes(["error"]).build());
             failed = Some(error.to_string());
         }
@@ -301,11 +303,14 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
     column.append(&bubble);
 
     if failed.is_some() {
-        let l = gtk::Label::builder().label(t("Not sent. Tap to retry, hold for options.")).css_classes(["error", "caption"]).xalign(if own { 1.0 } else { 0.0 }).build();
-        let click = gtk::GestureClick::new();
-        let (c2, id) = (ctx.clone(), ev.identifier());
-        click.connect_released(move |_, _, _, _| actions::retry(&c2, id.clone()));
-        l.add_controller(click);
+        let l = gtk::Label::builder().label(if refused { t("Not sent, and what you write after it waits. Tap to retry, hold for options.") } else { t("Not sent. Tap to retry, hold for options.") }).wrap(true).css_classes(["error", "caption"]).xalign(if own { 1.0 } else { 0.0 }).build();
+        // The line, and the message's own line with the red sign (a picture above it still opens).
+        for w in [l.upcast_ref::<gtk::Widget>(), meta.upcast_ref()] {
+            let click = gtk::GestureClick::new();
+            let (c2, id) = (ctx.clone(), ev.identifier());
+            click.connect_released(move |_, _, _, _| actions::retry(&c2, id.clone()));
+            w.add_controller(click);
+        }
         column.append(&l);
     }
 
@@ -570,7 +575,9 @@ fn message_body(ctx: &Rc<Ctx>, ev: &EventTimelineItem, msgtype: &MessageType, _f
             let source = img.info.as_ref().and_then(|i| i.thumbnail_source.clone()).filter(|_| matches!(img.source, MediaSource::Encrypted(_))).unwrap_or_else(|| img.source.clone());
             let pic = media::picture(client, source, 600);
             size_media(&pic, w, h);
-            let frame = gtk::Overlay::new();
+            // (Its role is what lets a screen reader say the name.)
+            let frame = gtk::Overlay::builder().accessible_role(gtk::AccessibleRole::Button).build();
+            frame.update_property(&[gtk::accessible::Property::Label(&describe::message_type(msgtype))]);
             frame.set_child(Some(&pic));
             frame.add_css_class("media-frame");
             let click = gtk::GestureClick::new();
@@ -591,7 +598,7 @@ fn message_body(ctx: &Rc<Ctx>, ev: &EventTimelineItem, msgtype: &MessageType, _f
             let b = vbox(4);
             let info = v.info.as_ref();
             let (w, h) = info.map(|i| (i.width.map(u64::from).unwrap_or(0), i.height.map(u64::from).unwrap_or(0))).unwrap_or((0, 0));
-            let frame = gtk::Overlay::new();
+            let frame = gtk::Overlay::builder().accessible_role(gtk::AccessibleRole::Button).build();
             frame.add_css_class("media-frame");
             if let Some(thumb) = info.and_then(|i| i.thumbnail_source.clone()) {
                 let pic = media::picture(client, thumb, 600);
@@ -603,6 +610,7 @@ fn message_body(ctx: &Rc<Ctx>, ev: &EventTimelineItem, msgtype: &MessageType, _f
                 ph.add_css_class("video-placeholder");
                 frame.set_child(Some(&ph));
             }
+            frame.update_property(&[gtk::accessible::Property::Label(&describe::message_type(msgtype))]);
             let play = gtk::Image::builder().icon_name("media-playback-start-symbolic").pixel_size(48).css_classes(["play-overlay"]).halign(gtk::Align::Center).valign(gtk::Align::Center).build();
             frame.add_overlay(&play);
             if let Some(d) = info.and_then(|i| i.duration) {

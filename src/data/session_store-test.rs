@@ -136,3 +136,45 @@ async fn turning_the_lock_off_opens_what_was_put_aside() {
     lock::set_key(None);
     assert_eq!((name().await.unwrap().as_str(), ring(ASIDE).unwrap().as_slice()), ("bob", &b"{\"a newer version's\":1}"[..]));
 }
+
+#[tokio::test]
+async fn new_tokens_after_signing_out_dont_bring_it_back() {
+    let _one = ONE.lock().await;
+    start(b"");
+    RING.lock().unwrap().0.clear();
+    save(&who("alice")).await.unwrap();
+    save_renewed(&who("alice")).await.unwrap();
+    assert_eq!(name().await.unwrap(), "alice");
+    clear().await.unwrap();
+    save_renewed(&who("alice")).await.unwrap();
+    assert!(ring(NOW).is_none());
+    save(&who("bob")).await.unwrap();
+    save_renewed(&who("alice")).await.unwrap();
+    assert_eq!(name().await.unwrap(), "bob", "late tokens of the one before");
+    save_renewed(&who("bob")).await.unwrap();
+    assert_eq!(name().await.unwrap(), "bob");
+}
+
+#[tokio::test]
+async fn sealing_waits_for_new_tokens_and_writes_nothing_twice() {
+    let _one = ONE.lock().await;
+    start(b"");
+    RING.lock().unwrap().0.clear();
+    write(&who("alice"), false).await.unwrap();
+    let open = ring(NOW);
+    // (No lock in the tests: a sign-in that isn't sealed is as it should be.)
+    apply_sealing().await;
+    assert_eq!(ring(NOW), open);
+    // Sealed though it shouldn't be: opened again. Not before whoever is writing is done.
+    lock::set_key(Some([1; 32]));
+    write(&who("alice"), true).await.unwrap();
+    let busy = SAVING.lock().await;
+    let sealing = tokio::spawn(apply_sealing());
+    tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+    assert!(!sealing.is_finished());
+    write(&who("carol"), true).await.unwrap();
+    drop(busy);
+    sealing.await.unwrap();
+    lock::set_key(None);
+    assert_eq!(name().await.unwrap(), "carol", "the newer one, not the one from before");
+}

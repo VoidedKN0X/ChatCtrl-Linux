@@ -35,7 +35,7 @@ pub fn react(ctx: &Rc<Ctx>, id: TimelineEventItemId, key: String) {
 /// Sends a message that failed again (re-enabling the room's send queue after a network error).
 pub fn retry(ctx: &Rc<Ctx>, id: TimelineEventItemId) {
     let Some(tl) = ctx.timeline() else { return };
-    ctx.room.send_queue().set_enabled(true);
+    ctx.sending_on();
     rt::rt().spawn(async move {
         let _ = tl.retry_send(&id, SendTarget::Event).await;
     });
@@ -194,7 +194,9 @@ pub fn sheet(ctx: &Rc<Ctx>, ev: &EventTimelineItem, failed: Option<String>) {
             }
             more.set_popover(Some(&chooser));
             quick.append(&more);
-            col.append(&quick);
+            // Large text: the row is wider than the menu then, and is pushed aside with the finger.
+            let side = gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).propagate_natural_width(true).child(&quick).build();
+            col.append(&side);
         }
         if ev.can_be_replied_to() && perms.can_send {
             let (c, item, who) = (ctx.clone(), ev.clone(), who.clone());
@@ -288,6 +290,7 @@ pub fn sheet(ctx: &Rc<Ctx>, ev: &EventTimelineItem, failed: Option<String>) {
                     let (c, eid) = (ctx.clone(), eid.clone());
                     add(t("End poll"), "media-playback-stop-symbolic", false, Box::new(move || {
                         if let Some(tl) = c.timeline() {
+                            c.sending_on();
                             let content = UnstablePollEndEventContent::new(t("The poll has ended"), eid.clone());
                             let c2 = c.clone();
                             rt::spawn_local(async move {

@@ -137,19 +137,15 @@ fn fill(ctx: &Rc<Ctx>, content: &gtk::Box, page: &adw::NavigationPage) {
     }
     {
         let r = room.clone();
-        g.add(&switch_row(t("Favourite"), None, Some("emblem-favorite-symbolic"), room.is_favourite(), move |on| {
+        tag_switch(ctx, &g, t("Favourite"), "emblem-favorite-symbolic", room.is_favourite(), move |on| {
             let r = r.clone();
-            rt::rt().spawn(async move {
-                let _ = r.set_is_favourite(on, None).await;
-            });
-        }));
+            async move { r.set_is_favourite(on, None).await }
+        });
         let r = room.clone();
-        g.add(&switch_row(t("Low priority"), None, Some("go-down-symbolic"), room.is_low_priority(), move |on| {
+        tag_switch(ctx, &g, t("Low priority"), "go-down-symbolic", room.is_low_priority(), move |on| {
             let r = r.clone();
-            rt::rt().spawn(async move {
-                let _ = r.set_is_low_priority(on, None).await;
-            });
-        }));
+            async move { r.set_is_low_priority(on, None).await }
+        });
     }
     if !is_dm {
         let joined = room.joined_members_count();
@@ -623,3 +619,29 @@ fn _room_state(r: &Room) -> RoomState {
 }
 #[allow(dead_code)]
 fn _g(_: gio::Cancellable, _: glib::Bytes) {}
+
+/// Favourite and Low priority: a switch the server has to agree with. If it doesn't, it goes back.
+fn tag_switch<F>(ctx: &Rc<Ctx>, g: &adw::PreferencesGroup, title: &str, icon: &str, active: bool, save: impl Fn(bool) -> F + 'static)
+where
+    F: std::future::Future<Output = matrix_sdk::Result<()>> + Send + 'static,
+{
+    let row: Rc<std::cell::OnceCell<glib::WeakRef<adw::SwitchRow>>> = Rc::default();
+    let (c, r2) = (ctx.clone(), row.clone());
+    let r = switch_row(title, None, Some(icon), active, move |on| {
+        let (work, c, r2) = (save(on), c.clone(), r2.clone());
+        rt::spawn_local(async move {
+            if let Err(e) = rt::run(work).await {
+                if let Some(r) = r2.get().and_then(|r| r.upgrade()).filter(|r| r.is_active() == on) {
+                    set_quietly(&r, !on);
+                }
+                // (A refusal here has nothing to do with the password, which the usual text would say.)
+                c.toast(&match e.as_client_api_error() {
+                    Some(_) => t("Something went wrong").to_string(),
+                    None => util::humanize(&e.into()),
+                });
+            }
+        });
+    });
+    let _ = row.set(r.downgrade());
+    g.add(&r);
+}

@@ -29,7 +29,7 @@ fn common(paths: &SessionPaths) -> ClientBuilder {
     use matrix_sdk_base::crypto::{CollectStrategy, DecryptionSettings, TrustRequirement};
     // "Verified devices only" (what Element X calls excluding insecure devices): keys only go to
     // devices their owner verified, and messages from devices that aren't aren't decrypted.
-    let strict = crate::data::prefs::load().verified_devices_only;
+    let strict = crate::data::prefs::load().verified_only();
     Client::builder()
         .with_room_key_recipient_strategy(if strict { CollectStrategy::IdentityBasedStrategy } else { CollectStrategy::ErrorOnVerifiedUserProblem })
         .with_decryption_settings(DecryptionSettings {

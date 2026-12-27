@@ -49,6 +49,7 @@ pub async fn restore(stored: StoredSession) -> Result<Arc<Session>> {
     let sync = Arc::new(SyncService::builder(client.clone()).build().await.context("starting sync")?);
     sync.start().await;
     keep_syncing(&sync);
+    keep_sending(&client, &sync);
     Ok(Arc::new(Session { client, sync, paths, spaces: tokio::sync::OnceCell::new() }))
 }
 
@@ -76,6 +77,61 @@ fn keep_syncing(sync: &Arc<SyncService>) {
             }
         }
     });
+}
+
+/// A message that fails because the server can't be reached stops the sending in its chat, and the
+/// ones after it would wait for ever: sending goes on after the same growing pause. The same
+/// message keeps its number, so one that arrived after all isn't there twice.
+fn keep_sending(client: &Client, sync: &Arc<SyncService>) {
+    use matrix_sdk_ui::sync_service::State;
+    use tokio::sync::broadcast::error::RecvError;
+    // Weak, both: a session that was closed (the app lock, signing out) must not be kept, let alone send.
+    let (weak, sync) = (client.downgrade(), Arc::downgrade(sync));
+    let mut errors = client.send_queue().subscribe_errors();
+    tokio::spawn(async move {
+        let mut pause = 5u64;
+        let mut last = std::time::Instant::now();
+        loop {
+            let asked = match errors.recv().await {
+                // (One the server refuses waits for you: tap to try again, or delete it.)
+                Ok(e) if !e.is_recoverable => continue,
+                Ok(e) => asked_to_wait(&e.error),
+                Err(RecvError::Lagged(_)) => 0,
+                Err(RecvError::Closed) => break,
+            };
+            if last.elapsed().as_secs() > 2 * pause {
+                pause = 5;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(pause.max(asked))).await;
+            pause = (pause * 2).min(300);
+            // Resting (push does the waking) or being closed: nothing goes out before it runs again.
+            let Some(mut states) = sync.upgrade().map(|s| s.state()) else { break };
+            while matches!(states.get(), State::Idle | State::Terminated) {
+                if states.next().await.is_none() {
+                    return;
+                }
+            }
+            let Some(client) = weak.get().filter(|_| sync.strong_count() > 0 && !crate::data::reset::pending()) else { break };
+            last = std::time::Instant::now();
+            // What failed in other chats meanwhile is tried in the same go.
+            errors = errors.resubscribe();
+            client.send_queue().set_enabled(true).await;
+        }
+    });
+}
+
+/// The seconds a server that has too much to do asks to be left alone (at most an hour).
+fn asked_to_wait(e: &matrix_sdk::Error) -> u64 {
+    use matrix_sdk::ruma::api::error::{ErrorKind, RetryAfter};
+    match e.client_api_error_kind() {
+        Some(ErrorKind::LimitExceeded(l)) => match l.retry_after {
+            Some(RetryAfter::Delay(d)) => d.as_secs() + 1,
+            Some(RetryAfter::DateTime(t)) => t.duration_since(std::time::SystemTime::now()).map_or(0, |d| d.as_secs() + 1),
+            None => 0,
+        },
+        _ => 0,
+    }
+    .min(3600)
 }
 
 /// OAuth servers rotate tokens: save the new ones so the next start can restore the session.
@@ -108,7 +164,7 @@ fn keep_tokens_saved(client: &Client, stored: StoredSession) {
                 Some(matrix_sdk::AuthSession::OAuth(s)) => stored.auth = StoredAuth::OAuth(*s),
                 _ => continue,
             }
-            if let Err(e) = session_store::save(&stored).await {
+            if let Err(e) = session_store::save_renewed(&stored).await {
                 tracing::warn!("could not save refreshed tokens: {e:#}");
             }
         }

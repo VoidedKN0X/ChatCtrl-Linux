@@ -102,6 +102,8 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     // Your profile picture in the Ctrl square (ProfileButton) opens the You page.
     let me = adw::Avatar::new(42, Some(&session.user_id()), true);
     let me_button = gtk::Button::builder().child(&me).css_classes(["profile-button"]).valign(gtk::Align::Center).tooltip_text(t("You")).build();
+    // (Read aloud as its first letter otherwise.)
+    me_button.update_property(&[gtk::accessible::Property::Label(t("You"))]);
     {
         let (win, session) = (win.clone(), session.clone());
         me_button.connect_clicked(move |_| win.push(&you::page(&win, session.clone())));

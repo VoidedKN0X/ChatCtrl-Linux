@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! The Chats tab: every joined room and invite, live from the sliding sync room list.
 
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use adw::prelude::*;
@@ -257,6 +259,8 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
         let store = store.clone();
         rt::spawn_local(async move {
             while let Ok(d) = rx.recv().await {
+                // (The row under the finger stays there until the finger is gone.)
+                no_finger().await;
                 apply(&store, d);
             }
         });
@@ -423,15 +427,29 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
         });
     }
 
+    let banners = vbox(6);
+    banners.set_margin_start(GUTTER);
+    banners.set_margin_end(GUTTER);
+    sync_banner(&session, &banners);
+    security_banner(win, &session, &banners);
+
     {
-        let (client, hero, hr, search2, adj) = (session.client.clone(), hero.clone(), hero_reveal.clone(), search.clone(), scrolled.vadjustment());
+        let (client, hero, hr, search2, adj, banners) = (session.client.clone(), hero.clone(), hero_reveal.clone(), search.clone(), scrolled.vadjustment(), banners.clone());
         let update = move || {
             let rooms: Vec<Room> = client.rooms().into_iter().filter(|r| !r.is_space() && matches!(r.state(), matrix_sdk::RoomState::Joined | matrix_sdk::RoomState::Invited)).collect();
             let unread = rooms.iter().filter(|r| r.state() == matrix_sdk::RoomState::Invited || r.unread_notification_counts().notification_count > 0 || r.num_unread_messages() > 0 || r.is_marked_unread()).count();
             hero.set(unread, rooms.len());
             // Slides away once the list is scrolled (a little slack, so its own size change doesn't bounce it).
             let shown = if adj.value() < 1.0 { true } else if adj.value() > 40.0 { false } else { hr.reveals_child() };
-            hr.set_reveal_child(!rooms.is_empty() && !search2.is_visible() && shown);
+            // (In large text a banner and the ring together are taller than the screen: the banner goes first.)
+            let large = large_text();
+            let mut next = banners.first_child();
+            let mut told = false;
+            while let Some(w) = next {
+                told |= w.is_visible();
+                next = w.next_sibling();
+            }
+            hr.set_reveal_child(!rooms.is_empty() && !search2.is_visible() && shown && !(large && told));
         };
         let u = std::rc::Rc::new(update);
         let u2 = u.clone();
@@ -442,12 +460,6 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
         search.connect_visible_notify(move |_| u4());
         util::every_while_mapped(&scrolled, 3, move || u());
     }
-
-    let banners = vbox(6);
-    banners.set_margin_start(GUTTER);
-    banners.set_margin_end(GUTTER);
-    sync_banner(&session, &banners);
-    security_banner(win, &session, &banners);
 
     let empty = adw::StatusPage::builder().icon_name("chat-bubbles-text-symbolic").title(t("No chats yet")).description(t("Start a chat with someone or join a room.")).vexpand(true).build();
     let loading = util::loading_page(t("Loading your chats…"));
@@ -483,6 +495,10 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
         root.set_data("search", search.clone());
     }
     root.upcast()
+}
+
+fn large_text() -> bool {
+    gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304 * 5 / 4)
 }
 
 /// Shows or hides the chat search (from the header's search button).
@@ -533,33 +549,85 @@ fn sync_banner(session: &Arc<Session>, into: &gtk::Box) {
     std::mem::forget(g);
 }
 
-/// "Confirm it's you" and "Set up recovery", with Not now.
-fn security_banner(win: &Window, session: &Arc<Session>, into: &gtk::Box) {
+/// What the card above the list asks for: its title, its text and its button.
+type Ask = (&'static str, &'static str, &'static str);
+
+fn to_do(client: &matrix_sdk::Client) -> Option<Ask> {
     use matrix_sdk::encryption::recovery::RecoveryState;
     use matrix_sdk::encryption::VerificationState;
-    let enc = session.client.encryption();
-    let (title, body, action) = if enc.verification_state().get() == VerificationState::Unverified {
-        (t("Confirm it's you"), t("Verify this device to read your encrypted message history and let others trust it."), t("Verify"))
-    } else {
-        match enc.recovery().state() {
-            RecoveryState::Disabled => (t("Set up recovery"), t("Keep a recovery key so you never lose your encrypted messages if you lose your devices."), t("Set up")),
-            RecoveryState::Incomplete => (t("Finish setting up recovery"), t("Keep a recovery key so you never lose your encrypted messages if you lose your devices."), t("Set up")),
-            _ => return,
+    let enc = client.encryption();
+    if enc.verification_state().get() == VerificationState::Unverified {
+        return Some((t("Confirm it's you"), t("Verify this device to read your encrypted message history and let others trust it."), t("Verify")));
+    }
+    match enc.recovery().state() {
+        RecoveryState::Disabled => Some((t("Set up recovery"), t("Keep a recovery key so you never lose your encrypted messages if you lose your devices."), t("Set up"))),
+        RecoveryState::Incomplete => Some((t("Finish setting up recovery"), t("Keep a recovery key so you never lose your encrypted messages if you lose your devices."), t("Set up"))),
+        _ => None,
+    }
+}
+
+/// "Confirm it's you" and "Set up recovery", with Not now. The card goes, or asks for the next thing, as soon
+/// as that is done; "Not now" holds for what it asked.
+fn security_banner(win: &Window, session: &Arc<Session>, into: &gtk::Box) {
+    let place = vbox(0);
+    into.append(&place);
+    let shown: Rc<Cell<Option<Ask>>> = Rc::default();
+    let put_off: Rc<Cell<Option<Ask>>> = Rc::default();
+    let show = {
+        let (win, session, place) = (win.clone(), Arc::downgrade(session), place.downgrade());
+        move || {
+            let (Some(session), Some(place)) = (session.upgrade(), place.upgrade()) else { return };
+            // (What was put off stays away, also when the state goes through "unknown" meanwhile.)
+            let now = to_do(&session.client).filter(|a| put_off.get() != Some(*a));
+            if shown.replace(now) != now {
+                clear(&place);
+                if let Some(ask) = now {
+                    let (off, shown, p) = (put_off.clone(), shown.clone(), place.downgrade());
+                    let not_now = move || {
+                        off.set(Some(ask));
+                        shown.set(None);
+                        if let Some(p) = p.upgrade() {
+                            p.set_visible(false);
+                            clear(&p);
+                        }
+                    };
+                    place.append(&security_card(&win, &session, ask, not_now));
+                }
+            }
+            place.set_visible(place.first_child().is_some());
         }
     };
+    show();
+    let enc = session.client.encryption();
+    let g = rt::forward(move || futures_util::stream::select(enc.verification_state().map(|_| ()), enc.recovery().state_stream().map(|_| ())), move |()| show());
+    // (It holds the session.)
+    let g = RefCell::new(Some(g));
+    place.connect_destroy(move |_| {
+        g.borrow_mut().take();
+    });
+}
+
+fn security_card(win: &Window, session: &Arc<Session>, (title, body, action): Ask, not_now: impl Fn() + 'static) -> gtk::Box {
     let card = vbox(6);
     card.add_css_class("card");
     card.add_css_class("home-banner");
     card.append(&label(title, &["heading"]));
     card.append(&label(body, &["caption"]));
-    let row = hbox(8);
-    row.set_halign(gtk::Align::End);
-    let c2 = card.clone();
-    row.append(&flat(t("Not now"), move |_| c2.set_visible(false)));
+    // (Large text: below each other, or the words on them break.)
+    let row = if large_text() { vbox(8) } else { hbox(8) };
+    row.set_halign(if large_text() { gtk::Align::Fill } else { gtk::Align::End });
+    let not_now = flat(t("Not now"), move |_| not_now());
     let (w, s) = (win.clone(), session.clone());
-    row.append(&pill(action, true, move |_| crate::ui::security::open(&w, s.clone())));
+    let go = pill(action, true, move |_| crate::ui::security::open(&w, s.clone()));
+    for b in [&not_now, &go] {
+        if let Some(l) = b.child().and_downcast::<gtk::Label>() {
+            l.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        }
+        crate::ui::fit::button(b);
+        row.append(b);
+    }
     card.append(&row);
-    into.append(&card);
+    card
 }
 
 fn row_widget(row: &RoomRow, client: &matrix_sdk::Client, win: &Window, session: &Arc<Session>) -> gtk::Widget {
@@ -618,7 +686,7 @@ fn row_widget(row: &RoomRow, client: &matrix_sdk::Client, win: &Window, session:
     }
     text.append(&bottom);
     if row.invite {
-        let buttons = hbox(8);
+        let buttons = if large_text() { vbox(8) } else { hbox(8) };
         buttons.set_halign(gtk::Align::End);
         let (r1, w1) = (row.room.clone(), win.clone());
         let decline = pill(t("Decline"), false, move |_| {
@@ -771,7 +839,17 @@ impl Hero {
         inner.set_halign(gtk::Align::Center);
         inner.set_valign(gtk::Align::Center);
         inner.append(&value);
-        inner.append(&gtk::Label::builder().label(t("Unread")).css_classes(["hero-label"]).build());
+        let word = gtk::Label::builder().label(t("Unread")).css_classes(["hero-label"]).build();
+        inner.append(&word);
+        // The ring doesn't grow with the text: above 1.3 times, what stands inside would lie on it.
+        let scale = value.settings().gtk_xft_dpi() as f64 / (96.0 * 1024.0);
+        if scale > 1.3 {
+            for l in [&value, &word] {
+                let small = gtk::pango::AttrList::new();
+                small.insert(gtk::pango::AttrFloat::new_scale(1.3 / scale));
+                l.set_attributes(Some(&small));
+            }
+        }
         // The glow: the lit arc again, blurred 14 dp under the ring (Compose's blur on a copy).
         let sh2 = shown.clone();
         let glow = crate::ui::glow::Glow::new(&area, 14.0, move |cr, w, h| draw_glow(cr, w, h, sh2.get()));
