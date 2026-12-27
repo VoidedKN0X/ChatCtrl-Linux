@@ -76,9 +76,11 @@ pub fn open(ctx: &Rc<Ctx>) {
                         {
                             let weak = pic.downgrade();
                             media::load(&ctx.session.client, thumb, 240, move |d| {
-                                if let (Some(p), Some(d)) = (weak.upgrade(), d) {
-                                    p.remove_css_class("media-loading");
-                                    p.set_paintable(Some(&d.first()));
+                                let Some(p) = weak.upgrade() else { return };
+                                p.remove_css_class("media-loading");
+                                match d {
+                                    Some(d) => p.set_paintable(Some(&d.first())),
+                                    None => p.add_css_class("no-picture"),
                                 }
                             });
                         }

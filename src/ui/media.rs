@@ -15,7 +15,7 @@ use matrix_sdk::ruma::UInt;
 use matrix_sdk::Client;
 
 use crate::i18n::{f, t};
-use crate::rt;
+use crate::{picsize, rt};
 
 /// Downloads (or reads from the SDK's media cache) a file or a thumbnail of it. Encrypted files
 /// have no server thumbnails, so for those the whole file comes.
@@ -79,12 +79,75 @@ pub fn pixbuf_texture(p: &gtk::gdk_pixbuf::Pixbuf) -> gdk::Texture {
     gdk::MemoryTexture::new(p.width(), p.height(), format, &p.read_pixel_bytes(), p.rowstride() as usize).upcast()
 }
 
+/// All frames of an animation are kept in memory, 4 bytes for each pixel: a GIF of half a megabyte took 14 GB.
+/// So many pixels in all its frames may be kept; of a larger one the first frame is shown.
+const KEPT: u64 = 64_000_000;
+
+/// Whether this is an animation that may play.
+fn plays(data: &[u8]) -> bool {
+    let n = frames(data) as u64;
+    n > 1 && picsize::size(data).is_some_and(|(w, h)| picsize::pixels(w, h).saturating_mul(n) <= KEPT)
+}
+
+/// The frames of a GIF, a WebP or a PNG; 1 for any other.
+fn frames(b: &[u8]) -> u32 {
+    let mut n = 0;
+    if b.starts_with(b"GIF8") {
+        // The palette of a part whose flags are `f`.
+        let palette = |f: u8| if f & 0x80 != 0 { 3 << ((f & 7) + 1) } else { 0 };
+        let mut at = 13 + b.get(10).map_or(0, |f| palette(*f));
+        while let Some(kind) = b.get(at) {
+            at += match kind {
+                0x2C => {
+                    n += 1;
+                    11 + b.get(at + 9).map_or(0, |f| palette(*f))
+                }
+                0x21 => 2,
+                _ => break,
+            };
+            // Its data: blocks with their length in front, up to an empty one.
+            while let Some(len) = b.get(at).filter(|l| **l > 0) {
+                at += 1 + *len as usize;
+            }
+            at += 1;
+        }
+    } else if b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP") {
+        let mut at = 12;
+        while let Some(head) = b.get(at..at + 8) {
+            n += head.starts_with(b"ANMF") as u32;
+            let len = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
+            at = at.saturating_add(8 + (len & 1)).saturating_add(len).min(b.len());
+        }
+    } else if b.starts_with(b"\x89PNG") {
+        // (The number stands in a part before the first picture.)
+        let mut at = 8;
+        while let Some(head) = b.get(at..at + 12) {
+            match &head[4..8] {
+                b"acTL" => return u32::from_be_bytes([head[8], head[9], head[10], head[11]]),
+                b"IDAT" => break,
+                _ => {}
+            }
+            at = at.saturating_add(12 + u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize).min(b.len());
+        }
+    }
+    n.max(1)
+}
+
 /// Decodes a picture, scaled down to at most [max] pixels on its longest side. Runs anywhere.
+/// (Not one with too many pixels, or a drawing: a small file can take all the phone's memory.)
 pub fn decode(data: &[u8], max: i32) -> Option<Raw> {
+    picsize::sent_opens(data).then_some(())?;
+    decode_own(data, max)
+}
+
+/// [decode] for a picture of the user's own.
+pub fn decode_own(data: &[u8], max: i32) -> Option<Raw> {
+    picsize::opens(data, picsize::OWN).then_some(())?;
+    let _turn = picsize::turn_for(data);
     let bytes = glib::Bytes::from(data);
-    let stream = gio::MemoryInputStream::from_bytes(&bytes);
-    if let Ok(anim) = gtk::gdk_pixbuf::PixbufAnimation::from_stream(&stream, gio::Cancellable::NONE) {
-        if !anim.is_static_image() {
+    if plays(data) {
+        let stream = gio::MemoryInputStream::from_bytes(&bytes);
+        if gtk::gdk_pixbuf::PixbufAnimation::from_stream(&stream, gio::Cancellable::NONE).is_ok_and(|a| !a.is_static_image()) {
             return Some(Raw::Animated(data.to_vec()));
         }
     }
@@ -138,7 +201,10 @@ pub fn load(client: &Client, source: MediaSource, px: u32, done: impl FnOnce(Opt
         .await
         .and_then(|r| r.finish(px.max(320) as i32));
         if let Some(d) = &decoded {
-            remember(key, d.clone());
+            // (Large ones aren't kept: they are made again from the downloaded file.)
+            if px <= 800 {
+                remember(key, d.clone());
+            }
         }
         done(decoded);
     });
@@ -172,9 +238,11 @@ pub fn picture(client: &Client, source: MediaSource, px: u32) -> gtk::Picture {
     pic.add_css_class("media-loading");
     let weak = pic.downgrade();
     load(client, source, px, move |d| {
-        if let (Some(p), Some(d)) = (weak.upgrade(), d) {
-            p.remove_css_class("media-loading");
-            show(&p, &d);
+        let Some(p) = weak.upgrade() else { return };
+        p.remove_css_class("media-loading");
+        match d {
+            Some(d) => show(&p, &d),
+            None => p.add_css_class("no-picture"),
         }
     });
     pic
@@ -277,4 +345,66 @@ pub fn human_size(bytes: u64) -> String {
 pub fn duration(ms: u64) -> String {
     let s = ms / 1000;
     format!("{}:{:02}", s / 60, s % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A GIF of w x h with n frames of one pixel, with a palette and an extension before each.
+    fn gif(w: u16, h: u16, n: u32) -> Vec<u8> {
+        let mut b = b"GIF89a".to_vec();
+        b.extend(w.to_le_bytes());
+        b.extend(h.to_le_bytes());
+        b.extend([0x80, 0, 0, 0, 0, 0, 255, 255, 255]);
+        for _ in 0..n {
+            b.extend([0x21, 0xF9, 4, 0, 10, 0, 0, 0, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0x80, 1, 2, 3, 4, 5, 6, 2, 2, 0x44, 1, 0]);
+        }
+        b.push(0x3B);
+        b
+    }
+
+    fn webp(w: u32, h: u32, n: u32) -> Vec<u8> {
+        let mut b = b"RIFF\0\0\0\0WEBPVP8X".to_vec();
+        b.extend([10, 0, 0, 0, 2, 0, 0, 0]);
+        b.extend(&(w - 1).to_le_bytes()[..3]);
+        b.extend(&(h - 1).to_le_bytes()[..3]);
+        b.extend(b"ANIM\x06\0\0\0\0\0\0\0\0\0");
+        for _ in 0..n {
+            b.extend(b"ANMF\x03\0\0\0abc\0");
+        }
+        b
+    }
+
+    fn png(w: u32, h: u32, n: Option<u32>) -> Vec<u8> {
+        let mut b = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+        b.extend(w.to_be_bytes());
+        b.extend(h.to_be_bytes());
+        b.extend([8, 2, 0, 0, 0, 0, 0, 0, 0]);
+        if let Some(n) = n {
+            b.extend(b"\0\0\0\x08acTL");
+            b.extend(n.to_be_bytes());
+            b.extend([0; 8]);
+        }
+        b.extend(b"\0\0\0\x01IDATx\0\0\0\0");
+        b
+    }
+
+    #[test]
+    fn a_large_animation_shows_its_first_frame() {
+        assert_eq!((frames(&gif(9, 9, 1)), frames(&gif(9, 9, 7)), frames(&webp(9, 9, 7)), frames(&png(9, 9, Some(7))), frames(&png(9, 9, None))), (1, 7, 7, 7, 1));
+        // Ten seconds of 500 x 500 play, 6000 x 6000 doesn't.
+        assert!(plays(&gif(500, 500, 100)) && plays(&webp(500, 500, 100)) && plays(&png(500, 500, Some(100))));
+        assert!(!plays(&gif(6000, 6000, 100)) && !plays(&webp(6000, 6000, 100)) && !plays(&png(6000, 6000, Some(100))));
+        assert!(!plays(&gif(500, 500, 1)) && !plays(&png(500, 500, None)) && !plays(b"") && !plays(b"GIF89a"));
+        // Cut off anywhere: counted as far as it goes, and never past the end.
+        for whole in [gif(9, 9, 3), webp(9, 9, 3), png(9, 9, Some(3))] {
+            for end in 0..whole.len() {
+                assert!(frames(&whole[..end]) <= 3);
+            }
+        }
+        // Lengths that point past the end.
+        assert_eq!(frames(b"RIFF\0\0\0\0WEBPANMF\xFF\xFF\xFF\xFF"), 1);
+        assert_eq!(frames(b"\x89PNG\r\n\x1a\n\xFF\xFF\xFF\xFFIHDR0000"), 1);
+    }
 }

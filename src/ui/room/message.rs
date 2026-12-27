@@ -599,7 +599,7 @@ fn message_body(ctx: &Rc<Ctx>, ev: &EventTimelineItem, msgtype: &MessageType, _f
             let info = v.info.as_ref();
             let (w, h) = info.map(|i| (i.width.map(u64::from).unwrap_or(0), i.height.map(u64::from).unwrap_or(0))).unwrap_or((0, 0));
             let frame = gtk::Overlay::builder().accessible_role(gtk::AccessibleRole::Button).build();
-            frame.add_css_class("media-frame");
+            frame.set_css_classes(&["media-frame", "film"]);
             if let Some(thumb) = info.and_then(|i| i.thumbnail_source.clone()) {
                 let pic = media::picture(client, thumb, 600);
                 size_media(&pic, w, h);

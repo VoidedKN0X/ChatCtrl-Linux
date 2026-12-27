@@ -61,6 +61,7 @@ pub fn decode_grey(w: usize, h: usize, px: &[u8], stride: usize) -> Option<Vec<u
 const LARGE: i32 = 2000;
 
 fn decode_file(path: &Path) -> Option<Vec<u8>> {
+    crate::picsize::file_opens(path, crate::picsize::OWN).then_some(())?;
     let pb = gtk::gdk_pixbuf::Pixbuf::from_file(path).ok()?;
     let pb = pb.apply_embedded_orientation().unwrap_or(pb);
     // A photo of many megapixels: the code reads quicker, and more often, from a smaller copy.

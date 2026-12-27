@@ -31,16 +31,17 @@ pub fn set(avatar: &adw::Avatar, client: &Client, mxc: Option<OwnedMxcUri>) {
     let weak = avatar.downgrade();
     crate::rt::spawn_local(async move {
         let fetch_key = key.clone();
-        let bytes = crate::rt::run(async move {
+        let tex = crate::rt::run(async move {
             let request = MediaRequestParameters {
                 source: matrix_sdk::ruma::events::room::MediaSource::Plain(mxc),
                 format: MediaFormat::Thumbnail(MediaThumbnailSettings::new(UInt::from(96u32), UInt::from(96u32))),
             };
-            client.media().get_media_content(&request, true).await.ok()
+            let bytes = client.media().get_media_content(&request, true).await.ok().filter(|b| crate::picsize::sent_opens(b))?;
+            let _turn = crate::picsize::turn_for(&bytes);
+            gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()
         })
         .await;
-        let Some(bytes) = bytes else { return };
-        let Ok(tex) = gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)) else { return };
+        let Some(tex) = tex else { return };
         CACHE.with(|c| c.borrow_mut().insert(fetch_key.clone(), tex.clone()));
         if let Some(avatar) = weak.upgrade() {
             // The row may have been reused for another room meanwhile.

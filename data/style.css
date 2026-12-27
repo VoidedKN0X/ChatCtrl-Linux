@@ -298,3 +298,8 @@ button.call-button.call-big image { -gtk-icon-size: 28px; }
 .call-bar { padding: 8px 10px; }
 .call-bar-title { font-weight: 700; }
 .call-slot { border-radius: 10px; background: #0b0c0f; }
+/* A picture that couldn't be loaded, is damaged or has too many pixels. */
+picture.no-picture { background: alpha(var(--window-fg-color), 0.08) -gtk-icontheme("image-x-generic-symbolic") center / 32px 32px no-repeat; }
+/* (A film has its play sign there.) */
+.film picture.no-picture { background: alpha(var(--window-fg-color), 0.08); }
+.cant-show { color: #FFFFFF; background: rgba(0,0,0,0.7); border-radius: 18px; padding: 14px 18px; }

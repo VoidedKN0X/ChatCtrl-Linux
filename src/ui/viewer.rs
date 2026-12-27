@@ -44,6 +44,12 @@ fn caption_label(caption: Option<&str>) -> Option<gtk::Label> {
     Some(l)
 }
 
+/// Said in place of a picture that doesn't open (taps go through it).
+fn cant_show() -> gtk::Label {
+    let text = t("This picture can't be shown here. It couldn't be loaded, is damaged or has too many pixels. Saving it may still work.");
+    gtk::Label::builder().label(text).wrap(true).justify(gtk::Justification::Center).halign(gtk::Align::Center).valign(gtk::Align::Center).margin_start(32).margin_end(32).can_target(false).css_classes(["cant-show"]).build()
+}
+
 /// A picture, full screen. A tap hides the bar and the caption, a double tap or a pinch zooms where it's made.
 pub fn image(win: &Window, client: &Client, source: MediaSource, name: String, caption: Option<String>) {
     let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).can_shrink(true).hexpand(true).vexpand(true).build();
@@ -129,6 +135,9 @@ pub fn image(win: &Window, client: &Client, source: MediaSource, name: String, c
     let weak = pic.downgrade();
     media::load(client, source, 4096, move |d| {
         stack.set_visible_child_name("pic");
+        if d.is_none() {
+            over.add_overlay(&cant_show());
+        }
         if let (Some(p), Some(d)) = (weak.upgrade(), d) {
             let first = d.first();
             natural.replace((first.width(), first.height()));

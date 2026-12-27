@@ -21,6 +21,7 @@ mod intact;
 mod matrix;
 mod notify;
 mod ntfyctrl;
+mod picsize;
 mod rt;
 mod saved;
 mod theme;

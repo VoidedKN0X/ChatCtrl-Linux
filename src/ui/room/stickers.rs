@@ -137,7 +137,7 @@ fn add_from_file(ctx: &Rc<Ctx>, reload: Rc<dyn Fn()>) {
                 let (ct, _) = gio::content_type_guess(Some(&path), Some(&data[..data.len().min(4096)]));
                 let mime = gio::content_type_get_mime_type(&ct).map(|m| m.to_string()).unwrap_or_default();
                 let data = crate::matrix::exif::strip(&data).unwrap_or(data);
-                let (w, h) = gtk::gdk_pixbuf::Pixbuf::from_stream(&gio::MemoryInputStream::from_bytes(&glib::Bytes::from(&data[..])), gio::Cancellable::NONE).map(|p| (p.width() as u32, p.height() as u32)).unwrap_or((0, 0));
+                let (w, h) = crate::picsize::size(&data).unwrap_or((0, 0));
                 let name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "sticker".into());
                 stickers::add_file(&client, data, &mime, &name, w, h).await
             })

@@ -122,9 +122,10 @@ pub fn stage(ctx: &Rc<Ctx>, mut paths: Vec<PathBuf>) {
                     pic.set_size_request(if list.len() == 1 { 260 } else { 96 }, if list.len() == 1 { 200 } else { 96 });
                     let (p2, path) = (pic.clone(), f.path.clone());
                     rt::spawn_local(async move {
-                        let raw = rt::run(async move { std::fs::read(&path).ok().and_then(|b| media::decode(&b, 400)) }).await;
-                        if let Some(d) = raw.and_then(|r| r.finish(400)) {
-                            media::show(&p2, &d);
+                        let raw = rt::run(async move { std::fs::read(&path).ok().and_then(|b| media::decode_own(&b, 400)) }).await;
+                        match raw.and_then(|r| r.finish(400)) {
+                            Some(d) => media::show(&p2, &d),
+                            None => p2.add_css_class("no-picture"),
                         }
                     });
                     pic.upcast()
@@ -219,6 +220,9 @@ pub fn send_all(ctx: &Rc<Ctx>, paths: Vec<PathBuf>, caption: Option<String>, rep
 
 /// A JPEG thumbnail and the size of a picture.
 fn image_thumb(data: &[u8]) -> Option<(Thumbnail, u32, u32)> {
+    // (One with too many pixels is sent without a small copy.)
+    crate::picsize::opens(data, crate::picsize::OWN).then_some(())?;
+    let _turn = crate::picsize::turn_for(data);
     let stream = gio::MemoryInputStream::from_bytes(&glib::Bytes::from(data));
     let pb = gtk::gdk_pixbuf::Pixbuf::from_stream(&stream, gio::Cancellable::NONE).ok()?;
     let pb = pb.apply_embedded_orientation().unwrap_or(pb);

@@ -88,6 +88,7 @@
 "The file holds ChatCtrl's own settings only: how chats look and behave, and the privacy switches. Nothing about your account is in it: no sign-in, keys, PIN, server names or drafts. The app lock's settings stay out too.": "Die Datei enthält nur ChatCtrls eigene Einstellungen: wie Chats aussehen und sich verhalten, und die Datenschutzschalter. Nichts über dein Konto steht darin: keine Anmeldung, keine Schlüssel, keine PIN, keine Servernamen oder Entwürfe. Auch die Einstellungen der App-Sperre bleiben außen vor.",
 "Theme": "Design",
 "This device is verified.": "Dieses Gerät ist verifiziert.",
+"This picture can't be shown here. It couldn't be loaded, is damaged or has too many pixels. Saving it may still work.": "Dieses Bild kann hier nicht angezeigt werden. Es konnte nicht geladen werden, ist beschädigt oder hat zu viele Pixel. Speichern klappt vielleicht trotzdem.",
 "Touch the fingerprint sensor": "Berühre den Fingerabdrucksensor",
 "Unban": "Entbannen",
 "Unknown": "Unbekannt",
