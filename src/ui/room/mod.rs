@@ -786,7 +786,7 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     toolbar.add_top_bar(&header);
     toolbar.add_top_bar(&ctx.banners);
     toolbar.set_content(Some(&overlay));
-    let page = adw::NavigationPage::builder().title(if focus.thread.is_some() { t("Thread") } else { &name }).child(&toolbar).build();
+    let page = adw::NavigationPage::builder().name("chat").title(if focus.thread.is_some() { t("Thread") } else { &name }).child(&toolbar).build();
     ctx.page.replace(Some(page.clone()));
     // CHATCTRL_ROOM_FRAMES=8 (test instances): scrolls the timeline and prints the frame times.
     #[cfg(feature = "testhooks")]

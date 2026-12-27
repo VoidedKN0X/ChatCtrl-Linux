@@ -23,6 +23,8 @@ struct Inner {
     win: adw::ApplicationWindow,
     nav: adw::NavigationView,
     toasts: adw::ToastOverlay,
+    /// The last message shown.
+    said: RefCell<Option<(String, adw::Toast)>>,
     /// Over everything: the easter eggs' confetti.
     fx: gtk::Overlay,
     session: RefCell<Option<Arc<session::Session>>>,
@@ -107,6 +109,7 @@ impl Window {
             win,
             nav,
             toasts,
+            said: RefCell::default(),
             fx,
             session: RefCell::new(None),
             current_room: RefCell::new(None),
@@ -351,9 +354,9 @@ impl Window {
         self.0.fx.clone()
     }
 
-    /// Messages sit above the floating tab bar while the tabs show, not on it.
+    /// Messages sit above the floating tab bar while the tabs show, and in a chat above the field where you write, not on it.
     fn lift_toasts(&self) {
-        if self.0.nav.visible_page().and_then(|p| p.tag()).is_some_and(|t| t == "home") {
+        if self.0.nav.visible_page().is_some_and(|p| p.widget_name() == "chat" || p.tag().is_some_and(|t| t == "home")) {
             self.0.toasts.add_css_class("above-bar");
         } else {
             self.0.toasts.remove_css_class("above-bar");
@@ -367,6 +370,10 @@ impl Window {
         let label = gtk::Label::builder().label(text).wrap(text.chars().count() > chars as usize).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
         let toast = adw::Toast::new("");
         toast.set_custom_title(Some(&label));
+        // The same message again: once, or they wait for each other for as long as there are.
+        if let Some((_, old)) = self.0.said.replace(Some((text.to_string(), toast.clone()))).filter(|(s, _)| s == text) {
+            old.dismiss();
+        }
         self.0.toasts.add_toast(toast);
     }
 
