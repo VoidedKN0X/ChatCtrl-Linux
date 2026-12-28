@@ -786,9 +786,15 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
 
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
-    toolbar.add_top_bar(&ctx.banners);
+    // (In a box of its own: whether the banners show is decided elsewhere.)
+    let banner_room = vbox(0);
+    banner_room.append(&ctx.banners);
+    toolbar.add_top_bar(&banner_room);
     toolbar.set_content(Some(&overlay));
-    let page = adw::NavigationPage::builder().name("chat").title(if focus.thread.is_some() { t("Thread") } else { &name }).child(&toolbar).build();
+    // The phone on its side with the keyboard open: the message field stays on the screen, the rest makes room.
+    stack.set_vhomogeneous(false);
+    let low = adw::BreakpointBin::builder().width_request(320).height_request(80).child(&toolbar).build();
+    let page = adw::NavigationPage::builder().name("chat").title(if focus.thread.is_some() { t("Thread") } else { &name }).child(&low).build();
     ctx.page.replace(Some(page.clone()));
     // CHATCTRL_ROOM_FRAMES=8 (test instances): scrolls the timeline and prints the frame times.
     #[cfg(feature = "testhooks")]
@@ -799,6 +805,12 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     // ---- composer
     let composer = composer::Composer::new(&ctx);
     ctx.composer.replace(Some(composer.clone()));
+    if let Ok(c) = adw::BreakpointCondition::parse("max-height: 260px") {
+        let b = adw::Breakpoint::new(c);
+        b.add_setter(&banner_room, "visible", Some(&false.to_value()));
+        b.add_setter(&composer.text_scroll, "max-content-height", Some(&64.to_value()));
+        low.add_breakpoint(b);
+    }
     ctx.update_bottom();
     if focus.thread.is_none() {
         // Files handed over by another app for this chat.

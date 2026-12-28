@@ -46,6 +46,7 @@ pub struct Composer {
     suggest: gtk::Popover,
     suggest_list: gtk::ListBox,
     typing_sent: Cell<i64>,
+    pub text_scroll: gtk::ScrolledWindow,
 }
 
 impl Composer {
@@ -125,6 +126,7 @@ impl Composer {
             suggest,
             suggest_list,
             typing_sent: Cell::new(0),
+            text_scroll,
         });
 
         // Attach menu.

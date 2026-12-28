@@ -55,7 +55,8 @@ impl Window {
             .default_width(400)
             .default_height(800)
             .width_request(360)
-            .height_request(294)
+            // (Sideways with the keyboard open there is no more: else the message field lay below the edge.)
+            .height_request(140)
             .build();
         crate::ui::cover::install(&win, &toasts);
         crate::ui::widgets::watch_press(&win);

@@ -150,28 +150,16 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     header.add_css_class("tab-head");
     header.append(&top);
     header.append(&title);
-    // A phone on its side: the title's room is for the list (the tab bar says it too).
-    header.connect_realize({
-        let title = title.clone();
-        move |h| {
-            let Some(surface) = h.native().and_then(|n| n.surface()) else { return };
-            let show = |title: &gtk::Label, height: i32| title.set_visible(height == 0 || height >= 500);
-            show(&title, surface.height());
-            let title = title.downgrade();
-            surface.connect_height_notify(move |s| {
-                let (title, height) = (title.clone(), s.height());
-                gtk::glib::idle_add_local_once(move || {
-                    if let Some(t) = title.upgrade() {
-                        show(&t, height);
-                    }
-                });
-            });
-        }
-    });
 
     // "New chat", floating above the tab bar (an accent extended FAB).
     let new_chat = gtk::Button::builder().css_classes(["new-chat"]).halign(gtk::Align::End).valign(gtk::Align::End).tooltip_text(t("New chat")).build();
-    new_chat.set_child(Some(&adw::ButtonContent::builder().icon_name("document-edit-symbolic").label(t("New chat")).build()));
+    let new_chat_text = gtk::Label::new(Some(t("New chat")));
+    let new_chat_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    new_chat_box.set_halign(gtk::Align::Center);
+    new_chat_box.append(&gtk::Image::from_icon_name("document-edit-symbolic"));
+    new_chat_box.append(&new_chat_text);
+    new_chat.set_child(Some(&new_chat_box));
+    new_chat.update_property(&[gtk::accessible::Property::Label(t("New chat"))]);
     {
         let (win, session) = (win.clone(), session.clone());
         new_chat.connect_clicked(move |_| win.push(&crate::ui::new_chat::page(&win, session.clone())));
@@ -194,6 +182,31 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     tabbar.set_valign(gtk::Align::End);
     overlay.add_overlay(&tabbar);
     overlay.add_overlay(&new_chat);
+    // A phone on its side: the title's room is for the list (the tab bar says it too), and "New chat" stands beside the
+    // tab bar as its icon, where it doesn't cover the chats.
+    overlay.connect_realize(move |o| {
+        let Some(surface) = o.native().and_then(|n| n.surface()) else { return };
+        let show = |o: &gtk::Overlay, title: &gtk::Label, text: &gtk::Label, height: i32| {
+            let low = height != 0 && height < 500;
+            title.set_visible(!low);
+            text.set_visible(!low);
+            if low {
+                o.add_css_class("low");
+            } else {
+                o.remove_css_class("low");
+            }
+        };
+        show(o, &title, &new_chat_text, surface.height());
+        let (o, title, text) = (o.downgrade(), title.downgrade(), new_chat_text.downgrade());
+        surface.connect_height_notify(move |s| {
+            let (o, title, text, height) = (o.clone(), title.clone(), text.clone(), s.height());
+            gtk::glib::idle_add_local_once(move || {
+                if let (Some(o), Some(title), Some(text)) = (o.upgrade(), title.upgrade(), text.upgrade()) {
+                    show(&o, &title, &text, height);
+                }
+            });
+        });
+    });
     // CHATCTRL_TEST_FRAMES=12 (test instances): after 12 s, scrolls the list for 4 s and prints the
     // frame times (with or without blur: CTRL_BLUR=0).
     #[cfg(feature = "testhooks")]
