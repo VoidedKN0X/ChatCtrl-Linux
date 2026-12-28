@@ -89,6 +89,10 @@ pub fn lock_settled(s: data::lock::Settled) {
 }
 
 fn main() -> gtk::glib::ExitCode {
+    // The main thread owns the main context from here on: a thread that is ready before run() starts would take it otherwise, and the app
+    // wouldn't open.
+    let context = gtk::glib::MainContext::default();
+    let _main = context.acquire();
     #[cfg(feature = "calls")]
     ui::call::init_env();
     #[cfg(all(feature = "calls", feature = "testhooks"))]
