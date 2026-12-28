@@ -4,6 +4,14 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.27 (2026-12-28)
+
+In 1.0.26 the on-screen keyboard could close by itself as it opened with the phone on its side: the message field lost its place for typing as soon as the window got that low. You can type at every height again, and a one-line message stays whole above the keyboard. (Found on a PC with the phone's system.)
+
+**Fixed:** a long message you are writing keeps its right height after the phone was turned.
+
+Turning the phone while you type can still take you out of the field, as before: one tap brings you back.
+
 ## v1.0.26 (2026-12-28)
 
 The app PIN and the sign-in now survive a change of the phone's keyring service (from gnome-keyring to oo7). Before, a PIN changed after such a switch could end up in the keyring twice. Found by testing on a PC. Also closed: in rare cases a check at the start could keep the app from opening (seen in another Ctrl app, not in this one).
