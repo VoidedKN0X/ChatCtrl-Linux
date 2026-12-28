@@ -12,7 +12,7 @@ pub async fn ask(kind: &str, what: Secret) -> Result<Option<Vec<u8>>> {
     let mut r = RING.lock().unwrap();
     let refused = !r.1.is_empty() && kind.starts_with(r.1);
     match what {
-        Secret::Get => return Ok(r.0.get(kind).cloned()),
+        Secret::Get | Secret::GetKey => return Ok(r.0.get(kind).cloned()),
         _ if refused => anyhow::bail!("refused"),
         Secret::Put { value, .. } => drop(r.0.insert(kind.into(), value)),
         Secret::PutNew { value, .. } => drop(r.0.entry(kind.into()).or_insert(value)),
