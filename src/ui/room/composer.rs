@@ -75,6 +75,7 @@ impl Composer {
         text.set_input_hints(gtk::InputHints::SPELLCHECK | gtk::InputHints::EMOJI | gtk::InputHints::UPPERCASE_SENTENCES);
         text.set_input_purpose(gtk::InputPurpose::FreeForm);
         let text_scroll = gtk::ScrolledWindow::builder().child(&text).propagate_natural_height(true).max_content_height(160).hexpand(true).hscrollbar_policy(gtk::PolicyType::Never).build();
+        crate::ui::widgets::follows_width(&text);
         let placeholder = gtk::Label::builder().label(t("Message")).css_classes(["dim-label"]).xalign(0.0).can_target(false).margin_start(6).build();
         let overlay = gtk::Overlay::new();
         overlay.set_child(Some(&text_scroll));
