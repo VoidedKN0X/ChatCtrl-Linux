@@ -49,7 +49,7 @@ fn search_users(win: &Window, session: &Arc<Session>, entry: &gtk::SearchEntry, 
                 }
             }
             if ids.is_empty() {
-                list.append(&gtk::Label::builder().label(t("No one found. Try their full Matrix ID.")).css_classes(["dim-label"]).margin_top(12).margin_bottom(12).build());
+                list.append(&gtk::Label::builder().label(t("No one found. Try their full Matrix ID.")).css_classes(["dim-label"]).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).margin_top(12).margin_bottom(12).margin_start(12).margin_end(12).build());
             }
             for (id, name, av_url) in ids {
                 let row = adw::ActionRow::builder().title(gtk::glib::markup_escape_text(&name)).subtitle(id.as_str()).activatable(true).build();

@@ -255,6 +255,7 @@ pub fn listen_incoming(win: &Window, session: &std::sync::Arc<crate::matrix::ses
             let d = adw::AlertDialog::new(Some(&crate::i18n::f("{name} wants to verify", &[("name", &name)])), Some(crate::i18n::t("Compare emojis to make sure you're talking to the right person.")));
             d.add_responses(&[("ignore", crate::i18n::t("Ignore")), ("start", crate::i18n::t("Start verification"))]);
             d.set_response_appearance("start", adw::ResponseAppearance::Suggested);
+            d.connect_map(|d| crate::ui::widgets::whole_buttons(d.upcast_ref()));
             let w2 = w.clone();
             d.connect_response(None, move |_, r| {
                 let req = request.clone();

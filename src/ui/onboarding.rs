@@ -127,6 +127,7 @@ fn choose(win: &Window, from: &gtk::Widget, address: String) {
                             auth::abandon(p);
                         }
                     });
+                    d.connect_map(|d| crate::ui::widgets::whole_buttons(d.upcast_ref()));
                     d.present(Some(win.widget()));
                 } else {
                     win.push(&sign_in_page(&win, pending));

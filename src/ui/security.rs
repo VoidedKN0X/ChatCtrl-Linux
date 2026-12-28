@@ -179,6 +179,7 @@ pub fn show_key(win: &Window, key: &str) {
             d.present(Some(w.widget()));
         }
     });
+    d.connect_map(|d| crate::ui::widgets::whole_buttons(d.upcast_ref()));
     d.present(Some(win.widget()));
 }
 
@@ -246,6 +247,7 @@ fn reset_identity(win: &Window, session: Arc<Session>) {
                 d.add_responses(&[("cancel", t("Cancel")), ("ok", t("Reset"))]);
             }
             d.set_response_appearance("ok", adw::ResponseAppearance::Destructive);
+            d.connect_map(|d| crate::ui::widgets::whole_buttons(d.upcast_ref()));
             let (w2, user) = (w.clone(), s.user_id());
             d.connect_response(None, move |d, r| {
                 let h = handle.clone();
