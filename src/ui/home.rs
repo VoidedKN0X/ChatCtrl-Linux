@@ -13,7 +13,7 @@ use crate::matrix::session::Session;
 use crate::ui::{avatar, explore, room_list, window::Window, you};
 
 thread_local! {
-    static WIDE: RefCell<Option<(adw::ToolbarView, gtk::Box, adw::NavigationView)>> = const { RefCell::new(None) };
+    static WIDE: RefCell<Option<(adw::Clamp, gtk::Box, adw::NavigationView)>> = const { RefCell::new(None) };
     static BREAKPOINT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -30,6 +30,8 @@ fn set_wide(win: &Window, wide: bool) {
         if let Some((list, pane_box, pane)) = parts.as_ref() {
             // On a phone the chat list takes the whole width; beside the pane it keeps its own.
             list.set_hexpand(!wide);
+            list.set_maximum_size(if wide { 380 } else { i32::MAX });
+            list.set_tightening_threshold(if wide { 380 } else { i32::MAX });
             pane_box.set_visible(wide);
             win.set_pane(if wide { Some(pane.clone()) } else { None });
             if wide {
@@ -148,6 +150,24 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     header.add_css_class("tab-head");
     header.append(&top);
     header.append(&title);
+    // A phone on its side: the title's room is for the list (the tab bar says it too).
+    header.connect_realize({
+        let title = title.clone();
+        move |h| {
+            let Some(surface) = h.native().and_then(|n| n.surface()) else { return };
+            let show = |title: &gtk::Label, height: i32| title.set_visible(height == 0 || height >= 500);
+            show(&title, surface.height());
+            let title = title.downgrade();
+            surface.connect_height_notify(move |s| {
+                let (title, height) = (title.clone(), s.height());
+                gtk::glib::idle_add_local_once(move || {
+                    if let Some(t) = title.upgrade() {
+                        show(&t, height);
+                    }
+                });
+            });
+        }
+    });
 
     // "New chat", floating above the tab bar (an accent extended FAB).
     let new_chat = gtk::Button::builder().css_classes(["new-chat"]).halign(gtk::Align::End).valign(gtk::Align::End).tooltip_text(t("New chat")).build();
@@ -218,11 +238,12 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     toolbar.set_width_request(340);
     // Without this the list only gets its natural width, and a phone wider than that shows an empty
     // strip on the right (the hidden pane beside it is what's meant to take the rest).
-    toolbar.set_hexpand(true);
+    // (In a clamp: beside the pane it took two thirds of the width when a banner had a long text.)
+    let list = adw::Clamp::builder().maximum_size(i32::MAX).tightening_threshold(i32::MAX).child(&toolbar).hexpand(true).build();
     let split = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    split.append(&toolbar);
+    split.append(&list);
     split.append(&pane_box);
-    WIDE.with(|w| w.replace(Some((toolbar.clone(), pane_box.clone(), pane.clone()))));
+    WIDE.with(|w| w.replace(Some((list.clone(), pane_box.clone(), pane.clone()))));
     if !BREAKPOINT.with(|b| b.replace(true)) {
         let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(adw::BreakpointConditionLengthType::MinWidth, 840.0, adw::LengthUnit::Sp));
         let (w1, w2) = (win.clone(), win.clone());
@@ -233,7 +254,8 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     // Starting wide (a tablet): show the pane straight away.
     let w = win.clone();
     gtk::glib::idle_add_local_once(move || {
-        let wide = w.widget().width() >= 840 * 1;
+        // (In sp as well, like the breakpoint above: at a large text size it never closed the pane again.)
+        let wide = f64::from(w.widget().width()) >= adw::LengthUnit::Sp.to_px(840.0, gtk::Settings::default().as_ref());
         if wide && w.pane().is_none() {
             set_wide(&w, true);
         }

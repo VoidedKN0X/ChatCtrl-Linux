@@ -449,7 +449,7 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
                 told |= w.is_visible();
                 next = w.next_sibling();
             }
-            hr.set_reveal_child(!rooms.is_empty() && !search2.is_visible() && shown && !(large && told));
+            hr.set_reveal_child(!rooms.is_empty() && !search2.is_visible() && shown && !(large && told) && !low(&hr));
         };
         let u = std::rc::Rc::new(update);
         let u2 = u.clone();
@@ -485,16 +485,25 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
             }
         });
     }
-    let root = vbox(4);
-    root.append(&banners);
-    root.append(&top);
-    root.append(&stack);
+    let page = vbox(4);
+    page.append(&banners);
+    page.append(&top);
+    page.append(&stack);
+    // A low window (a phone on its side) with a banner had no room left for the chats, and the new chat button stood on
+    // the banner's: the whole page scrolls then.
+    scrolled.set_min_content_height(180);
+    let root = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).child(&page).build();
     // The search field shows from the header's search button (home.rs).
     root.set_widget_name("chats");
     unsafe {
         root.set_data("search", search.clone());
     }
     root.upcast()
+}
+
+/// A window as low as a phone on its side.
+fn low(w: &impl IsA<gtk::Widget>) -> bool {
+    w.root().is_some_and(|r| r.height() > 0 && r.height() < 500)
 }
 
 fn large_text() -> bool {
