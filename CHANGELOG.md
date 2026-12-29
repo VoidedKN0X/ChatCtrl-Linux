@@ -4,6 +4,22 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.29 (2026-12-29)
+
+swiping a message to the right replies to it, by finger. Before, the page went back to your chats instead; it only worked with a mouse. It is now as on Android: the message goes along with your finger, a reply symbol appears beside it, and when you have gone far enough the symbol gets its colour, the phone buzzes once and letting go replies. Swiping from the left edge of the screen still goes back.
+
+**Fixed:** the chat scrolls when your finger starts on a message with a link, and holding such a message opens its menu.
+
+**Fixed:** with large text, swiping replies too, and the close and send buttons stay on the screen when you reply to somebody with a long name.
+
+**Fixed:** a tap on somebody's picture in a long message no longer makes the chat jump.
+
+**Fixed:** the map of a shared place follows your finger to the right too. Before, the page closed instead. Swiping from the left edge of the screen, or from below the map, still goes back.
+
+**Fixed:** in "Send location" the pin stays where you put it when you move the map. Before, it jumped to where you let go, and that place would have been sent. A tap still puts the pin somewhere else.
+
+Checked on a PC with the phone's system and a stand-in for a finger: replying by a swipe in two text sizes, messages with a link, moving, zooming and turning the map, and sending a location to a made-up server. On a Fairphone 6: updated over 1.0.28 with an app PIN, replying by a swipe with a stand-in for a mouse, and large text. Not tried: a real finger on the screen, turning the phone itself, and real map pictures.
+
 ## v1.0.28 (2026-12-29)
 
 What you send comes into sight, also when you had scrolled up, and also replies, pictures, stickers, locations and messages of more than one line. Before, it often stayed below the edge.
