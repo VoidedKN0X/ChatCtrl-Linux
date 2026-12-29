@@ -67,6 +67,15 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.30" date="2026-12-29">
+      <description>
+        <p>When the server refuses a change to a message you sent, you now see "Not sent" and your words come back to the box, so you can try again. In 1.0.29 such a message looked as if it had been changed, while nobody else saw the change, and everything you wrote after it in that chat stayed on the phone without a word. The same goes for a reaction, a vote or a deletion that is refused: it says "Not sent", and the chat goes on.</p>
+        <p>If you leave a chat while changing the words under a photo, video or file and finish it later, it stays a photo, video or file. If the app can't find out what the message was, it sends nothing and your words stay in the box.</p>
+        <p>A change to a message that is far back in the chat is sent. Before, your words could be lost.</p>
+        <p>With two fingers a picture you had already moved with one finger can be zoomed. Before, the second finger did nothing when it came later.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.30</url>
+    </release>
     <release version="1.0.29" date="2026-12-29">
       <description>
         <p>Swiping a message to the right replies to it, by finger. Before, the page went back to your chats instead; it only worked with a mouse. It is now as on Android: the message goes along with your finger, a reply symbol appears beside it, and when you have gone far enough the symbol gets its colour, the phone buzzes once and letting go replies. Swiping from the left edge of the screen still goes back.</p>

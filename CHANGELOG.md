@@ -4,6 +4,20 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.30 (2026-12-29)
+
+when the server refuses a change to a message you sent, you now see "Not sent" and your words come back to the box, so you can try again. In 1.0.29 such a message looked as if it had been changed, while nobody else saw the change, and everything you wrote after it in that chat stayed on the phone without a word. The same goes for a reaction, a vote or a deletion that is refused: it says "Not sent", and the chat goes on.
+
+**Good to know:** if messages are still waiting in such a chat, they are sent when you open that chat after this update. So something you wrote earlier can go out then.
+
+**Fixed:** if you leave a chat while changing the words under a photo, video or file and finish it later, it stays a photo, video or file. If the app can't find out what the message was, it sends nothing and your words stay in the box.
+
+**Fixed:** a change to a message that is far back in the chat is sent. Before, your words could be lost.
+
+**Fixed:** with two fingers a picture you had already moved with one finger can be zoomed. Before, the second finger did nothing when it came later.
+
+Checked on a PC with the phone's system, a made-up server and a stand-in for a finger: refused changes, reactions and deletions, also in a thread and while another page was open; changing the words under a photo and a video after coming back; a change made without a connection; an encrypted chat; and zooming a picture. On a Fairphone 6: updated over 1.0.29 with an app PIN, with a refused change and a waiting message left from 1.0.29. The message went out when the chat was opened, and the change came back to the box and could be sent. Also a chat with large text. Not tried: a refused vote, a real finger on the screen, turning the phone itself, and a real server.
+
 ## v1.0.29 (2026-12-29)
 
 swiping a message to the right replies to it, by finger. Before, the page went back to your chats instead; it only worked with a mouse. It is now as on Android: the message goes along with your finger, a reply symbol appears beside it, and when you have gone far enough the symbol gets its colour, the phone buzzes once and letting go replies. Swiping from the left edge of the screen still goes back.
