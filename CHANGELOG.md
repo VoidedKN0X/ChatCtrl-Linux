@@ -4,6 +4,20 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.31 (2026-12-29)
+
+an open chat stays open when you turn the phone, with what you were typing, a reply or change you had started, your place in the chat, and an open thread or room info. Before, a chat you opened with the phone on its side was gone when you turned it upright: you saw the list of chats, and "Pick a chat" when you turned back.
+
+**Changed:** on its side, with normal text size, a chat now always stands beside the list of chats. Before, it filled the whole width when you had opened it upright.
+
+**Fixed:** a notification you tap while the settings are open on its side opens the chat in front of you. Before, it opened behind the settings.
+
+**Fixed:** the page for your PIN with a real keyboard. When ChatCtrl started locked, or after a wrong PIN, what you typed often didn't arrive. Enter could type a digit instead of giving the PIN.
+
+**Better:** "Forgot PIN?" erases nothing when ChatCtrl was opened, with a finger for example, while the phone was still asking for its password. When the password isn't confirmed, it now says that nothing was deleted.
+
+Tried on a Fairphone 6: the update over 1.0.30 with the app lock on, a wrong and the right PIN, sending and receiving in a chat, room info, and the largest text. Turning was tried in the phone's system on a computer, not by turning the phone itself, and not during a call. The keyboard and "Forgot PIN?" were tried there too, the last with a made-up password prompt.
+
 ## v1.0.30 (2026-12-29)
 
 when the server refuses a change to a message you sent, you now see "Not sent" and your words come back to the box, so you can try again. In 1.0.29 such a message looked as if it had been changed, while nobody else saw the change, and everything you wrote after it in that chat stayed on the phone without a word. The same goes for a reaction, a vote or a deletion that is refused: it says "Not sent", and the chat goes on.
