@@ -104,7 +104,8 @@ pub fn image(win: &Window, client: &Client, source: MediaSource, name: String, c
             apply((start.get() * scale).clamp(1.0, 6.0), x, y);
         });
     }
-    scroll.add_controller(gz);
+    scroll.add_controller(gz.clone());
+    crate::ui::pinch::in_scroller(&scroll, &gz);
     let dbl = gtk::GestureClick::new();
     {
         let (zoom, apply) = (zoom.clone(), apply.clone());

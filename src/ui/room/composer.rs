@@ -8,15 +8,14 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gtk::{gdk, gio, glib};
-use matrix_sdk::room::edit::EditedContent;
-use matrix_sdk::ruma::events::room::message::{MessageType, RoomMessageEventContentWithoutRelation};
+use matrix_sdk::ruma::events::room::message::RoomMessageEventContentWithoutRelation;
 use matrix_sdk::ruma::events::Mentions;
 use matrix_sdk::ruma::{OwnedEventId, OwnedUserId};
 use matrix_sdk::{ComposerDraft, ComposerDraftType};
-use matrix_sdk_ui::timeline::{EventTimelineItem, MsgLikeKind, TimelineEventItemId};
+use matrix_sdk_ui::timeline::{EventTimelineItem, TimelineEventItemId};
 
 use super::message::plain_text;
-use super::Ctx;
+use super::{edits, Ctx};
 use crate::i18n::{f, t};
 use crate::rt;
 use crate::ui::{avatar, util, widgets::*};
@@ -25,7 +24,8 @@ use crate::ui::{avatar, util, widgets::*};
 enum Mode {
     New,
     Reply(OwnedEventId),
-    Edit(TimelineEventItemId, bool),
+    /// The message, and whether it's a caption (None: not known yet, an edit that comes back when the chat is opened).
+    Edit(TimelineEventItemId, Option<bool>),
 }
 
 pub struct Composer {
@@ -46,6 +46,10 @@ pub struct Composer {
     suggest: gtk::Popover,
     suggest_list: gtk::ListBox,
     typing_sent: Cell<i64>,
+    /// It's being looked up whether the edit is one of a caption; Some(true): it was already sent off by you.
+    asking: Cell<Option<bool>>,
+    /// The draft is in the box, or there is none.
+    ready: Cell<bool>,
 }
 
 impl Composer {
@@ -126,6 +130,8 @@ impl Composer {
             suggest,
             suggest_list,
             typing_sent: Cell::new(0),
+            asking: Cell::new(None),
+            ready: Cell::new(false),
         });
 
         // Attach menu.
@@ -147,6 +153,10 @@ impl Composer {
                 c2.update_send_icon();
                 c2.typing(!empty);
                 c2.check_mention();
+                // Something may have been refused while you wrote.
+                if empty {
+                    c2.take_back();
+                }
             });
         }
         {
@@ -186,6 +196,15 @@ impl Composer {
             });
         }
         text.add_controller(keys);
+        {
+            // Also when something was refused while another page was on top.
+            let c2 = Rc::downgrade(&c);
+            c.root.connect_map(move |_| {
+                if let Some(c) = c2.upgrade() {
+                    c.take_back();
+                }
+            });
+        }
         c.load_draft();
         c
     }
@@ -248,17 +267,11 @@ impl Composer {
     }
 
     pub fn edit(&self, ev: &EventTimelineItem) {
-        let (text, caption) = match ev.content().as_msglike().map(|m| &m.kind) {
-            Some(MsgLikeKind::Message(m)) => match m.msgtype() {
-                MessageType::Image(i) => (i.caption().unwrap_or("").to_string(), true),
-                MessageType::Video(v) => (v.caption().unwrap_or("").to_string(), true),
-                MessageType::Audio(a) => (a.caption().unwrap_or("").to_string(), true),
-                MessageType::File(f) => (f.caption().unwrap_or("").to_string(), true),
-                _ => (plain_text(ev), false),
-            },
-            _ => return,
-        };
-        self.mode.replace(Mode::Edit(ev.identifier(), caption));
+        if !ev.content().is_message() {
+            return;
+        }
+        let (text, caption) = ev.content().as_message().and_then(|m| edits::caption(m.msgtype())).map_or_else(|| (plain_text(ev), false), |c| (c, true));
+        self.mode.replace(Mode::Edit(ev.identifier(), Some(caption)));
         self.show_mode(if caption { t("Edit caption") } else { t("Editing") }, &plain_text(ev), "document-edit-symbolic");
         self.text.buffer().set_text(&text);
         self.update_send_icon();
@@ -324,8 +337,12 @@ impl Composer {
         if body.is_empty() {
             return;
         }
-        let (md, ids) = self.with_mentions(body.trim());
         let mode = self.mode.borrow().clone();
+        if matches!(mode, Mode::Edit(_, None)) {
+            // The words stay in the box until it's known what they are.
+            return self.look_up(true);
+        }
+        let (md, ids) = self.with_mentions(body.trim());
         self.clear_mode(true);
         if matches!(mode, Mode::Edit(..)) {
             ctx.sending_on();
@@ -340,7 +357,8 @@ impl Composer {
         rt::rt().spawn(async move {
             let _ = room.clear_composer_draft(thread.as_deref()).await;
         });
-        let w = ctx.win.clone();
+        let (w, back, words) = (ctx.win.clone(), mode.clone(), body.trim().to_string());
+        let me = ctx.composer.borrow().as_ref().map(Rc::downgrade).unwrap_or_default();
         rt::spawn_local(async move {
             let res = rt::run(async move {
                 let mut content = if egg_face { RoomMessageEventContentWithoutRelation::text_plain(&md) } else { RoomMessageEventContentWithoutRelation::text_markdown(&md) };
@@ -349,15 +367,85 @@ impl Composer {
                 }
                 match mode {
                     Mode::Reply(id) => tl.send_reply(content, id).await.map(|_| ()),
-                    Mode::Edit(id, false) => tl.edit(&id, EditedContent::RoomMessage(content)).await,
-                    Mode::Edit(id, true) => tl.edit(&id, EditedContent::MediaCaption { caption: Some(md.clone()).filter(|c| !c.is_empty()), formatted_caption: None, mentions: None }).await,
+                    Mode::Edit(id, caption) => return edits::send(&tl, &id, caption == Some(true), &md, content).await,
                     Mode::New => tl.send(content.with_relation(None).into()).await.map(|_| ()),
                 }
                 .map_err(anyhow::Error::from)
             })
             .await;
-            if let Err(e) = res {
-                w.toast(&util::humanize(&e));
+            match (res, back) {
+                (Err(_), Mode::Edit(id, caption)) => {
+                    w.toast(t("Not sent"));
+                    if let Some(me) = me.upgrade().filter(|me| me.free()) {
+                        me.edit_again(id, caption, &words);
+                    }
+                }
+                (Err(e), _) => w.toast(&util::humanize(&e)),
+                _ => {}
+            }
+        });
+    }
+
+    /// Nothing is being written, nor answered or edited.
+    fn free(&self) -> bool {
+        matches!(*self.mode.borrow(), Mode::New) && self.current_text().is_empty()
+    }
+
+    fn edit_again(&self, id: TimelineEventItemId, caption: Option<bool>, words: &str) {
+        self.mode.replace(Mode::Edit(id, caption));
+        self.show_mode(if caption == Some(true) { t("Edit caption") } else { t("Editing") }, "", "document-edit-symbolic");
+        self.text.buffer().set_text(words);
+        self.update_send_icon();
+    }
+
+    /// Looks up whether the edit in the box is one of a caption, and sends it then if you asked for that.
+    fn look_up(&self, send: bool) {
+        if let Some(asked) = self.asking.get() {
+            self.asking.set(Some(asked || send));
+            return;
+        }
+        let (Some(ctx), Mode::Edit(TimelineEventItemId::EventId(id), None)) = (self.ctx(), self.mode.borrow().clone()) else { return };
+        let Some(me) = ctx.composer.borrow().as_ref().map(Rc::downgrade) else { return };
+        self.asking.set(Some(send));
+        let (room, w, of) = (ctx.room.clone(), ctx.win.clone(), id.clone());
+        drop(ctx);
+        rt::spawn_local(async move {
+            let caption = rt::run(edits::is_caption(room, of)).await;
+            let Some(me) = me.upgrade() else { return };
+            let send = me.asking.take() == Some(true);
+            // (Another edit was begun, or this one was given up.)
+            if !matches!(&*me.mode.borrow(), Mode::Edit(TimelineEventItemId::EventId(now), None) if *now == id) {
+                return;
+            }
+            let Some(caption) = caption else {
+                if send {
+                    w.toast(t("Not sent"));
+                }
+                return;
+            };
+            me.mode.replace(Mode::Edit(TimelineEventItemId::EventId(id), Some(caption)));
+            if caption {
+                me.mode_title.set_label(t("Edit caption"));
+            }
+            if send {
+                me.send();
+            }
+        });
+    }
+
+    /// What the server refused is taken out of the chat's queue, and an edit comes back to the box once that is free. Only on
+    /// the page in sight: the queue is the chat's, and its page and that of a thread both hear of it.
+    pub fn take_back(self: &Rc<Self>) {
+        let Some(ctx) = self.ctx().filter(|_| self.ready.get() && self.root.is_mapped()) else { return };
+        let (room, w, me, free) = (ctx.room.clone(), ctx.win.clone(), Rc::downgrade(self), self.free());
+        drop(ctx);
+        rt::spawn_local(async move {
+            let (some, edit) = rt::run(edits::take_refused(room, free)).await;
+            if some {
+                w.toast(t("Not sent"));
+            }
+            if let (Some(e), Some(me)) = (edit, me.upgrade().filter(|me| me.free())) {
+                me.edit_again(TimelineEventItemId::EventId(e.id), Some(e.caption), &e.words);
             }
         });
     }
@@ -395,10 +483,8 @@ impl Composer {
         let me = self.clone();
         rt::spawn_local(async move {
             let draft = rt::run(async move { room.load_composer_draft(thread.as_deref()).await.ok().flatten() }).await;
-            let Some(d) = draft else { return };
-            if !me.current_text().is_empty() {
-                return;
-            }
+            me.ready.set(true);
+            let Some(d) = draft.filter(|_| me.current_text().is_empty()) else { return me.take_back() };
             me.text.buffer().set_text(&d.plain_text);
             match d.draft_type {
                 ComposerDraftType::Reply { event_id } => {
@@ -406,12 +492,14 @@ impl Composer {
                     me.show_mode(t("Reply"), "", "mail-reply-sender-symbolic");
                 }
                 ComposerDraftType::Edit { event_id } => {
-                    me.mode.replace(Mode::Edit(TimelineEventItemId::EventId(event_id), false));
+                    me.mode.replace(Mode::Edit(TimelineEventItemId::EventId(event_id), None));
                     me.show_mode(t("Editing"), "", "document-edit-symbolic");
+                    me.look_up(false);
                 }
                 ComposerDraftType::NewMessage => {}
             }
             me.update_send_icon();
+            me.take_back();
         });
     }
 

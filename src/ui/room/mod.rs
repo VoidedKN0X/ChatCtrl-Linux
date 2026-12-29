@@ -6,6 +6,7 @@ pub mod actions;
 pub mod attach;
 pub mod composer;
 pub mod details;
+pub mod edits;
 pub mod gallery;
 pub mod message;
 pub mod poll;
@@ -925,6 +926,36 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     let composer = composer::Composer::new(&ctx);
     ctx.composer.replace(Some(composer.clone()));
     ctx.update_bottom();
+    {
+        // An edit the server refuses comes back to the box; a refused reaction or deletion doesn't hold up the chat.
+        let (me, room) = (Rc::downgrade(&composer), room.clone());
+        let g = rt::forward(
+            move || {
+                use matrix_sdk::send_queue::RoomSendQueueUpdate::SendError;
+                let news = futures_util::stream::once(async move { room.send_queue().subscribe().await.ok().map(|(_, rx)| rx) });
+                let refused = futures_util::StreamExt::flat_map(news, |rx| {
+                    futures_util::stream::unfold(rx, |rx| async move {
+                        use tokio::sync::broadcast::error::RecvError;
+                        let mut rx = rx?;
+                        loop {
+                            match rx.recv().await {
+                                Ok(SendError { is_recoverable: false, .. }) | Err(RecvError::Lagged(_)) => return Some(((), Some(rx))),
+                                Ok(_) => {}
+                                Err(RecvError::Closed) => return None,
+                            }
+                        }
+                    })
+                });
+                Box::pin(refused)
+            },
+            move |()| {
+                if let Some(me) = me.upgrade() {
+                    me.take_back();
+                }
+            },
+        );
+        ctx.extra.borrow_mut().push(g);
+    }
     if focus.thread.is_none() {
         // Files handed over by another app for this chat.
         let ctx = ctx.clone();
