@@ -16,7 +16,7 @@ What you send comes into sight, also when you had scrolled up, and also replies,
 
 **Better:** when you turn the phone while typing, or the keyboard opens, the field you type in stays in sight and you go on typing in it, also in questions such as "Send location". In a long room topic the question follows the line you write. The menu for photos, files and stickers scrolls when it is higher than the window.
 
-Checked on a Fairphone 6 with a stand-in server and a test build of the same code: update from 1.0.27 with a PIN, a wrong PIN refused, sending, receiving, replying with a swipe, a reply that stays while you may not write for a moment, large text. The rest was checked on a PC with the phone's system. Not tried: turning the phone itself, scrolling with a real finger, voice messages and a real server with this version.
+Checked on a Fairphone 6 with a stand-in server and a test build of the same code: update from 1.0.27 with a PIN, a wrong PIN refused, sending, receiving, replying with a swipe (with a mouse pointer; by finger the page went back instead, repaired in 1.0.29), a reply that stays while you may not write for a moment, large text. The rest was checked on a PC with the phone's system. Not tried: turning the phone itself, scrolling with a real finger, voice messages and a real server with this version.
 
 ## v1.0.27 (2026-12-28)
 

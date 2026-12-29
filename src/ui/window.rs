@@ -60,6 +60,7 @@ impl Window {
             .build();
         crate::ui::calm::dialogs(&win);
         crate::ui::inview::pages(&win);
+        crate::ui::touchtext::install(&win);
         crate::ui::cover::install(&win, &toasts);
         crate::ui::widgets::watch_press(&win);
         // No text field takes the focus by itself (that pops up the phone's keyboard when a page

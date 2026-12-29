@@ -23,7 +23,7 @@ use super::{actions, poll, voice, Ctx, Item};
 use crate::i18n::{f, plural, t};
 use crate::matrix::describe;
 use crate::rt;
-use crate::ui::{avatar, markup, media, util, widgets::*};
+use crate::ui::{aside, avatar, markup, media, util, widgets::*};
 
 pub fn sender_name(ctx: &Ctx, ev: &EventTimelineItem) -> String {
     match ev.sender_profile() {
@@ -136,6 +136,7 @@ pub fn text_label(ctx: &Rc<Ctx>, markup_text: &str, big: bool) -> gtk::Label {
         open_link(&ctx, uri, &m);
         glib::Propagation::Stop
     });
+    crate::ui::label_links::free(&l);
     l
 }
 
@@ -155,6 +156,68 @@ pub fn open_link(ctx: &Rc<Ctx>, uri: &str, markup_text: &str) {
     }
     crate::data::away::expect_return();
     open_uri(ctx.win.widget(), uri);
+}
+
+/// How far a message is pulled to the right to reply, in px, as on Android (there the finger goes 8 px before it moves).
+const REPLY: f64 = 64.0;
+
+/// How far a message moves for a drag of [dx], [dy]: with the finger up to REPLY, then four times as heavy, up to ASIDE.
+fn pulled(dx: f64, dy: f64) -> f64 {
+    let far = dx - 8.0;
+    if far <= 0.0 || dy.abs() > 40.0 {
+        return 0.0;
+    }
+    (far.min(REPLY) + (far - REPLY).max(0.0) / 4.0).min(f64::from(crate::theme::ASIDE))
+}
+
+/// Where the finger or the pointer of [g] is in the window.
+fn in_window(g: &gtk::GestureDrag) -> Option<(f64, f64)> {
+    let (w, (x, y)) = (g.widget()?, g.point(g.current_sequence().as_ref())?);
+    let p = w.compute_point(&w.root()?, &gtk::graphene::Point::new(x as f32, y as f32))?;
+    Some((f64::from(p.x()), f64::from(p.y())))
+}
+
+/// Moves a message [px] to the right while it is swiped (style classes from theme.rs). A margin would lay it out again: its
+/// text can then need one line more, the list jumps, and the gesture takes that for a move up or down.
+fn shift(row: &impl IsA<gtk::Widget>, px: i32) {
+    let new = (px > 0).then(|| format!("aside-{}", px.min(crate::theme::ASIDE)));
+    for c in row.css_classes().iter().filter(|c| c.starts_with("aside-") && Some(c.as_str()) != new.as_deref()) {
+        row.remove_css_class(c);
+    }
+    if let Some(c) = new {
+        row.add_css_class(&c);
+    }
+}
+
+/// The reply symbol, for the whole chat: empty and without taps, over the list. Moving the message lays nothing out.
+pub fn mark() -> gtk::Fixed {
+    let symbol = gtk::Image::builder().icon_name("mail-reply-sender-symbolic").css_classes(["reply-mark"]).accessible_role(gtk::AccessibleRole::Presentation).build();
+    let over = gtk::Fixed::builder().can_target(false).overflow(gtk::Overflow::Hidden).visible(false).accessible_role(gtk::AccessibleRole::Presentation).build();
+    over.put(&symbol, 0.0, 0.0);
+    over
+}
+
+/// Shows the symbol beside [row], or beside the middle of what can be seen of it.
+fn mark_at(over: &gtk::Fixed, row: &gtk::Box) {
+    let (Some(area), Some(symbol)) = (over.parent(), over.first_child()) else { return };
+    let Some(b) = row.compute_bounds(&area) else { return };
+    let (top, end) = (b.y().max(0.0), (b.y() + b.height()).min(area.height() as f32));
+    over.move_(&symbol, 0.0, f64::from((top + end) / 2.0) - 17.0);
+}
+
+/// Moves the message, and the symbol beside it.
+fn pull(over: &gtk::Fixed, row: Option<&gtk::Box>, far: f64) {
+    if let Some(row) = row {
+        shift(row, far as i32);
+    }
+    over.set_visible(far >= 1.0);
+    let Some(symbol) = over.first_child() else { return };
+    shift(&symbol, far as i32);
+    if far >= REPLY {
+        symbol.add_css_class("far");
+    } else {
+        symbol.remove_css_class("far");
+    }
 }
 
 fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -> gtk::Widget {
@@ -185,7 +248,8 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
         avatar::set(&av, &ctx.session.client, sender_avatar(ev));
         let id = ev.sender().to_owned();
         let c2 = ctx.clone();
-        let b = gtk::Button::builder().child(&av).css_classes(["flat", "circular", "avatar-button"]).valign(av.valign()).build();
+        // (A tap doesn't move the focus here, nor to a reaction: in a message higher than the page the list would jump.)
+        let b = gtk::Button::builder().child(&av).css_classes(["flat", "circular", "avatar-button"]).valign(av.valign()).focus_on_click(false).build();
         b.connect_clicked(move |_| crate::ui::room::details::open_user(&c2, &id));
         b.upcast::<gtk::Widget>()
     };
@@ -351,7 +415,7 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
         let chips = adw::WrapBox::builder().child_spacing(4).line_spacing(4).halign(if own { gtk::Align::End } else { gtk::Align::Start }).build();
         for (key, senders) in reactions.iter() {
             let mine = ctx.me().is_some_and(|me| senders.contains_key(&me));
-            let chip = gtk::Button::builder().label(format!("{key} {}", senders.len())).css_classes(["reaction"]).build();
+            let chip = gtk::Button::builder().label(format!("{key} {}", senders.len())).css_classes(["reaction"]).focus_on_click(false).build();
             if mine {
                 chip.add_css_class("mine");
             }
@@ -440,19 +504,51 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
         let drag = gtk::GestureDrag::new();
         drag.set_propagation_phase(gtk::PropagationPhase::Bubble);
         let (c2, item) = (ctx.clone(), ev.clone());
+        // Measured in the window: the message moves along, and in its own coordinates that would come off the distance.
+        let from = Rc::new(std::cell::Cell::new(None));
+        let gone = {
+            let from = from.clone();
+            move |g: &gtk::GestureDrag| {
+                let ((x0, y0), (x, y)) = (from.get()?, in_window(g)?);
+                Some((x - x0, y - y0))
+            }
+        };
+        let f = from.clone();
+        drag.connect_drag_begin(move |g, _, _| f.set(in_window(g).filter(|_| !aside::from_edge(g))));
         // Weak: the row holds this gesture (a strong one here kept the row, and with it the chat, alive).
         let row = outer.downgrade();
-        drag.connect_drag_update(move |_, dx, dy| {
-            if let Some(row) = row.upgrade().filter(|_| dx > 0.0 && dy.abs() < 30.0) {
-                row.set_margin_start((dx.min(80.0) / 2.0) as i32);
+        let g2 = gone.clone();
+        // Whether it is a drag to the right, and whether the phone has buzzed for it.
+        let (ours, buzzed) = (Rc::new(std::cell::Cell::new(false)), std::cell::Cell::new(false));
+        let (o2, over) = (ours.clone(), ctx.mark.clone());
+        drag.connect_drag_update(move |g, _, _| {
+            let (Some((dx, dy)), Some(row)) = (g2(g), row.upgrade()) else { return };
+            if !o2.get() {
+                if !aside::right(g, dx, dy) {
+                    return;
+                }
+                o2.set(true);
+                buzzed.set(false);
+            }
+            // (Each time: a new message can move the list meanwhile.)
+            mark_at(&over, &row);
+            let far = pulled(dx, dy);
+            pull(&over, Some(&row), far);
+            // Far enough: letting go now replies.
+            if far >= REPLY && !buzzed.replace(true) {
+                crate::ui::util::haptic(crate::haptic::FIRM);
             }
         });
+        // (A drag that was taken away, by a second finger or by the list, ends too: that is no reply.)
+        let f = from.clone();
+        drag.connect_cancel(move |_, _| f.set(None));
         let row = outer.downgrade();
-        drag.connect_drag_end(move |_, dx, dy| {
-            if let Some(row) = row.upgrade() {
-                row.set_margin_start(0);
+        drag.connect_drag_end(move |g, _, _| {
+            if !ours.take() {
+                return;
             }
-            if dx > 80.0 && dy.abs() < 40.0 {
+            pull(&c2.mark, row.upgrade().as_ref(), 0.0);
+            if gone(g).is_some_and(|(dx, dy)| pulled(dx, dy) >= REPLY) {
                 if let Some(c) = c2.composer.borrow().as_ref() {
                     c.reply_to(&item, &sender_name(&c2, &item));
                 }
@@ -773,4 +869,18 @@ fn link_preview(ctx: &Rc<Ctx>, into: &gtk::Box, url: String) {
         PREVIEWS.with(|c| c.borrow_mut().insert(url, p.clone()));
         fill(&p);
     });
+}
+
+#[cfg(test)]
+mod swipe {
+    use super::*;
+
+    #[test]
+    fn as_far_as_on_android() {
+        assert_eq!([pulled(-50.0, 0.0), pulled(8.0, 0.0), pulled(40.0, 0.0)], [0.0, 0.0, 32.0]);
+        assert!(pulled(71.0, 0.0) < REPLY && pulled(72.0, 0.0) >= REPLY);
+        // Heavier from there, and at most half as far again.
+        assert_eq!([pulled(112.0, 0.0), pulled(200.0, 0.0), pulled(900.0, 0.0)], [74.0, 96.0, 96.0]);
+        assert_eq!(pulled(100.0, 41.0), 0.0);
+    }
 }

@@ -14,11 +14,15 @@ pub mod hand;
 pub mod fit;
 pub mod home;
 pub mod link_device;
+pub mod aside;
+pub mod label_links;
 pub mod links;
 pub mod location;
 pub mod cover;
 pub mod covered;
 pub mod lock;
+#[cfg(feature = "maps")]
+pub mod mapdrag;
 pub mod markup;
 pub mod media;
 pub mod menus;
@@ -48,3 +52,4 @@ pub mod frametest;
 pub mod release;
 #[cfg(feature = "testhooks")]
 pub mod soak;
+pub mod touchtext;

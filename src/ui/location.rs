@@ -170,6 +170,7 @@ fn map_with_pin(lat: f64, lon: f64, zoom: f64) -> (shumate::SimpleMap, shumate::
     }
     if let Some(m) = map.map() {
         m.center_on(lat, lon);
+        crate::ui::mapdrag::keep(&m);
     }
     (map, marker)
 }
@@ -189,8 +190,12 @@ pub fn pick(ctx: &Rc<Ctx>) {
         {
             let (map2, marker2, picked2, coords2) = (map.clone(), marker.clone(), picked.clone(), coords.clone());
             let click = gtk::GestureClick::new();
+            let from = Rc::new(std::cell::Cell::new((0.0, 0.0)));
+            let f = from.clone();
+            click.connect_pressed(move |_, _, x, y| f.set((x, y)));
             click.connect_released(move |_, n, x, y| {
-                if n != 1 {
+                // (Letting go after moving the map is no tap: the pin stays.)
+                if n != 1 || (x - from.get().0).abs() > 8.0 || (y - from.get().1).abs() > 8.0 {
                     return;
                 }
                 if let Some(vp) = map2.viewport() {

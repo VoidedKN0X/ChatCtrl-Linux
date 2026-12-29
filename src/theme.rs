@@ -258,11 +258,21 @@ fn css(dark: bool, black: bool) -> (String, Palette) {
     (css, Palette { dark, accent, ring_track })
 }
 
+/// How far a swiped message moves to the right at most, in px.
+pub const ASIDE: i32 = 96;
+
 fn load_palette() {
     let Some(display) = gtk::gdk::Display::default() else { return };
     let dark = adw::StyleManager::default().is_dark();
     let black = CHOICE.with(|c| c.borrow().as_str() == "black");
-    let (text, pal) = css(dark, black);
+    let (mut text, pal) = css(dark, black);
+    // A message that is being swiped (room/message.rs).
+    text.extend((1..=ASIDE).map(|n| format!(".aside-{n} {{ transform: translateX({n}px); }}\n")));
+    // The reply symbol comes in with it from the left edge, clearer and larger until it is far enough.
+    text.extend((1..=ASIDE).map(|n| {
+        let part = f64::from(n.min(64)) / 64.0;
+        format!(".reply-mark.aside-{n} {{ opacity: {part:.2}; transform: translateX({}px) scale({:.2}); }}\n", n.min(58) - 42, 0.5 + part / 2.0)
+    }));
     CURRENT.with(|c| c.set(Some(pal)));
     let provider = gtk::CssProvider::new();
     provider.load_from_string(&text);

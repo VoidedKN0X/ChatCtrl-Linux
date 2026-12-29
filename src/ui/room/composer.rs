@@ -59,7 +59,7 @@ impl Composer {
         mode_bar.set_visible(false);
         let mode_col = vbox(0);
         mode_col.set_hexpand(true);
-        let mode_title = gtk::Label::builder().xalign(0.0).css_classes(["caption", "accent", "heading"]).build();
+        let mode_title = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "accent", "heading"]).build();
         let mode_text = gtk::Label::builder().xalign(0.0).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["caption", "dim-label"]).build();
         mode_col.append(&mode_title);
         mode_col.append(&mode_text);

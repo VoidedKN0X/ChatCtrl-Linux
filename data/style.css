@@ -306,3 +306,6 @@ picture.no-picture { background: alpha(var(--window-fg-color), 0.08) -gtk-iconth
 /* (A film has its play sign there.) */
 .film picture.no-picture { background: alpha(var(--window-fg-color), 0.08); }
 .cant-show { color: #FFFFFF; background: rgba(0,0,0,0.7); border-radius: 18px; padding: 14px 18px; }
+/* The reply symbol beside a message that is being swiped (theme.rs moves it). */
+.reply-mark { min-width: 34px; min-height: 34px; border-radius: 12px; -gtk-icon-size: 18px; background: var(--ctrl-raised); color: alpha(var(--window-fg-color), 0.75); }
+.reply-mark.far { background: var(--accent-bg-color); color: var(--accent-fg-color); }

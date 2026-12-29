@@ -89,6 +89,8 @@ pub struct Ctx {
     pub composer: RefCell<Option<Rc<composer::Composer>>>,
     pub bottom: gtk::Box,
     pub banners: gtk::Box,
+    /// The reply symbol beside a message that is being swiped: one for the chat, over the list.
+    pub mark: gtk::Fixed,
     /// Showing an older stretch around a message (not the live end).
     pub focused: Cell<bool>,
     pub highlight: RefCell<Option<String>>,
@@ -650,6 +652,7 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         store: store.clone(),
         list: list.clone(),
         stack: stack.clone(),
+        mark: message::mark(),
         composer: RefCell::new(None),
         bottom: vbox(0),
         banners: vbox(0),
@@ -810,6 +813,7 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     overlay.set_child(Some(&stack));
     to_bottom.set_margin_end(14);
     to_bottom.set_margin_bottom(14);
+    overlay.add_overlay(&ctx.mark);
     overlay.add_overlay(&to_bottom);
     // The composer floats over the timeline, which scrolls on under it, blurred (glassIsland: 20 dp,
     // the surface at 92%). The timeline keeps room at its end for it, so the last message clears it.
