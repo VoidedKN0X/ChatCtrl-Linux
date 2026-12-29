@@ -101,10 +101,22 @@ pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
             }
         });
         let since = history::since(&client).await;
+        // One after the other, in the order they came, and beside the sync: it waits for the handler below, so
+        // with many new messages at once the chats stood still until the server was asked about each of them.
+        let (jobs, todo) = async_channel::unbounded::<std::pin::Pin<Box<dyn Future<Output = ()> + Send>>>();
+        rt::rt().spawn(async move {
+            while let Ok(job) = todo.recv().await {
+                job.await;
+            }
+        });
         client
             .register_notification_handler(move |n, room, client| {
-                let (nc, tx) = (nc.clone(), tx.clone());
-                async move {
+                let (nc, tx, jobs) = (nc.clone(), tx.clone(), jobs.clone());
+                let job = async move {
+                    // Signed out meanwhile, or signed in again.
+                    if !NC.lock().unwrap().as_ref().is_some_and(|now| Arc::ptr_eq(now, &nc)) {
+                        return;
+                    }
                     #[derive(serde::Deserialize)]
                     struct Unsigned {
                         age: Option<i64>,
@@ -128,6 +140,15 @@ pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
                         tracing::debug!("no notification: it was shown before");
                         return;
                     }
+                    // (The queue may be behind the chats: read there meanwhile.)
+                    let thread = in_thread(&n.event);
+                    if let Some(id) = &event_id
+                        && history::read(&room, id, thread).await
+                    {
+                        tracing::debug!("no notification: read before");
+                        return;
+                    }
+                    let asked = event_id.clone();
                     let note = match event_id {
                         Some(id) => match nc.get_notification(room.room_id(), &id).await {
                             Ok(NotificationStatus::Event(item)) => {
@@ -161,8 +182,17 @@ pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
                         }),
                     };
                     if let Some(note) = note {
+                        if let Some(id) = &asked
+                            && history::read(&room, id, thread).await
+                        {
+                            tracing::debug!("no notification: read meanwhile");
+                            return;
+                        }
                         let _ = tx.send(note).await;
                     }
+                };
+                async move {
+                    let _ = jobs.send(Box::pin(job)).await;
                 }
             })
             .await;
@@ -173,6 +203,13 @@ pub fn start(session: Arc<Session>, on_note: impl Fn(Note) + 'static) {
             on_note(n);
         }
     });
+}
+
+/// Whether a new event belongs to a thread (that is readable in an encrypted room too).
+fn in_thread(ev: &RawAnySyncOrStrippedTimelineEvent) -> bool {
+    let RawAnySyncOrStrippedTimelineEvent::Sync(raw) = ev else { return false };
+    let content = raw.get_field::<serde_json::Value>("content").ok().flatten();
+    content.is_some_and(|c| c["m.relates_to"]["rel_type"] == "m.thread")
 }
 
 fn note_from(room_id: OwnedRoomId, event_id: Option<OwnedEventId>, item: &matrix_sdk_ui::notification_client::NotificationItem) -> Option<Note> {

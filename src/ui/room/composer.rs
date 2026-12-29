@@ -327,7 +327,11 @@ impl Composer {
         let (md, ids) = self.with_mentions(body.trim());
         let mode = self.mode.borrow().clone();
         self.clear_mode(true);
-        ctx.sending_on();
+        if matches!(mode, Mode::Edit(..)) {
+            ctx.sending_on();
+        } else {
+            ctx.sending_new();
+        }
         self.text.buffer().set_text("");
         self.mentions.borrow_mut().clear();
         self.typing(false);
@@ -475,7 +479,7 @@ impl Composer {
 
     fn attach_menu(self: &Rc<Self>) -> gtk::Popover {
         let col = vbox(2);
-        let pop = gtk::Popover::builder().child(&col).build();
+        let pop = gtk::Popover::new();
         let item = |label: &str, icon: &str, on: Box<dyn Fn()>| {
             let row = hbox(12);
             row.append(&gtk::Image::from_icon_name(icon));
@@ -514,6 +518,7 @@ impl Composer {
                 }
             }));
         }
+        crate::ui::menus::fill(&pop, &col);
         pop
     }
 

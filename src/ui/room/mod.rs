@@ -13,6 +13,9 @@ pub mod search;
 pub mod stickers;
 pub mod voice;
 
+// (The shared cover.rs looks for it in `room`, which is the chat here: low_window.rs is the shared room.rs.)
+pub use super::low_window::whole;
+
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -65,6 +68,9 @@ pub struct Member {
     pub avatar: Option<OwnedMxcUri>,
 }
 
+/// How long after the reader's last movement the list keeps still (a flick runs on without the finger).
+const READER: std::time::Duration = std::time::Duration::from_millis(400);
+
 pub struct Ctx {
     pub win: Window,
     pub session: Arc<Session>,
@@ -91,6 +97,12 @@ pub struct Ctx {
     paginating: Cell<bool>,
     at_start: Cell<bool>,
     stick: Cell<bool>,
+    /// Rows came, went or were replaced, and the list hasn't been laid out since: it may move by itself.
+    rows_moved: Cell<u32>,
+    /// The reader's own scrolling, a moment ago: it goes before anything the list does by itself.
+    reader: Cell<Option<std::time::Instant>>,
+    /// The list was left where it was meanwhile, and goes to the end afterwards if it still should.
+    held: Cell<bool>,
     typing: RefCell<Vec<OwnedUserId>>,
     voice_call: RefCell<Option<gtk::Button>>,
     /// Replies whose quoted message was asked for.
@@ -118,6 +130,12 @@ impl Ctx {
     /// Before something new is sent: the sending in this chat may have stopped after a failure.
     pub fn sending_on(&self) {
         self.room.send_queue().set_enabled(true);
+    }
+
+    /// Before a new message of your own is sent: the list goes to it, wherever you were reading.
+    pub fn sending_new(self: &Rc<Self>) {
+        self.sending_on();
+        self.jump_to_latest();
     }
 
     pub fn me(&self) -> Option<OwnedUserId> {
@@ -195,12 +213,43 @@ impl Ctx {
 
     /// Back to the live end after looking at older messages.
     pub fn jump_to_latest(self: &Rc<Self>) {
+        if self.highlight.take().is_some() {
+            self.rebind_all();
+        }
+        self.stick.set(true);
+        self.reader.set(None);
         if self.focused.get() {
             self.load(Focus::default());
         } else if self.store.n_items() > 0 {
-            self.stick.set(true);
             self.to_end();
         }
+    }
+
+    /// Whether the reader is scrolling: then the list isn't moved under the finger.
+    fn reader_moves(&self) -> bool {
+        let moves = self.reader.get().is_some_and(|t| t.elapsed() < READER);
+        if moves {
+            self.held.set(true);
+        }
+        moves
+    }
+
+    fn reader_moved(self: &Rc<Self>) {
+        if self.reader.replace(Some(std::time::Instant::now())).is_some() {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_local(READER / 4, move || {
+            let Some(ctx) = weak.upgrade() else { return glib::ControlFlow::Break };
+            if ctx.reader.get().is_some_and(|t| t.elapsed() < READER) {
+                return glib::ControlFlow::Continue;
+            }
+            ctx.reader.set(None);
+            if ctx.held.replace(false) && ctx.stick.get() && ctx.highlight.borrow().is_none() {
+                ctx.to_end();
+            }
+            glib::ControlFlow::Break
+        });
     }
 
     /// Shows the last message whole. `scroll_to` alone lets it end under the input field: it doesn't
@@ -214,7 +263,7 @@ impl Ctx {
         self.list.scroll_to(last - 1, gtk::ListScrollFlags::NONE, None);
         let (weak, frames) = (Rc::downgrade(self), Cell::new(0));
         self.list.add_tick_callback(move |list, _| {
-            if !weak.upgrade().is_some_and(|c| c.stick.get() && c.highlight.borrow().is_none()) {
+            if !weak.upgrade().is_some_and(|c| c.stick.get() && c.highlight.borrow().is_none() && !c.reader_moves()) {
                 return glib::ControlFlow::Break;
             }
             if let Some(a) = list.vadjustment() {
@@ -438,6 +487,11 @@ impl Ctx {
 
     /// The bottom of the screen: the composer, or why you can't post, or the invite.
     pub fn update_bottom(self: &Rc<Self>) {
+        // The composer comes back when you may write again, so it isn't let go of like the rest.
+        crate::ui::widgets::let_go(&self.bottom);
+        if let Some(c) = self.composer.borrow().as_ref().filter(|c| c.root.parent().as_ref() == Some(self.bottom.upcast_ref())) {
+            self.bottom.remove(&c.root);
+        }
         clear(&self.bottom);
         match self.room.state() {
             RoomState::Invited => {
@@ -607,19 +661,25 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         paginating: Cell::new(false),
         at_start: Cell::new(false),
         stick: Cell::new(true),
+        rows_moved: Cell::new(0),
+        reader: Cell::new(None),
+        held: Cell::new(false),
         typing: RefCell::new(Vec::new()),
         voice_call: Default::default(),
         asked: Default::default(),
         page: RefCell::new(None),
     });
 
+    factory.connect_setup(|_, li| li.downcast_ref::<gtk::ListItem>().unwrap().set_selectable(false));
     {
         let ctx = ctx.clone();
         factory.connect_bind(move |_, li| {
             let li = li.downcast_ref::<gtk::ListItem>().unwrap();
             let Some(obj) = li.item().and_downcast::<glib::BoxedAnyObject>() else { return };
             let item = obj.borrow::<Item>().clone();
-            li.set_child(Some(&message::build(&ctx, &item, li.position())));
+            let child = message::build(&ctx, &item, li.position());
+            crate::ui::widgets::press_keeps_place(&child);
+            li.set_child(Some(&child));
         });
     }
     factory.connect_unbind(|_, li| {
@@ -638,8 +698,9 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         let last_upper = Rc::new(Cell::new(0.0f64));
         scrolled.vadjustment().connect_value_changed(move |adj| {
             let at_bottom = adj.value() + adj.page_size() >= adj.upper() - 60.0;
-            // Only the reader scrolling decides whether to stay at the bottom, not new content.
-            if (adj.upper() - last_upper.get()).abs() < 1.0 {
+            // Only the reader scrolling decides whether to stay at the bottom, not new content. (A row that is
+            // replaced, as your own message is once the server has it, moves the list by its height too.)
+            if ctx.reader_moves() || ctx.rows_moved.get() == 0 && (adj.upper() - last_upper.get()).abs() < 1.0 {
                 ctx.stick.set(at_bottom && !ctx.focused.get());
             } else if ctx.stick.get() {
                 let a = adj.clone();
@@ -656,9 +717,53 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         });
     }
     {
+        // A tap beside the input field takes the focus from it, so the keyboard goes: now by the tap, not the press.
+        // (Only a tap: a swipe that began a reply has just put the cursor into the field.)
+        let tap = gtk::GestureClick::new();
+        let from = Rc::new(Cell::new((0.0, 0.0)));
+        let f = from.clone();
+        tap.connect_pressed(move |_, _, x, y| f.set((x, y)));
+        tap.connect_released(move |g, _, x, y| {
+            let Some(list) = g.widget() else { return };
+            if (x - from.get().0).abs() > 8.0 || (y - from.get().1).abs() > 8.0 {
+                return;
+            }
+            let mut at = list.pick(x, y, gtk::PickFlags::DEFAULT);
+            while let Some(w) = at {
+                at = w.parent();
+                if at.as_ref() == Some(&list) {
+                    w.grab_focus();
+                }
+            }
+        });
+        list.add_controller(tap);
+    }
+    {
+        // The wheel, a touchpad, a finger, the scrollbar. (Not a swipe aside, which replies.)
+        let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL);
+        wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(&ctx);
+        wheel.connect_scroll(move |_, _, _| {
+            if let Some(ctx) = weak.upgrade() {
+                ctx.reader_moved();
+            }
+            glib::Propagation::Proceed
+        });
+        scrolled.add_controller(wheel);
+        let finger = gtk::GestureDrag::new();
+        finger.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let weak = Rc::downgrade(&ctx);
+        finger.connect_drag_update(move |_, x, y| {
+            if let Some(ctx) = weak.upgrade().filter(|_| y.abs() > 8.0 && y.abs() > x.abs()) {
+                ctx.reader_moved();
+            }
+        });
+        scrolled.add_controller(finger);
+    }
+    {
         let ctx2 = ctx.clone();
         let keep = move |a: &gtk::Adjustment| {
-            if ctx2.stick.get() && ctx2.highlight.borrow().is_none() {
+            if ctx2.stick.get() && ctx2.highlight.borrow().is_none() && !ctx2.reader_moves() {
                 let a = a.clone();
                 glib::idle_add_local_once(move || a.set_value(a.upper() - a.page_size()));
             }
@@ -676,10 +781,22 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         let weak = Rc::downgrade(&ctx);
         store.connect_items_changed(move |s, _, _, added| {
             let Some(ctx) = weak.upgrade() else { return };
+            // Until the frame after the next layout.
+            ctx.rows_moved.set(ctx.rows_moved.get() + 1);
+            let (w, laid_out) = (weak.clone(), Cell::new(false));
+            ctx.list.add_tick_callback(move |_, _| {
+                if !laid_out.replace(true) {
+                    return glib::ControlFlow::Continue;
+                }
+                if let Some(ctx) = w.upgrade() {
+                    ctx.rows_moved.set(ctx.rows_moved.get().saturating_sub(1));
+                }
+                glib::ControlFlow::Break
+            });
             if ctx.stick.get() && s.n_items() > 0 && ctx.highlight.borrow().is_none() {
                 let weak = weak.clone();
                 glib::idle_add_local_once(move || {
-                    if let Some(ctx) = weak.upgrade() {
+                    if let Some(ctx) = weak.upgrade().filter(|c| !c.reader_moves()) {
                         ctx.to_end();
                     }
                 });

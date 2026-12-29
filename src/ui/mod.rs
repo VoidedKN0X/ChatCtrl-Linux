@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 pub mod unreadable;
+pub mod calm;
+pub mod inview;
+// (room.rs of the other apps: here that name was taken.)
+pub mod low_window;
 pub mod avatar;
 #[cfg(feature = "calls")]
 pub mod call;
@@ -17,6 +21,7 @@ pub mod covered;
 pub mod lock;
 pub mod markup;
 pub mod media;
+pub mod menus;
 pub mod new_chat;
 pub mod onboarding;
 pub mod picker;

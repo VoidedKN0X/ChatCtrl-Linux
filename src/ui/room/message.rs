@@ -415,6 +415,9 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
         press.connect_pressed(move |g, _, _| {
             crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
             g.set_state(gtk::EventSequenceState::Claimed);
+            if let Some(row) = g.widget().and_then(|w| w.parent()) {
+                row.grab_focus();
+            }
             o();
         });
     }

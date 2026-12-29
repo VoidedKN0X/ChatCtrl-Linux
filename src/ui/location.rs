@@ -251,6 +251,7 @@ fn confirm_send(ctx: &Rc<Ctx>, lat: f64, lon: f64, page: Option<adw::NavigationP
         let geo = format!("geo:{lat:.6},{lon:.6}");
         let body = if text.is_empty() { format!("{} {geo}", t("Location")) } else { format!("{text} {geo}") };
         let reply = c.composer.borrow().as_ref().and_then(|x| x.take_reply());
+        c.sending_new();
         let c2 = c.clone();
         crate::rt::spawn_local(async move {
             let res = crate::rt::run(async move {

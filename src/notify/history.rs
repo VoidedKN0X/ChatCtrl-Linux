@@ -3,8 +3,9 @@
 //! event that notified before, when the server sends the rooms again from the start. Kept in the account's own
 //! encrypted database, so it goes with the account.
 
-use matrix_sdk::Client;
-use matrix_sdk::ruma::RoomId;
+use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
+use matrix_sdk::ruma::{EventId, RoomId};
+use matrix_sdk::{Client, Room};
 
 const SIGNED_IN: &[u8] = b"chatctrl.signed_in";
 /// Invites come without a time: those of the first minute after a sign-in were there before.
@@ -57,6 +58,36 @@ pub async fn remember(client: &Client, room: &RoomId, id: &str) {
     if let Err(e) = client.state_store().set_custom_value(&key(room), serde_json::to_vec(&l).unwrap_or_default()).await {
         tracing::warn!("a notification isn't remembered: {e}");
     }
+}
+
+/// Whether you've read [id] by now, here or on another device: your own receipt is at it or at a later event. By the
+/// order the room's events have on this phone; when that doesn't say, it isn't read. Asks the server nothing.
+pub async fn read(room: &Room, id: &EventId, in_thread: bool) -> bool {
+    let me = room.own_user_id();
+    // (What you read of the chat itself says nothing about its threads.)
+    let threads: &[ReceiptThread] = if in_thread { &[ReceiptThread::Unthreaded] } else { &[ReceiptThread::Main, ReceiptThread::Unthreaded] };
+    let mut mine = Vec::new();
+    for thread in threads {
+        for kind in [ReceiptType::Read, ReceiptType::ReadPrivate] {
+            if let Ok(Some((at, _))) = room.load_user_receipt(kind, thread, me).await {
+                mine.push(at);
+            }
+        }
+    }
+    if mine.is_empty() {
+        return false;
+    }
+    let client = room.client();
+    let Some(cache) = client.event_cache() else { return false };
+    let Ok((events, _held)) = cache.room(room.room_id()).await else { return false };
+    // From the newest back: the receipt comes before the event, or is at it.
+    let mut passed = false;
+    let found = events.rfind_map_event_in_memory_by(|e| {
+        let this = e.event_id()?;
+        passed |= mine.iter().any(|m| *m == this);
+        (this == id).then_some(passed)
+    });
+    found.await.ok().flatten().unwrap_or(false)
 }
 
 fn add(mut l: Vec<String>, id: &str) -> Vec<String> {

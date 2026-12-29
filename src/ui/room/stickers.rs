@@ -116,7 +116,7 @@ pub fn send(ctx: &Rc<Ctx>, s: &Sticker) {
         content.relates_to = Some(Relation::Reply(Reply::with_event_id(r)));
     }
     let Some(tl) = ctx.timeline() else { return };
-    ctx.sending_on();
+    ctx.sending_new();
     let c = ctx.clone();
     rt::spawn_local(async move {
         if let Err(e) = rt::run(async move { tl.send(AnyMessageLikeEventContent::Sticker(content)).await }).await {

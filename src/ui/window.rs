@@ -56,12 +56,14 @@ impl Window {
             .default_height(800)
             .width_request(360)
             // (Sideways with the keyboard open there is no more: else the message field lay below the edge.)
-            .height_request(140)
+            .height_request(120)
             .build();
+        crate::ui::calm::dialogs(&win);
+        crate::ui::inview::pages(&win);
         crate::ui::cover::install(&win, &toasts);
         crate::ui::widgets::watch_press(&win);
         // No text field takes the focus by itself (that pops up the phone's keyboard when a page
-        // or tab opens): only after you touch the window or use its keys.
+        // or tab opens): only after you touch the window or use its keys. (In a question it may.)
         {
             let touched = std::rc::Rc::new(std::cell::Cell::new(false));
             let click = gtk::GestureClick::new();
@@ -78,7 +80,7 @@ impl Window {
             });
             win.add_controller(keys);
             win.connect_focus_widget_notify(move |w| {
-                if !touched.get() && gtk::prelude::GtkWindowExt::focus(w).is_some_and(|f| f.is::<gtk::Text>()) {
+                if !touched.get() && w.visible_dialog().is_none() && gtk::prelude::GtkWindowExt::focus(w).is_some_and(|f| f.is::<gtk::Text>()) {
                     gtk::prelude::GtkWindowExt::set_focus(w, None::<&gtk::Widget>);
                 }
             });

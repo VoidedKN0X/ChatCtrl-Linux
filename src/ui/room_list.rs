@@ -270,6 +270,7 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     factory.connect_setup(|_, item| {
         let item = item.downcast_ref::<gtk::ListItem>().unwrap();
         item.set_child(Some(&gtk::Box::new(gtk::Orientation::Horizontal, 0)));
+        item.set_selectable(false);
     });
     {
         let (client, win, session) = (session.client.clone(), win.clone(), session.clone());
@@ -277,7 +278,9 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
             let item = item.downcast_ref::<gtk::ListItem>().unwrap();
             let Some(obj) = item.item().and_downcast::<glib::BoxedAnyObject>() else { return };
             let row = obj.borrow::<RoomRow>();
-            item.set_child(Some(&row_widget(&row, &client, &win, &session)));
+            let child = row_widget(&row, &client, &win, &session);
+            crate::ui::widgets::press_keeps_place(&child);
+            item.set_child(Some(&child));
         });
     }
 
@@ -290,6 +293,7 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
         list.connect_activate(move |list, pos| {
             let Some(obj) = list.model().and_then(|m| m.item(pos)).and_downcast::<glib::BoxedAnyObject>() else { return };
             let row = obj.borrow::<RoomRow>().clone();
+            list.scroll_to(pos, gtk::ListScrollFlags::FOCUS, None);
             win.open_room_at(row.id.as_str(), None);
         });
     }
@@ -412,6 +416,8 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     top.append(&hero_reveal);
     let chips_scroll = gtk::ScrolledWindow::builder().child(&chips_row).vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).propagate_natural_height(true).build();
     top.append(&chips_scroll);
+    // (With the keyboard open on its side the chats need this room.)
+    crate::ui::low_window::only_with(win.widget(), &chips_scroll);
     // Invites (n) on its chip.
     {
         let (client, chips, ic) = (session.client.clone(), chips.clone(), invites_count.clone());
@@ -737,6 +743,9 @@ fn row_widget(row: &RoomRow, client: &matrix_sdk::Client, win: &Window, session:
         press.connect_pressed(move |g, _, _| {
             crate::haptic::haptic(crate::app_id(), crate::haptic::FIRM);
             g.set_state(gtk::EventSequenceState::Claimed);
+            if let Some(p) = a.parent() {
+                p.grab_focus();
+            }
             m(&a);
         });
     }

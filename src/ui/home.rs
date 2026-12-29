@@ -93,7 +93,8 @@ fn tab_bar(stack: &adw::ViewStack, tabs: &[(&'static str, &'static str, &'static
 }
 
 pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
-    let stack = adw::ViewStack::new();
+    // (Each tab as high as it needs to be, not as the highest of them: with the keyboard open there is little height.)
+    let stack = adw::ViewStack::builder().vhomogeneous(false).build();
     let chats = room_list::view(win, session.clone());
     stack.add_titled_with_icon(&chats, Some("chats"), t("Chats"), "chat-bubbles-text-symbolic");
     let ex = explore::view(win, session.clone());
@@ -181,7 +182,9 @@ pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     tabbar.set_halign(gtk::Align::Center);
     tabbar.set_valign(gtk::Align::End);
     overlay.add_overlay(&tabbar);
+    crate::ui::low_window::bar(win.widget(), &tabbar);
     overlay.add_overlay(&new_chat);
+    crate::ui::low_window::bar(win.widget(), &new_chat);
     // A phone on its side: the title's room is for the list (the tab bar says it too), and "New chat" stands beside the
     // tab bar as its icon, where it doesn't cover the chats.
     overlay.connect_realize(move |o| {
