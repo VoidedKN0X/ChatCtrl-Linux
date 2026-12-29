@@ -989,6 +989,9 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         // Stop following the room once the page is gone.
         let ctx = ctx.clone();
         page.connect_unrealize(move |_| {
+            if ctx.win.moving() {
+                return;
+            }
             ctx.guard.borrow_mut().clear();
             ctx.extra.borrow_mut().clear();
         });

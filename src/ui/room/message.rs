@@ -561,10 +561,7 @@ fn message_row(ctx: &Rc<Ctx>, ev: &EventTimelineItem, first: bool, last: bool) -
 
 pub fn open_thread(ctx: &Rc<Ctx>, root: matrix_sdk::ruma::OwnedEventId) {
     let page = super::page(&ctx.win, ctx.session.clone(), ctx.room.clone(), ctx.name.borrow().clone(), super::Focus { event: None, thread: Some(root) });
-    match ctx.win.pane() {
-        Some(p) => p.push(&page),
-        None => ctx.win.push(&page),
-    }
+    ctx.win.push_of_chat(&page);
 }
 
 /// What's inside the bubble.

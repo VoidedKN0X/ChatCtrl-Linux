@@ -114,7 +114,12 @@ pub fn open(ctx: &Rc<Ctx>) {
     }
     {
         let a = alive.clone();
-        page.connect_unrealize(move |_| a.set(false));
+        let win = ctx.win.clone();
+        page.connect_unrealize(move |_| {
+            if !win.moving() {
+                a.set(false)
+            }
+        });
     }
     // A timeline of our own, paged back while the search is open.
     let room = ctx.room.clone();
@@ -166,8 +171,5 @@ pub fn open(ctx: &Rc<Ctx>) {
             e.grab_focus();
         }
     });
-    match ctx.win.pane() {
-        Some(p) => p.push(&page),
-        None => ctx.win.push(&page),
-    }
+    ctx.win.push_of_chat(&page);
 }

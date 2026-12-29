@@ -32,6 +32,8 @@ struct Inner {
     notifying: Cell<bool>,
     /// The right-hand pane for chats on wide screens (tablets), when shown.
     pane: RefCell<Option<adw::NavigationView>>,
+    /// The open chat goes from one half to the other now: it isn't closed.
+    moving: Cell<bool>,
     /// The account was closed while locked (its sign-in is sealed): open it again after unlocking.
     closed_by_lock: Cell<bool>,
     /// What to do once unlocked (open a chat from a notification).
@@ -119,6 +121,7 @@ impl Window {
             current_room: RefCell::new(None),
             notifying: Cell::new(false),
             pane: RefCell::new(None),
+            moving: Cell::new(false),
             closed_by_lock: Cell::new(false),
             after_unlock: RefCell::new(Vec::new()),
         }));
@@ -140,6 +143,14 @@ impl Window {
                         me.show_lock();
                     }
                     crate::data::away::here();
+                }
+            });
+        }
+        {
+            let me = Rc::downgrade(&this.0);
+            this.0.nav.connect_map(move |_| {
+                if let Some(me) = me.upgrade() {
+                    crate::ui::home::shown(&Self(me));
                 }
             });
         }
@@ -218,9 +229,8 @@ impl Window {
             self.toast(t("This room isn't available yet. It may still be syncing."));
             return;
         };
-        if self.0.pane.borrow().is_none() {
-            self.0.nav.pop_to_tag("home");
-        }
+        // (With two halves too: from a notification while the settings lay over them, the chat opened where nobody saw it.)
+        self.0.nav.pop_to_tag("home");
         let name = room.cached_display_name().map(|n| n.to_string()).unwrap_or_else(|| room_id.to_string());
         let page = crate::ui::room::page(self, s, room, name, crate::ui::room::Focus { event, thread: None });
         self.show_room_page(&page);
@@ -230,11 +240,47 @@ impl Window {
     pub fn show_room_page(&self, page: &adw::NavigationPage) {
         // Cloned out first: replacing pages runs handlers that may set the pane again.
         let pane = self.0.pane.borrow().clone();
+        page.add_css_class("of-chat");
         if let Some(pane) = pane {
             pane.replace(&[page.clone()]);
             return;
         }
         self.0.nav.push(page);
+    }
+
+    /// What opens from a chat and stays with it (a thread, its info): over the chat, wherever that is.
+    pub fn push_of_chat(&self, page: &adw::NavigationPage) {
+        page.add_css_class("of-chat");
+        self.pane().unwrap_or_else(|| self.0.nav.clone()).push(page);
+    }
+
+    /// The window has room for two halves now, or no longer (the phone is turned): the open chat, with what is open from it,
+    /// goes along as it is, half-typed words and all.
+    pub fn set_halves(&self, pane: &adw::NavigationView, wide: bool) {
+        let pages = |v: &adw::NavigationView| v.navigation_stack().iter::<adw::NavigationPage>().flatten().collect::<Vec<_>>();
+        let focus = gtk::prelude::GtkWindowExt::focus(&self.0.win);
+        let (mut chat, mut rest): (Vec<_>, Vec<_>) = pages(&self.0.nav).into_iter().partition(|p| p.has_css_class("of-chat"));
+        self.0.moving.set(true);
+        if wide {
+            self.set_pane(Some(pane.clone()));
+            self.0.nav.replace(&rest);
+            pane.replace(&if chat.is_empty() { vec![crate::ui::home::empty_pane()] } else { chat.clone() });
+        } else {
+            chat = pages(pane).into_iter().filter(|p| p.has_css_class("of-chat")).collect();
+            pane.replace(&[]);
+            self.set_pane(None);
+            // On the list, under what covers the whole window (a picture, the settings).
+            rest.splice(1..1, chat.clone());
+            self.0.nav.replace(&rest);
+        }
+        self.0.moving.set(false);
+        // What had the keyboard keeps it: the field you were writing in, or the PIN when the app is locked.
+        gtk::prelude::GtkWindowExt::set_focus(&self.0.win, focus.as_ref());
+    }
+
+    /// The open chat only changes places (see [set_halves]).
+    pub fn moving(&self) -> bool {
+        self.0.moving.get()
     }
 
     pub fn set_pane(&self, pane: Option<adw::NavigationView>) {

@@ -13,6 +13,7 @@ use crate::matrix::session::Session;
 use crate::ui::{avatar, explore, room_list, window::Window, you};
 
 thread_local! {
+    static LATER: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
     static WIDE: RefCell<Option<(adw::Clamp, gtk::Box, adw::NavigationView)>> = const { RefCell::new(None) };
     static BREAKPOINT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -23,21 +24,33 @@ pub fn empty_pane() -> adw::NavigationPage {
     adw::NavigationPage::builder().title("ChatCtrl").child(&s).build()
 }
 
+/// The chats show again, maybe turned meanwhile.
+pub fn shown(win: &Window) {
+    if let Some(wide) = LATER.take() {
+        set_wide(win, wide);
+    }
+}
+
 fn set_wide(win: &Window, wide: bool) {
+    // Turned under the app lock: once the chats show again (what isn't on screen has no size to lay a chat out in).
+    let hidden = !win.nav().is_mapped();
+    LATER.set(hidden.then_some(wide));
+    if hidden {
+        return;
+    }
+    // Already so, or the chats aren't there (locked with the account closed): a new list looks at the width itself.
+    if wide == win.pane().is_some() || win.nav().find_page("home").is_none() {
+        return;
+    }
     // Cloned out first: the calls below run handlers that may come back here.
     let parts = WIDE.with(|w| w.borrow().clone());
-    {
-        if let Some((list, pane_box, pane)) = parts.as_ref() {
-            // On a phone the chat list takes the whole width; beside the pane it keeps its own.
-            list.set_hexpand(!wide);
-            list.set_maximum_size(if wide { 380 } else { i32::MAX });
-            list.set_tightening_threshold(if wide { 380 } else { i32::MAX });
-            pane_box.set_visible(wide);
-            win.set_pane(if wide { Some(pane.clone()) } else { None });
-            if wide {
-                pane.replace(&[empty_pane()]);
-            }
-        }
+    if let Some((list, pane_box, pane)) = parts {
+        // On a phone the chat list takes the whole width; beside the pane it keeps its own.
+        list.set_hexpand(!wide);
+        list.set_maximum_size(if wide { 380 } else { i32::MAX });
+        list.set_tightening_threshold(if wide { 380 } else { i32::MAX });
+        pane_box.set_visible(wide);
+        win.set_halves(&pane, wide);
     }
 }
 

@@ -228,8 +228,5 @@ pub fn open(ctx: &Rc<Ctx>) {
             }
         });
     }
-    match ctx.win.pane() {
-        Some(p) => p.push(&page),
-        None => ctx.win.push(&page),
-    }
+    ctx.win.push_of_chat(&page);
 }

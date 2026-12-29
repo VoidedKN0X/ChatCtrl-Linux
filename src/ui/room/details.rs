@@ -58,10 +58,7 @@ fn history_label(h: HistoryVisibility) -> &'static str {
 }
 
 fn push(win: &Window, page: &adw::NavigationPage) {
-    match win.pane() {
-        Some(p) => p.push(page),
-        None => win.push(page),
-    }
+    win.push_of_chat(page);
 }
 
 pub fn open(ctx: &Rc<Ctx>) {
