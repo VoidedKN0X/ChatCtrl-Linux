@@ -67,6 +67,15 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.28" date="2026-12-29">
+      <description>
+        <p>What you send comes into sight, also when you had scrolled up, and also replies, pictures, stickers, locations and messages of more than one line. Before, it often stayed below the edge.</p>
+        <p>Many messages at once no longer hold up the chats. In a test with a stand-in server, after 60 messages at once nothing new appeared in the chats for over 20 seconds; now later messages are there at once.</p>
+        <p>No late notifications for messages you have already read. In the same kind of test they went on for about 30 seconds after the chat was opened.</p>
+        <p>Holding a chat or a message that is only half in sight at the edge of the list opens its menu. Before, the chat opened instead, or no menu came.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.28</url>
+    </release>
     <release version="1.0.27" date="2026-12-28">
       <description>
         <p>In 1.0.26 the on-screen keyboard could close by itself as it opened with the phone on its side: the message field lost its place for typing as soon as the window got that low. You can type at every height again, and a one-line message stays whole above the keyboard. (Found on a PC with the phone's system.)</p>

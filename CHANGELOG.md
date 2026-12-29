@@ -4,6 +4,20 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.28 (2026-12-29)
+
+What you send comes into sight, also when you had scrolled up, and also replies, pictures, stickers, locations and messages of more than one line. Before, it often stayed below the edge.
+
+**Fixed:** many messages at once no longer hold up the chats. In a test with a stand-in server, after 60 messages at once nothing new appeared in the chats for over 20 seconds; now later messages are there at once.
+
+**Fixed:** no late notifications for messages you have already read. In the same kind of test they went on for about 30 seconds after the chat was opened.
+
+**Fixed:** holding a chat or a message that is only half in sight at the edge of the list opens its menu. Before, the chat opened instead, or no menu came.
+
+**Better:** when you turn the phone while typing, or the keyboard opens, the field you type in stays in sight and you go on typing in it, also in questions such as "Send location". In a long room topic the question follows the line you write. The menu for photos, files and stickers scrolls when it is higher than the window.
+
+Checked on a Fairphone 6 with a stand-in server and a test build of the same code: update from 1.0.27 with a PIN, a wrong PIN refused, sending, receiving, replying with a swipe, a reply that stays while you may not write for a moment, large text. The rest was checked on a PC with the phone's system. Not tried: turning the phone itself, scrolling with a real finger, voice messages and a real server with this version.
+
 ## v1.0.27 (2026-12-28)
 
 In 1.0.26 the on-screen keyboard could close by itself as it opened with the phone on its side: the message field lost its place for typing as soon as the window got that low. You can type at every height again, and a one-line message stays whole above the keyboard. (Found on a PC with the phone's system.)
