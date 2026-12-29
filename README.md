@@ -65,11 +65,12 @@ verify, ignore, share).
 with your password or on your account page, sign out old devices in one go), **Link new
 device** (show or read a QR code), your server's account page, sign out.
 
-**Notifications**: with the window closed too (ChatCtrl keeps running and starts at login),
-decrypted by ChatCtrl itself, one per chat, with Mark as read and Reply, message content hidden
-while the app lock is on until you choose, default modes for group and direct chats, mentions
-and invites, and **instant push through ntfy** (your ntfy server's own Matrix gateway; the
-homeserver connection rests while the window is closed).
+**Notifications**: with the window closed too (ChatCtrl keeps running and starts at login), decrypted by
+ChatCtrl itself, one per chat, with Mark as read and Reply, message content hidden while the app lock is
+on until you choose, default modes for group and direct chats, mentions and invites, and **instant push
+through ntfy** (your ntfy server's own Matrix gateway; the homeserver connection rests while the window
+is closed). With [NtfyCtrl](https://github.com/VoidedKN0X/NtfyCtrl-Linux) installed and switched on,
+NtfyCtrl holds the connection to your ntfy server and hands ChatCtrl each push.
 
 **Calls**: voice and video calls in direct chats and rooms with the bundled Element Call (the
 same build as Element X and ChatCtrl for Android), which carries the sound and the picture and
@@ -94,17 +95,17 @@ minutes without a touch, a network drop and return. A call is never started with
 encryption: with an engine that can't do it ChatCtrl refuses and says why.
 
 **Privacy and the rest**: app lock with its own PIN (600,000 rounds of PBKDF2, refused easy PINs,
-wrong-PIN waits that survive restarts and deleted files; the PIN's key is also bound to a value
-in the phone's keyring) and fingerprint unlock through fprintd, locks with the phone's screen, lock again after
-1, 5, 15 minutes, an hour or only at restart; with notifications off the saved sign-in is
-encrypted with the PIN while locked and the client is shut down; decrypted attachments are
-deleted when ChatCtrl locks. Back up and restore settings to a file (the Android format).
-The Ctrl Tonal look of ChatCtrl 2.12 for Android: every screen built from tones of one colour,
-worked out from the phone's accent colour ("Colour from wallpaper", on by default) or ChatCtrl's
-violet, with solid rounded cards, the unread ring on the chat list, the floating see-through pill tab bar,
-the composer floating over a blur of the chat scrolling under it, and "Reduce transparency"; themes System, Light, Dark and Black, the system fonts, the /shrug and
-/tableflip easter egg (with confetti), a second pane for chats on tablets, and English, Dutch,
-French and German.
+wrong-PIN waits that survive restarts and deleted files; the PIN's key is also bound to a value in the
+phone's keyring) and fingerprint unlock through fprintd, locks with the phone's screen, lock again after
+1, 5, 15 minutes, an hour or only at restart; with notifications off the saved sign-in is encrypted with
+the PIN while locked and the client is shut down; decrypted attachments are deleted when ChatCtrl locks.
+Back up and restore settings to a file (the Android format). The Ctrl Tonal look of ChatCtrl for
+Android: every screen built from tones of one colour, worked out from the phone's accent colour ("Colour
+from wallpaper", on by default) or ChatCtrl's violet, with solid rounded cards, the unread ring on the
+chat list, the floating see-through pill tab bar, the composer floating over a blur of the chat
+scrolling under it, and "Reduce transparency"; themes System, Light, Dark and Black, the system fonts,
+the /shrug and /tableflip easter egg (with confetti), a second pane for chats on tablets, and English,
+Dutch, French and German.
 
 **Short vibrations** when you switch tabs, flip a switch or type your PIN; a firmer one when you
 hold a message or a chat and after a wrong PIN. They follow the phone's own feedback setting
@@ -160,9 +161,13 @@ the release notes, and check where it was built with the [GitHub CLI](https://cl
 
 ## Privacy
 
-ChatCtrl talks only to your homeserver (and, when you turn on instant push, your ntfy server).
-Your sign-in and the key to its encrypted message store are kept in the phone's keyring; messages
-are stored encrypted on the phone. ChatCtrl writes no log files.
+ChatCtrl talks to your homeserver (when you sign in: first to the domain you type, to find the server,
+and to that server's own sign-in service if it has one), to the call service (LiveKit) that homeserver
+names when you are in a call, with the relay servers that service hands out, to OpenStreetMap for the
+map, only once you open a location or send one, and, when you turn on instant push, to your ntfy server.
+To nobody else: link previews are fetched by your homeserver. Your sign-in and the key to its encrypted
+message store are kept in the phone's keyring; messages are stored encrypted on the phone. ChatCtrl
+writes no log files.
 
 ## Security
 
