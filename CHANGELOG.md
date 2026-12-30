@@ -10,7 +10,7 @@ This file follows the release list in the app's AppStream metadata (`data/com.vk
 
 ## v1.0.33 (2026-12-30)
 
-when your sign-in isn't in the phone's keyring any more, ChatCtrl says so, with a button that goes on at your own server. Before, it looked as if you had never signed in.
+**Fixed:** when your sign-in isn't in the phone's keyring any more, ChatCtrl says so, with a button that goes on at your own server. Before, it looked as if you had never signed in.
 
 **Fixed:** while the phone asks for the keyring's password, ChatCtrl says after three seconds that your sign-in can't be read yet, and goes on by itself after the answer. The same for a PIN typed in the meantime.
 
@@ -18,7 +18,7 @@ Checked on a PC with the phone's system and a stand-in server: the sign-in taken
 
 ## v1.0.32 (2026-12-30)
 
-On the app lock's page a wrong PIN is now always told in sight, also with the phone on its side and the page scrolled down. During the wait after five wrong tries the page stays where you scrolled it, so "Forgot PIN?" can be reached. When "Forgot PIN?" isn't confirmed, the page says that nothing was deleted.
+**Better:** On the app lock's page a wrong PIN is now always told in sight, also with the phone on its side and the page scrolled down. During the wait after five wrong tries the page stays where you scrolled it, so "Forgot PIN?" can be reached. When "Forgot PIN?" isn't confirmed, the page says that nothing was deleted.
 
 At large text a space with a long name no longer makes the row of filters wider than the screen, long titles go on in a second line, long words in the settings get smaller letters instead of breaking, and the tabs of "Media and files" show their whole names. A mistyped server address gets a sentence in your own language. In German your device is called "Telefon" everywhere.
 
@@ -110,13 +110,13 @@ Two things to know first. When ChatCtrl's settings file was damaged, "Verified d
 
 ## v1.0.23 (2026-12-26)
 
-A phone sound service that doesn't answer no longer holds up ChatCtrl's window when you play a video or a voice message. A video or voice message that is still loading no longer starts by itself behind the app lock or another app: a video waits and starts once you unlock, a voice message waits for another tap. A voice message that can't be loaded or played now says so, but only while its chat is open. A video's button is called Play or Pause according to what it shows, also for a screen reader. The PIN keys stay where they are when a message appears above them.
+**Fixed:** A phone sound service that doesn't answer no longer holds up ChatCtrl's window when you play a video or a voice message. A video or voice message that is still loading no longer starts by itself behind the app lock or another app: a video waits and starts once you unlock, a voice message waits for another tap. A voice message that can't be loaded or played now says so, but only while its chat is open. A video's button is called Play or Pause according to what it shows, also for a screen reader. The PIN keys stay where they are when a message appears above them.
 These faults were found by reading the code. The repaired version was tried on a Fairphone 6 with a stand-in for the server: a slow video and a slow voice message while the app was covered, a broken voice message, the end of a video, a sound service that never answers, the PIN page, and the update from 1.0.22 with a PIN and with damaged files.
 A voice message that is already playing goes on when you open another app; it stops when ChatCtrl locks. (The notes for 1.0.21 said it pauses behind another app. That is only so for videos.) Not tried: a real Matrix server, real calls and unlocking with a fingerprint.
 
 ## v1.0.22 (2026-12-25)
 
-incoming calls didn't ring: the phone's service for ringtones and vibration refused the request. Now it's asked the right way, and the ringing ends when you decline, when the caller hangs up and when it has rung out.
+**Fixed:** incoming calls didn't ring: the phone's service for ringtones and vibration refused the request. Now it's asked the right way, and the ringing ends when you decline, when the caller hangs up and when it has rung out.
 **Fixed:** right after signing in, ChatCtrl showed a notification for the last message of nearly every chat. What was there before you signed in no longer notifies, and no message notifies twice. Messages that came while ChatCtrl was closed still do, at the next start. (An account that signed in with an older version keeps notifying as it did; an invite in the first minute after signing in only shows in the list.)
 **New:** a short vibration for PIN keys, switches, another tab and a long press, and a firmer one for a wrong PIN. It follows the phone's own feedback setting and makes no sound.
 Seen on a Fairphone 6, with stand-ins for the server and for the ringing service: calls ringing, declining, the caller hanging up; signing in without old notifications, and one notification for each new message. Not tried: a real call, the real ringtone, answering, and the vibrations in this app (the same code was tried in ClockCtrl).
@@ -135,7 +135,7 @@ If the phone's keyring doesn't answer when ChatCtrl starts, it no longer shows t
 
 ## v1.0.18 (2026-12-24)
 
-a name change shows the old and the new name, and a new picture says so.
+**New:** a name change shows the old and the new name, and a new picture says so.
 **New:** a message that can't be read says why: sent before you joined, key not shared by the sender, or an unverified device. For older messages you can enter your recovery key right there.
 **Fixed:** panels that are filled after opening, such as Spaces, now show all their rows.
 
@@ -153,19 +153,19 @@ ChatCtrl looks and works more like the Android app: Explore searches public room
 
 ## v1.0.14 (2026-12-22)
 
-Make a space and manage it (name, topic, picture, invites, its chats, leaving), and take a picture of a sign-in QR code with CameraCtrl when it is installed. Fixed: the Spaces sheets were cut off at the bottom of the screen, the first chat could sit half hidden under the filters, and a message's menu was wider than the screen.
+**New:** Make a space and manage it (name, topic, picture, invites, its chats, leaving), and take a picture of a sign-in QR code with CameraCtrl when it is installed. Fixed: the Spaces sheets were cut off at the bottom of the screen, the first chat could sit half hidden under the filters, and a message's menu was wider than the screen.
 
 ## v1.0.13 (2026-12-22)
 
-Calls in encrypted chats work. ChatCtrl now ships a call engine that encrypts and decrypts a call's sound and picture (WebKitGTK 2.55 with libwebrtc, built and attested by this repository), as the Android app's web view does: voice and video calls in direct chats and groups, in both directions. Checked on a test server against Element Call: the other side hears and sees the phone and the phone the other side, a group of three, ten minutes without a touch, and a network drop and return. A call is never started without that encryption. The call's sound goes through the phone's echo canceller.
+**New:** Calls in encrypted chats work. ChatCtrl now ships a call engine that encrypts and decrypts a call's sound and picture (WebKitGTK 2.55 with libwebrtc, built and attested by this repository), as the Android app's web view does: voice and video calls in direct chats and groups, in both directions. Checked on a test server against Element Call: the other side hears and sees the phone and the phone the other side, a group of three, ten minutes without a touch, and a network drop and return. A call is never started without that encryption. The call's sound goes through the phone's echo canceller.
 
 ## v1.0.12 (2026-12-22)
 
-Calls have ChatCtrl's own screens: a ringing screen with Decline and Answer, a call screen with its own header and buttons (microphone, camera, audio output, hang up), a call bar when you leave the call screen, and an Ongoing call notification. Calls in chats without encryption now work in both directions (before, the others never heard or saw you and the call dropped after a few seconds). Calls in encrypted chats are not started yet: ChatCtrl explains why instead; they come with the next call engine, which is built and tested. Ringing stops when you answer elsewhere or the caller gives up, with a Missed call notification. A call shows as Call in the chat list. Files can be sent with Open with ChatCtrl. Tapping the open tab goes back to the top.
+**New:** Calls have ChatCtrl's own screens: a ringing screen with Decline and Answer, a call screen with its own header and buttons (microphone, camera, audio output, hang up), a call bar when you leave the call screen, and an Ongoing call notification. Calls in chats without encryption now work in both directions (before, the others never heard or saw you and the call dropped after a few seconds). Calls in encrypted chats are not started yet: ChatCtrl explains why instead; they come with the next call engine, which is built and tested. Ringing stops when you answer elsewhere or the caller gives up, with a Missed call notification. A call shows as Call in the chat list. Files can be sent with Open with ChatCtrl. Tapping the open tab goes back to the top.
 
 ## v1.0.11 (2026-12-22)
 
-The app lock is harder to get around: its PIN key is also bound to a value in the phone's keyring, deleting ChatCtrl's files no longer turns the lock off or resets the wait after wrong PINs, and ChatCtrl locks when the phone's screen locks or the phone goes to sleep. Your PIN stays the same. A homeserver over plain http is only accepted on your own network; one on the internet is refused with an explanation (an account already signed in is not touched). A copied recovery key leaves the clipboard after a minute. PINs of 10 to 12 digits fit the screen, and messages show above the tab bar instead of on it.
+**Changed:** The app lock is harder to get around: its PIN key is also bound to a value in the phone's keyring, deleting ChatCtrl's files no longer turns the lock off or resets the wait after wrong PINs, and ChatCtrl locks when the phone's screen locks or the phone goes to sleep. Your PIN stays the same. A homeserver over plain http is only accepted on your own network; one on the internet is refused with an explanation (an account already signed in is not touched). A copied recovery key leaves the clipboard after a minute. PINs of 10 to 12 digits fit the screen, and messages show above the tab bar instead of on it.
 
 ## v1.0.9 (2026-12-16)
 
