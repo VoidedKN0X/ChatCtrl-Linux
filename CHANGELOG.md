@@ -4,6 +4,16 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.32 (2026-12-30)
+
+On the app lock's page a wrong PIN is now always told in sight, also with the phone on its side and the page scrolled down. During the wait after five wrong tries the page stays where you scrolled it, so "Forgot PIN?" can be reached. When "Forgot PIN?" isn't confirmed, the page says that nothing was deleted.
+
+At large text a space with a long name no longer makes the row of filters wider than the screen, long titles go on in a second line, long words in the settings get smaller letters instead of breaking, and the tabs of "Media and files" show their whole names. A mistyped server address gets a sentence in your own language. In German your device is called "Telefon" everywhere.
+
+JPEG XL pictures are no longer opened: a damaged one could keep the system's picture reader busy for ever.
+
+Tested on a Fairphone 6: updating over 1.0.31 with an app PIN, unlocking by touch and with typed digits. The rest was seen in the same system on a PC, with a made-up server. Turning the phone itself and a finger on the screen were not tried.
+
 ## v1.0.31 (2026-12-29)
 
 an open chat stays open when you turn the phone, with what you were typing, a reply or change you had started, your place in the chat, and an open thread or room info. Before, a chat you opened with the phone on its side was gone when you turned it upright: you saw the list of chats, and "Pick a chat" when you turned back.

@@ -67,6 +67,9 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.32" date="2026-12-30">
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.32</url>
+    </release>
     <release version="1.0.31" date="2026-12-29">
       <description>
         <p>An open chat stays open when you turn the phone, with what you were typing, a reply or change you had started, your place in the chat, and an open thread or room info. Before, a chat you opened with the phone on its side was gone when you turned it upright: you saw the list of chats, and "Pick a chat" when you turned back.</p>
