@@ -120,6 +120,21 @@ async fn sealed_with_the_lock() {
 }
 
 #[tokio::test]
+async fn a_sign_in_that_is_gone_is_not_signed_out() {
+    let _one = ONE.lock().await;
+    start(b"");
+    RING.lock().unwrap().0.clear();
+    write(&who("alice"), false).await.unwrap();
+    RING.lock().unwrap().0.clear();
+    assert!(matches!(load().await.unwrap(), Loaded::Gone(s) if s == "https://example.org"));
+    // Signing in again, and signing out.
+    write(&who("alice"), false).await.unwrap();
+    assert_eq!(name().await.unwrap(), "alice");
+    clear().await.unwrap();
+    assert!(matches!(load().await.unwrap(), Loaded::None));
+}
+
+#[tokio::test]
 async fn turning_the_lock_off_opens_what_was_put_aside() {
     let _one = ONE.lock().await;
     start(b"");

@@ -94,7 +94,7 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
     adw::NavigationPage::builder().title("ChatCtrl").child(&toolbar).build()
 }
 
-fn choose(win: &Window, from: &gtk::Widget, address: String) {
+pub fn choose(win: &Window, from: &gtk::Widget, address: String) {
     from.set_sensitive(false);
     let win = win.clone();
     let from = from.clone();

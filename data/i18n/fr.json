@@ -894,6 +894,7 @@
 "An earlier sign-in that couldn't be read is still kept on this phone, because it may hold the only key to older messages.": "Une connexion précédente qui n'a pas pu être lue est encore conservée sur ce téléphone, car elle contient peut-être la seule clé d'anciens messages.",
 "An earlier sign-in that couldn't be read wasn't deleted completely. Some of it is still on this phone.": "Une connexion précédente qui n'a pas pu être lue n'a pas été entièrement supprimée. Une partie est encore sur ce téléphone.",
 "The earlier sign-in couldn't be kept, so the new one wasn't saved. Try again.": "La connexion précédente n'a pas pu être conservée, donc la nouvelle n'a pas été enregistrée. Réessayez.",
+"Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Votre connexion à {server} n'est plus dans le trousseau de ce téléphone. Reconnectez-vous.",
 "This couldn't be saved. Is this phone's storage full?": "Cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?",
 "A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Une empreinte a été ajoutée ou supprimée. Déverrouillez avec votre code PIN, puis réactivez le déverrouillage par empreinte."
 }

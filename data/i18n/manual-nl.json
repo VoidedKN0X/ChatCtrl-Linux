@@ -214,6 +214,7 @@
 "{who} removed their display name": "{who} verwijderde de eigen weergavenaam",
 "{who} set their name to {name}": "{who} stelde de naam {name} in",
 "{who} updated their profile": "{who} werkte het eigen profiel bij",
+"Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Je aanmelding bij {server} staat niet meer in de sleutelbos van deze telefoon. Meld je opnieuw aan.",
 "Your sign-in can't be read": "Je aanmelding kan niet gelezen worden",
 "Sign in again": "Opnieuw aanmelden",
 "Waiting for the keyring": "Wachten op de sleutelbos",

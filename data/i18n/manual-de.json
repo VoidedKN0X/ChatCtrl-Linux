@@ -214,6 +214,7 @@
 "{who} removed their display name": "{who} hat den Anzeigenamen entfernt",
 "{who} set their name to {name}": "{who} hat den Namen {name} festgelegt",
 "{who} updated their profile": "{who} hat das Profil aktualisiert",
+"Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Deine Anmeldung bei {server} ist nicht mehr im Schlüsselbund dieses Telefons. Melde dich neu an.",
 "Your sign-in can't be read": "Deine Anmeldung ist nicht lesbar",
 "Sign in again": "Erneut anmelden",
 "Waiting for the keyring": "Warten auf den Schlüsselbund",

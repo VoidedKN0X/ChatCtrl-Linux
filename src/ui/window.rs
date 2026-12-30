@@ -457,12 +457,16 @@ impl Window {
         self.show_only("ChatCtrl", &util::loading_page(t("Opening ChatCtrl…")));
         let this = self.clone();
         rt::spawn_local(async move {
-            match rt::run(session_store::load()).await {
-                Ok(l) => this.loaded(l),
-                Err(e) => {
+            // (While the keyring's own question is open there is no answer: said after three seconds, and it goes on
+            // by itself.)
+            let mut first = Box::pin(rt::run(session_store::load()));
+            match gtk::glib::future_with_timeout(std::time::Duration::from_secs(3), &mut first).await {
+                Ok(Ok(l)) => this.loaded(l),
+                Ok(Err(e)) => {
                     tracing::warn!("keyring: {e:#}");
-                    this.wait_for_keyring().await;
+                    this.wait_for_keyring(async { None }).await;
                 }
+                Err(_) => this.wait_for_keyring(async { first.await.ok() }).await,
             }
         });
     }
@@ -489,8 +493,32 @@ impl Window {
             #[cfg(feature = "testhooks")]
             Loaded::None if crate::test_mode() && crate::hook!("CHATCTRL_TEST_LOGIN").is_ok() => self.test_login(),
             Loaded::None => self.show_onboarding(),
+            Loaded::Gone(server) => {
+                self.show_gone(server);
+                if lock::enabled() && lock::needs_unlock() {
+                    self.show_lock();
+                }
+            }
             Loaded::Damaged => self.show_damaged(),
         }
+    }
+
+    /// The keyring answers, and holds no sign-in any more. The button goes on at the server you were signed in to.
+    fn show_gone(&self, server: String) {
+        let anew = gtk::Button::builder().label(t("Sign in again")).css_classes(["pill", "suggested-action"]).halign(gtk::Align::Center).build();
+        let about = crate::i18n::f("Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.", &[("server", &server as &dyn std::fmt::Display)]);
+        let this = self.clone();
+        anew.connect_clicked(move |_| {
+            this.show_onboarding();
+            onboarding::choose(&this, this.0.nav.upcast_ref(), server.clone());
+        });
+        let page = adw::StatusPage::builder()
+            .icon_name("system-lock-screen-symbolic")
+            .title(t("Sign in again"))
+            .description(gtk::glib::markup_escape_text(&about))
+            .child(&anew)
+            .build();
+        self.show_only("ChatCtrl", &page);
     }
 
     /// A sign-in is saved, but it can't be read. Signing in again puts it aside (session_store).
@@ -516,7 +544,8 @@ impl Window {
     /// The keyring doesn't answer, so whether you're signed in isn't known: never the welcome page
     /// (signing in there would replace the sign-in that is still kept). Asks again after 5, 10, …
     /// 60 s, and at once with "Try again"; only that button makes the keyring's own prompt come back.
-    async fn wait_for_keyring(&self) {
+    /// [asked]: a question that is already on its way.
+    async fn wait_for_keyring(&self, asked: impl std::future::Future<Output = Option<Loaded>>) {
         let (go, now) = async_channel::bounded::<()>(1);
         let again = gtk::Button::builder().label(t("Try again")).css_classes(["pill", "suggested-action"]).halign(gtk::Align::Center).build();
         again.connect_clicked(move |_| {
@@ -530,6 +559,10 @@ impl Window {
             .child(&again)
             .build();
         self.show_only("ChatCtrl", &page);
+        if let Some(l) = asked.await {
+            self.loaded(l);
+            return;
+        }
         let mut wait = 5;
         loop {
             let _ = gtk::glib::future_with_timeout(std::time::Duration::from_secs(wait), now.recv()).await;

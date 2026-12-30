@@ -214,6 +214,7 @@
 "{who} removed their display name": "{who} a supprimé son nom affiché",
 "{who} set their name to {name}": "{who} a choisi le nom {name}",
 "{who} updated their profile": "{who} a mis à jour son profil",
+"Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Votre connexion à {server} n'est plus dans le trousseau de ce téléphone. Reconnectez-vous.",
 "Your sign-in can't be read": "Votre connexion est illisible",
 "Sign in again": "Se reconnecter",
 "Waiting for the keyring": "En attente du trousseau",

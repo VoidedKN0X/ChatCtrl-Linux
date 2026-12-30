@@ -894,6 +894,7 @@
 "An earlier sign-in that couldn't be read is still kept on this phone, because it may hold the only key to older messages.": "Een eerdere aanmelding die niet kon worden gelezen, wordt nog op deze telefoon bewaard, omdat de enige sleutel tot oudere berichten erin kan zitten.",
 "An earlier sign-in that couldn't be read wasn't deleted completely. Some of it is still on this phone.": "Een eerdere aanmelding die niet kon worden gelezen, is niet helemaal verwijderd. Een deel ervan staat nog op deze telefoon.",
 "The earlier sign-in couldn't be kept, so the new one wasn't saved. Try again.": "De eerdere aanmelding kon niet worden bewaard, dus is de nieuwe niet opgeslagen. Probeer het opnieuw.",
+"Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Je aanmelding bij {server} staat niet meer in de sleutelbos van deze telefoon. Meld je opnieuw aan.",
 "This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
 "A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Er is een vingerafdruk toegevoegd of verwijderd. Ontgrendel met je pincode en zet ontgrendelen met vingerafdruk daarna opnieuw aan."
 }

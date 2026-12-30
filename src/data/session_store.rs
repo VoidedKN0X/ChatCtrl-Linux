@@ -124,6 +124,9 @@ pub fn seal_policy() -> bool {
 /// What the keyring holds.
 pub enum Loaded {
     None,
+    /// You were signed in to this server, but the keyring answers that it holds no sign-in (its item was deleted, or the
+    /// keyring was made anew). Not "signed out": that is said.
+    Gone(String),
     Session(StoredSession),
     /// Sealed with the app PIN: unlock first.
     Sealed,
@@ -134,6 +137,19 @@ pub enum Loaded {
 
 /// A keyring that hasn't answered by then counts as silent; its prompt can still be answered.
 const ANSWER: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// The server you are signed in to, beside the databases: tells a sign-in that is gone from the keyring from
+/// signing out, which removes it.
+fn signed_in_to() -> PathBuf {
+    gtk::glib::user_data_dir().join("chatctrl").join("signed-in")
+}
+
+fn note(session: &StoredSession) {
+    let (p, server) = (signed_in_to(), session.homeserver_url.as_bytes());
+    if std::fs::read(&p).ok().as_deref() != Some(server) {
+        let _ = crate::data::guard::write_private(&p, server);
+    }
+}
 
 /// What [raw] holds.
 fn read(raw: &[u8]) -> Loaded {
@@ -152,9 +168,13 @@ fn read(raw: &[u8]) -> Loaded {
 /// The saved session, or None when there is none. Err: the keyring didn't answer, so whether
 /// you're signed in isn't known.
 pub async fn load() -> Result<Loaded> {
-    let Some(raw) = tokio::time::timeout(ANSWER, ask(NOW, Secret::Get)).await?? else { return Ok(Loaded::None) };
+    let Some(raw) = tokio::time::timeout(ANSWER, ask(NOW, Secret::Get)).await?? else {
+        let was = std::fs::read_to_string(signed_in_to()).unwrap_or_default();
+        return Ok(if was.is_empty() { Loaded::None } else { Loaded::Gone(was) });
+    };
     let l = read(&raw);
-    if matches!(l, Loaded::Session(_)) {
+    if let Loaded::Session(s) = &l {
+        note(s);
         *KNOWN.lock().unwrap() = Some(hash(&raw));
     }
     Ok(l)
@@ -207,6 +227,7 @@ async fn write(session: &StoredSession, sealed: bool) -> Result<()> {
     let secret = if sealed { crate::data::lock::seal(&json).unwrap_or(json) } else { json }.into_bytes();
     let known = hash(&secret);
     ask(NOW, Secret::Put { label: format!("ChatCtrl session ({})", session.user_id()), value: secret }).await?;
+    note(session);
     *KNOWN.lock().unwrap() = Some(known);
     Ok(())
 }
@@ -274,7 +295,7 @@ pub async fn unseal_for_good() -> bool {
     }
     match load().await {
         Ok(Loaded::Session(s)) => write(&s, false).await.is_ok(),
-        Ok(Loaded::None) => true,
+        Ok(Loaded::None | Loaded::Gone(_)) => true,
         Ok(Loaded::Sealed | Loaded::Damaged) | Err(_) => false,
     }
 }
@@ -283,6 +304,7 @@ pub async fn unseal_for_good() -> bool {
 pub async fn clear() -> Result<()> {
     let _one = SAVING.lock().await;
     ask(NOW, Secret::Delete).await?;
+    let _ = std::fs::remove_file(signed_in_to());
     *LAST.lock().unwrap() = Some(String::new());
     Ok(())
 }
