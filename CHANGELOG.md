@@ -4,6 +4,14 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.33 (2026-12-30)
+
+when your sign-in isn't in the phone's keyring any more, ChatCtrl says so, with a button that goes on at your own server. Before, it looked as if you had never signed in.
+
+**Fixed:** while the phone asks for the keyring's password, ChatCtrl says after three seconds that your sign-in can't be read yet, and goes on by itself after the answer. The same for a PIN typed in the meantime.
+
+Checked on a PC with the phone's system and a stand-in server: the sign-in taken out of the keyring, signed in again, restarted, signed out, restarted; "Forgot PIN?"; updated from 1.0.32 with the app lock on; the keyring's password asked and answered late, also with a PIN typed in the meantime, with both keyring services; 400 starts one after another, half of them with the app lock on and half on one processor core. On a Fairphone 6: updated from 1.0.32 with an app PIN, a wrong and the right PIN, five starts. Not tried: a real server, a real finger on the screen.
+
 ## v1.0.32 (2026-12-30)
 
 On the app lock's page a wrong PIN is now always told in sight, also with the phone on its side and the page scrolled down. During the wait after five wrong tries the page stays where you scrolled it, so "Forgot PIN?" can be reached. When "Forgot PIN?" isn't confirmed, the page says that nothing was deleted.

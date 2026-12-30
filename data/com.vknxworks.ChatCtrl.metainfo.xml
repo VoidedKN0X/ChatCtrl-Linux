@@ -67,6 +67,13 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.33" date="2026-12-30">
+      <description>
+        <p>When your sign-in isn't in the phone's keyring any more, ChatCtrl says so, with a button that goes on at your own server. Before, it looked as if you had never signed in.</p>
+        <p>While the phone asks for the keyring's password, ChatCtrl says after three seconds that your sign-in can't be read yet, and goes on by itself after the answer. The same for a PIN typed in the meantime.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.33</url>
+    </release>
     <release version="1.0.32" date="2026-12-30">
       <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.32</url>
     </release>
