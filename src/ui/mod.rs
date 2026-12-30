@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 pub mod pinch;
+mod title_slot;
 pub mod unreadable;
 pub mod calm;
 pub mod inview;

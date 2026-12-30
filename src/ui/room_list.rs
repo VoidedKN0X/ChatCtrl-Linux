@@ -367,6 +367,7 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     sb.append(&gtk::Image::from_icon_name("view-grid-symbolic"));
     sb.append(&space_label);
     space_b.set_child(Some(&sb));
+    chip_fits(&space_b, &space_label);
     {
         let (w, s, st, sl) = (win.clone(), session.clone(), st.clone(), space_label.clone());
         space_b.connect_clicked(move |b| {
@@ -975,3 +976,32 @@ fn draw_ring(cr: &gtk::cairo::Context, w: i32, h: i32, frac: f64) {
         let _ = cr.stroke();
     }
 }
+/// The chip with the space's name is at most as wide as the window; a longer name ends in "…", the whole one is its hint.
+fn chip_fits(chip: &gtk::Button, name: &gtk::Label) {
+    fn fit(chip: &gtk::Button, name: &gtk::Label, width: i32) {
+        name.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        name.set_width_request(-1);
+        let wide = |w: &gtk::Widget| w.measure(gtk::Orientation::Horizontal, -1).1;
+        let beside = wide(chip.upcast_ref()) - wide(name.upcast_ref());
+        let room = width - 2 * GUTTER - beside;
+        let cut = width > 0 && wide(name.upcast_ref()) > room;
+        if cut {
+            name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            name.set_width_request(room.max(40));
+        }
+        chip.set_tooltip_text(cut.then(|| name.label()).as_deref());
+    }
+    let l = name.downgrade();
+    crate::ui::fit::when_sized(chip, move |c, width| {
+        if let Some(l) = l.upgrade() {
+            fit(c, &l, width);
+        }
+    });
+    let c = chip.downgrade();
+    name.connect_label_notify(move |l| {
+        if let Some(c) = c.upgrade() {
+            fit(&c, l, c.root().map_or(0, |r| r.width()));
+        }
+    });
+}
+

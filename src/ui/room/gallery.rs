@@ -35,7 +35,8 @@ pub fn open(ctx: &Rc<Ctx>) {
     let files_scroll = scrolled(&files);
     stack.add_titled_with_icon(&media_scroll, Some("media"), t("Media"), "image-x-generic-symbolic");
     stack.add_titled_with_icon(&files_scroll, Some("files"), t("Files"), "text-x-generic-symbolic");
-    let switcher = adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).build();
+    // (At large text two names beside their symbols don't fit: the symbols stand above them.)
+    let switcher = adw::ViewSwitcher::builder().stack(&stack).policy(if gtk::Settings::default().is_some_and(|s| s.gtk_xft_dpi() > 98304 * 5 / 4) { adw::ViewSwitcherPolicy::Narrow } else { adw::ViewSwitcherPolicy::Wide }).build();
     let (page, header, _) = crate::ui::widgets::page_bare(t("Media and files"), &stack);
     header.set_title_widget(Some(&switcher));
 

@@ -14,7 +14,7 @@
 "Sign in first": "Meld je eerst aan",
 "Your own stickers couldn't be loaded: {reason}": "Je eigen stickers konden niet worden geladen: {reason}",
 "Couldn't load the people you ignore": "De mensen die je negeert konden niet worden geladen",
-"This picture can't be shown here. It couldn't be loaded, is damaged or has too many pixels. Saving it may still work.": "Deze afbeelding kan hier niet getoond worden. Ze kon niet geladen worden, is beschadigd of heeft te veel pixels. Bewaren lukt misschien wel.",
+"This picture can't be shown here. It couldn't be loaded, is damaged, has too many pixels or is of a kind that isn't shown, such as JPEG XL. Saving it may still work.": "Deze afbeelding kan hier niet getoond worden. Ze kon niet geladen worden, is beschadigd, heeft te veel pixels of is van een soort die niet getoond wordt, zoals JPEG XL. Bewaren lukt misschien wel.",
 "Your sign-in can't be read now": "Je aanmelding kan nu niet worden gelezen",
 "This phone's keyring isn't answering, and it keeps your sign-in. You're not signed out: ChatCtrl goes on by itself when the keyring answers.": "De sleutelbos van deze telefoon antwoordt niet, en die bewaart je aanmelding. Je bent niet afgemeld: ChatCtrl gaat vanzelf verder als de sleutelbos antwoordt.",
 "#room:server or a room ID": "#kamer:server of een kamer-ID",

@@ -90,6 +90,7 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&crate::ui::widgets::BackBar::new("", None, None).hb);
     toolbar.set_content(Some(&page));
+    crate::ui::widgets::wrap_title(page.upcast_ref());
     adw::NavigationPage::builder().title("ChatCtrl").child(&toolbar).build()
 }
 
@@ -227,6 +228,7 @@ fn sign_in_page(win: &Window, pending: PendingLogin) -> adw::NavigationPage {
     header.pack_end(&busy);
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&page));
+    crate::ui::widgets::wrap_title(page.upcast_ref());
     let nav_page = adw::NavigationPage::builder().title(crate::i18n::t("Sign in")).child(&toolbar).build();
     // Leaving the page without signing in throws the half-made session away.
     nav_page.connect_hidden(move |_| {

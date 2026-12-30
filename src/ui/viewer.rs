@@ -46,7 +46,7 @@ fn caption_label(caption: Option<&str>) -> Option<gtk::Label> {
 
 /// Said in place of a picture that doesn't open (taps go through it).
 fn cant_show() -> gtk::Label {
-    let text = t("This picture can't be shown here. It couldn't be loaded, is damaged or has too many pixels. Saving it may still work.");
+    let text = t("This picture can't be shown here. It couldn't be loaded, is damaged, has too many pixels or is of a kind that isn't shown, such as JPEG XL. Saving it may still work.");
     gtk::Label::builder().label(text).wrap(true).justify(gtk::Justification::Center).halign(gtk::Align::Center).valign(gtk::Align::Center).margin_start(32).margin_end(32).can_target(false).css_classes(["cant-show"]).build()
 }
 

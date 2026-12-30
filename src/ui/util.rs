@@ -44,6 +44,9 @@ pub fn humanize(err: &anyhow::Error) -> String {
         t("Couldn't reach the server. Check the address and your connection.").into()
     } else if lower.contains("well-known") || lower.contains("not a matrix") || lower.contains("404") {
         t("Couldn't find a Matrix server at that address. Try the full URL, like https://matrix.example.com.").into()
+    } else if ["invalid ipv", "invalid port", "invalid domain", "invalid international domain", "empty host", "relative url without a base"].iter().any(|w| lower.contains(w)) {
+        // (The url crate's own English words for a mistyped address.)
+        t("That isn't a valid server address.").into()
     } else if text.trim().is_empty() {
         t("Something went wrong").into()
     } else {
