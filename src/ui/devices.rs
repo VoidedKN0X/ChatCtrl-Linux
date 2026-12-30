@@ -250,6 +250,7 @@ fn sign_out(win: &Window, session: &Arc<Session>, content: &gtk::Box, ids: Vec<O
                 if password {
                     let d = adw::AlertDialog::new(Some(t("Confirm with your password")), None);
                     let pw = gtk::PasswordEntry::builder().placeholder_text(t("Password")).show_peek_icon(true).activates_default(true).build();
+                    crate::ui::hint::fits(&pw);
                     d.set_extra_child(Some(&pw));
                     d.add_responses(&[("cancel", t("Cancel")), ("ok", t("Sign out"))]);
                     d.set_response_appearance("ok", adw::ResponseAppearance::Destructive);

@@ -240,6 +240,7 @@ pub fn pick(ctx: &Rc<Ctx>) {
 fn confirm_send(ctx: &Rc<Ctx>, lat: f64, lon: f64, page: Option<adw::NavigationPage>) {
     let d = adw::AlertDialog::new(Some(t("Send this location?")), Some(&display(lat, lon)));
     let desc = gtk::Entry::builder().placeholder_text(t("Description (optional)")).build();
+    crate::ui::hint::fits(&desc);
     d.set_extra_child(Some(&desc));
     d.add_responses(&[("cancel", t("Cancel")), ("send", t("Send"))]);
     d.set_response_appearance("send", adw::ResponseAppearance::Suggested);

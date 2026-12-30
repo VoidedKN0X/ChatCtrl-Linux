@@ -387,6 +387,7 @@ pub fn invite(ctx: &Rc<Ctx>) {
 pub fn members_page(ctx: &Rc<Ctx>) {
     let content = column();
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search people")).build();
+    crate::ui::hint::fits(&search);
     content.append(&search);
     let lists = vbox(12);
     content.append(&lists);

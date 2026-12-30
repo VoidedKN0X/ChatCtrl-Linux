@@ -1,4 +1,6 @@
 {
+"Another server, e.g. matrix.org. Empty: your own.": "Een andere server, bv. matrix.org. Leeg: die van jou.",
+"Server": "Server",
 "It isn't clear whether the new PIN was saved. Enter it again. Until that works, either PIN may open the app.": "Het is niet duidelijk of de nieuwe pincode bewaard is. Voer ze opnieuw in. Tot dat lukt, kan elk van beide pincodes de app openen.",
 "Nothing was changed: the list of your direct chats hasn't arrived here yet. Try again in a moment.": "Er is niets gewijzigd: de lijst met je privéchats is hier nog niet aangekomen. Probeer het zo opnieuw.",
 "Your server doesn't have this setting": "Je server heeft deze instelling niet",

@@ -444,11 +444,16 @@ pub fn sheet(parent: &impl IsA<gtk::Widget>, title: &str, content: &impl IsA<gtk
     sheet_h(parent, title, content).0
 }
 
+/// The top bar of a sheet: a long title goes over two lines (GTK's own cuts it off with "…").
+fn sheet_bar(title: &str) -> adw::HeaderBar {
+    let l = gtk::Label::builder().label(title).justify(gtk::Justification::Center).wrap(true).wrap_mode(gtk::pango::WrapMode::WordChar).natural_wrap_mode(gtk::NaturalWrapMode::None).lines(2).ellipsize(gtk::pango::EllipsizeMode::End).css_classes(["heading"]).build();
+    adw::HeaderBar::builder().title_widget(&super::title_slot::Slot::around(&l)).build()
+}
+
 /// A bottom sheet, with its header bar (for extra buttons).
 pub fn sheet_h(parent: &impl IsA<gtk::Widget>, title: &str, content: &impl IsA<gtk::Widget>) -> (adw::Dialog, adw::HeaderBar) {
     let tv = adw::ToolbarView::new();
-    let hb = adw::HeaderBar::new();
-    hb.set_title_widget(Some(&adw::WindowTitle::new(title, "")));
+    let hb = sheet_bar(title);
     tv.add_top_bar(&hb);
     let s = gtk::ScrolledWindow::builder().hscrollbar_policy(gtk::PolicyType::Never).propagate_natural_height(true).child(content).build();
     tv.set_content(Some(&s));
@@ -548,6 +553,7 @@ pub fn text_input(parent: &impl IsA<gtk::Widget>, title: &str, initial: &str, la
         if let Some(l) = label_text {
             e.set_placeholder_text(Some(l));
         }
+        crate::ui::hint::fits(&e);
         d.set_extra_child(Some(&e));
         let e2 = e.clone();
         text = Rc::new(move || e2.text().to_string());

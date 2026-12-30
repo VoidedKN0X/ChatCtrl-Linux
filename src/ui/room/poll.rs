@@ -90,6 +90,7 @@ pub fn create(ctx: &Rc<Ctx>) {
     col.set_margin_end(12);
     col.set_margin_bottom(18);
     let question = gtk::Entry::builder().placeholder_text(t("Question")).build();
+    crate::ui::hint::fits(&question);
     col.append(&question);
     let options_box = vbox(6);
     col.append(&options_box);
@@ -99,6 +100,7 @@ pub fn create(ctx: &Rc<Ctx>) {
         Rc::new(move || {
             let n = entries.borrow().len() + 1;
             let e = gtk::Entry::builder().placeholder_text(f("Option {n}", &[("n", &n)])).build();
+            crate::ui::hint::fits(&e);
             options_box.append(&e);
             entries.borrow_mut().push(e);
         })

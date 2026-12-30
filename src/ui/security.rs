@@ -186,6 +186,7 @@ pub fn show_key(win: &Window, key: &str) {
 pub fn enter_key(win: &Window, session: Arc<Session>) {
     let d = adw::AlertDialog::new(Some(t("Enter recovery key")), None);
     let e = gtk::PasswordEntry::builder().placeholder_text(t("Recovery key or passphrase")).show_peek_icon(true).activates_default(true).build();
+    crate::ui::hint::fits(&e);
     d.set_extra_child(Some(&e));
     d.add_responses(&[("cancel", t("Cancel")), ("ok", t("Confirm"))]);
     d.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
@@ -236,6 +237,7 @@ fn reset_identity(win: &Window, session: Arc<Session>) {
             };
             let d = adw::AlertDialog::new(Some(t("Confirm reset")), None);
             let pw = gtk::PasswordEntry::builder().placeholder_text(t("Password")).show_peek_icon(true).build();
+            crate::ui::hint::fits(&pw);
             if let Some(url) = &oauth_url {
                 d.set_body(t("Approve the reset on your server's page that just opened, then come back and tap Done."));
                 crate::data::away::expect_return();

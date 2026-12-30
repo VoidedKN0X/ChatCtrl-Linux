@@ -1,4 +1,6 @@
 {
+"Another server, e.g. matrix.org. Empty: your own.": "Ein anderer Server, z. B. matrix.org. Leer: dein eigener.",
+"Server": "Server",
 "It isn't clear whether the new PIN was saved. Enter it again. Until that works, either PIN may open the app.": "Es ist nicht klar, ob die neue PIN gespeichert wurde. Gib sie noch einmal ein. Bis das klappt, kann jede der beiden PINs die App öffnen.",
 "Nothing was changed: the list of your direct chats hasn't arrived here yet. Try again in a moment.": "Es wurde nichts geändert: Die Liste deiner Direktchats ist hier noch nicht angekommen. Versuch es gleich noch einmal.",
 "Your server doesn't have this setting": "Dein Server hat diese Einstellung nicht",
@@ -423,7 +425,7 @@
 "Recovery is on": "Wiederherstellung ist an",
 "Recovery isn't set up. If this is your only device, you'll lose access to your encrypted messages.": "Wiederherstellung ist nicht eingerichtet. Wenn das dein einziges Gerät ist, verlierst du den Zugriff auf deine verschlüsselten Nachrichten.",
 "Recovery key": "Wiederherstellungsschlüssel",
-"Recovery key or passphrase": "Wiederherstellungsschlüssel oder Passphrase",
+"Recovery key or passphrase": "Schlüssel oder Passphrase",
 "Reduce transparency": "Transparenz reduzieren",
 "Refresh": "Aktualisieren",
 "Remove": "Entfernen",

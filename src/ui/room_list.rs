@@ -348,6 +348,7 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     let top = vbox(6);
     top.set_margin_top(4);
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search chats")).visible(false).build();
+    crate::ui::hint::fits(&search);
     {
         let st = st.clone();
         search.connect_search_changed(move |e| {

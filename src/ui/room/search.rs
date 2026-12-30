@@ -51,6 +51,7 @@ pub fn open(ctx: &Rc<Ctx>) {
     let root = vbox(0);
     let name = ctx.name.borrow().clone();
     let entry = gtk::SearchEntry::builder().placeholder_text(f("Search {name}", &[("name", &name)])).hexpand(true).max_width_chars(60).build();
+    crate::ui::hint::fits(&entry);
     let results = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).margin_start(crate::ui::widgets::GUTTER).margin_end(crate::ui::widgets::GUTTER).margin_top(8).margin_bottom(12).build();
     let status = adw::StatusPage::builder()
         .icon_name("system-search-symbolic")

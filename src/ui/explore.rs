@@ -18,7 +18,11 @@ use crate::ui::{avatar, util, widgets::GUTTER, window::Window};
 pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search rooms")).margin_start(GUTTER).margin_end(GUTTER).margin_top(6).build();
-    let server = gtk::Entry::builder().placeholder_text(t("Server (blank for yours), e.g. matrix.org")).margin_start(GUTTER).margin_end(GUTTER).margin_top(6).build();
+    crate::ui::hint::fits(&search);
+    let server = gtk::Entry::builder().placeholder_text(t("Server")).margin_start(GUTTER).margin_end(GUTTER).margin_top(6).build();
+    crate::ui::hint::fits(&server);
+    server.update_property(&[gtk::accessible::Property::Label(t("Server (blank for yours), e.g. matrix.org"))]);
+    let which = gtk::Label::builder().label(t("Another server, e.g. matrix.org. Empty: your own.")).wrap(true).xalign(0.0).margin_start(GUTTER + 4).margin_end(GUTTER + 4).margin_top(4).css_classes(["dim-label", "caption"]).build();
     let results = gtk::ListBox::builder().css_classes(["boxed-list"]).margin_start(GUTTER).margin_end(GUTTER).margin_top(12).margin_bottom(72).valign(gtk::Align::Start).selection_mode(gtk::SelectionMode::None).build();
     let empty = adw::StatusPage::builder()
         .icon_name("system-search-symbolic")
@@ -32,6 +36,7 @@ pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     stack.set_vexpand(true);
     root.append(&search);
     root.append(&server);
+    root.append(&which);
     root.append(&stack);
 
     let list = Rc::new(List { win: win.clone(), session, results, stack, empty, search: search.clone(), server: server.clone(), state: Default::default() });

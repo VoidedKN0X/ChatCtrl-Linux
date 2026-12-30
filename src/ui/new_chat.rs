@@ -72,6 +72,7 @@ pub fn pick_user(win: &Window, session: &Arc<Session>, title: &str, _confirm_lab
     col.set_margin_end(12);
     col.set_margin_bottom(18);
     let entry = gtk::SearchEntry::builder().placeholder_text(t("Name or @user:server")).build();
+    crate::ui::hint::fits(&entry);
     col.append(&entry);
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).visible(false).build();
     col.append(&list);
@@ -129,7 +130,9 @@ pub fn join_by_address(win: &Window) {
 
 pub fn page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     let content = column();
-    let entry = gtk::SearchEntry::builder().placeholder_text(t("Search by name or @user:server")).build();
+    let entry = gtk::SearchEntry::builder().placeholder_text(t("Name or @user:server")).build();
+    crate::ui::hint::fits(&entry);
+    entry.update_property(&[gtk::accessible::Property::Label(t("Search by name or @user:server"))]);
     content.append(&entry);
     let results = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).visible(false).build();
     content.append(&results);
@@ -157,7 +160,9 @@ fn create_room_page(win: &Window, session: Arc<Session>) -> adw::NavigationPage 
     let content = column();
     let g = group(None, None);
     let name = adw::EntryRow::builder().title(t("Room name")).build();
+    crate::ui::hint::fits(&name);
     let topic = adw::EntryRow::builder().title(t("Topic (optional)")).build();
+    crate::ui::hint::fits(&topic);
     g.add(&name);
     g.add(&topic);
     content.append(&g);
@@ -165,6 +170,7 @@ fn create_room_page(win: &Window, session: Arc<Session>) -> adw::NavigationPage 
     let public = adw::SwitchRow::builder().title(t("Public room")).subtitle(t("Anyone can find and join. Public rooms aren't encrypted.")).build();
     public.set_subtitle_lines(0);
     let alias = adw::EntryRow::builder().title(t("Address")).visible(false).build();
+    crate::ui::hint::fits(&alias);
     let e2ee = adw::SwitchRow::builder().title(t("End-to-end encryption")).subtitle(t("Recommended. Can't be turned off later.")).active(true).build();
     e2ee.set_subtitle_lines(0);
     {

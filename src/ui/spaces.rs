@@ -184,7 +184,9 @@ fn create_page(win: &Window, session: Arc<Session>) -> adw::NavigationPage {
     let content = column();
     let g = group(None, None);
     let name = adw::EntryRow::builder().title(t("Space name")).build();
+    crate::ui::hint::fits(&name);
     let topic = adw::EntryRow::builder().title(t("Topic (optional)")).build();
+    crate::ui::hint::fits(&topic);
     g.add(&name);
     g.add(&topic);
     content.append(&g);

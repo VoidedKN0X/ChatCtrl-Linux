@@ -173,6 +173,7 @@ pub fn show(win: &Window, holder: &gtk::Box, step: Step) {
             b.append(&para(t("Enter the code the new device shows"), &["title-2"]));
             b.append(&para(t("This two-digit code makes sure the two devices are talking to each other and nobody else."), &["dim-label"]));
             let e = gtk::Entry::builder().placeholder_text(t("Two-digit code")).input_purpose(gtk::InputPurpose::Digits).max_length(2).halign(gtk::Align::Center).build();
+            crate::ui::hint::fits(&e);
             b.append(&e);
             let go = pill(t("Continue"), true, |_| {});
             go.set_halign(gtk::Align::Center);

@@ -1,4 +1,8 @@
 {
+"Another server, e.g. matrix.org. Empty: your own.": "Ein anderer Server, z. B. matrix.org. Leer: dein eigener.",
+"Server": "Server",
+"Recovery key or passphrase": "Schlüssel oder Passphrase",
+"Name or @user:server": "Name oder @nutzer:server",
 "Nothing was changed: the list of your direct chats hasn't arrived here yet. Try again in a moment.": "Es wurde nichts geändert: Die Liste deiner Direktchats ist hier noch nicht angekommen. Versuch es gleich noch einmal.",
 "Your server doesn't have this setting": "Dein Server hat diese Einstellung nicht",
 "Couldn't be read from your server: {reason}": "Konnte nicht von deinem Server gelesen werden: {reason}",

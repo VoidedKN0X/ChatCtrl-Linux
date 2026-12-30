@@ -22,6 +22,7 @@ pub fn pick_chat_where(win: &Window, session: &Arc<Session>, title: &str, keep: 
     col.set_margin_end(12);
     col.set_margin_bottom(18);
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search chats")).build();
+    crate::ui::hint::fits(&search);
     col.append(&search);
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
     col.append(&list);

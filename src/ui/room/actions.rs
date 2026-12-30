@@ -171,9 +171,8 @@ pub fn sheet(ctx: &Rc<Ctx>, ev: &EventTimelineItem, failed: Option<String>) {
     } else {
         // Quick reactions.
         if ctx.perms.borrow().can_send && ev.is_remote_event() {
-            let quick = hbox(6);
-            quick.set_homogeneous(true);
-            quick.set_halign(gtk::Align::Center);
+            // (Large text: what has no room beside the others goes on the next line.)
+            let quick = adw::WrapBox::builder().child_spacing(6).line_spacing(2).align(0.5).build();
             for e in QUICK {
                 let b = gtk::Button::builder().label(e).css_classes(["flat", "quick-reaction"]).build();
                 let (c, id, close) = (ctx.clone(), id.clone(), close.clone());
@@ -194,9 +193,7 @@ pub fn sheet(ctx: &Rc<Ctx>, ev: &EventTimelineItem, failed: Option<String>) {
             }
             more.set_popover(Some(&chooser));
             quick.append(&more);
-            // Large text: the row is wider than the menu then, and is pushed aside with the finger.
-            let side = gtk::ScrolledWindow::builder().vscrollbar_policy(gtk::PolicyType::Never).hscrollbar_policy(gtk::PolicyType::External).propagate_natural_width(true).child(&quick).build();
-            col.append(&side);
+            col.append(&quick);
         }
         if ev.can_be_replied_to() && perms.can_send {
             let (c, item, who) = (ctx.clone(), ev.clone(), who.clone());

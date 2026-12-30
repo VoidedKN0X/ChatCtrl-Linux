@@ -89,6 +89,7 @@ pub fn stage(ctx: &Rc<Ctx>, mut paths: Vec<PathBuf>) {
     warning.set_visible(false);
     col.append(&warning);
     let caption = gtk::Entry::builder().placeholder_text(t("Caption (optional)")).build();
+    crate::ui::hint::fits(&caption);
     col.append(&caption);
     let replying = ctx.composer.borrow().as_ref().is_some_and(|c| c.replying());
     let note = label(if replying { t("The caption and the reply go with the first one; the others follow it.") } else { t("The caption goes with the first one.") }, &["dim-label", "caption"]);

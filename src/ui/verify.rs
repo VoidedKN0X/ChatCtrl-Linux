@@ -73,6 +73,7 @@ fn recovery_page(win: &Window) -> adw::NavigationPage {
         .description(crate::i18n::t("Enter the recovery key you saved when you set up key storage. It looks like groups of four letters and numbers. A recovery passphrase works too."))
         .build();
     let entry = adw::PasswordEntryRow::builder().title(crate::i18n::t("Recovery key or passphrase")).build();
+    crate::ui::hint::fits(&entry);
     group.add(&entry);
     page.add(&group);
     let bg = adw::PreferencesGroup::new();

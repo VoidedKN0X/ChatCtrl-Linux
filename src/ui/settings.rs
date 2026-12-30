@@ -534,6 +534,7 @@ fn delivery_dialog(win: &Window, session: Arc<Session>, content: gtk::Box) {
     let lb = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).build();
     let on = adw::SwitchRow::builder().title(t("Instant push with ntfy")).active(pr.push_ntfy).build();
     let server = adw::EntryRow::builder().title(t("ntfy server")).text(&pr.ntfy_server).build();
+    crate::ui::hint::fits(&server);
     lb.append(&on);
     lb.append(&server);
     col.append(&lb);

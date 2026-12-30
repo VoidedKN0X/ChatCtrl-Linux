@@ -72,6 +72,7 @@ pub fn server_page(win: &Window) -> adw::NavigationPage {
         .description(crate::i18n::t("Your server needs Simplified Sliding Sync (built into Synapse 1.114+)."))
         .build();
     let entry = adw::EntryRow::builder().title(crate::i18n::t("Server address")).show_apply_button(true).build();
+    crate::ui::hint::fits(&entry);
     entry.set_input_purpose(gtk::InputPurpose::Url);
     {
         let win = win.clone();
@@ -167,7 +168,9 @@ fn sign_in_page(win: &Window, pending: PendingLogin) -> adw::NavigationPage {
     if d.supports_password && !d.supports_oauth {
         let group = adw::PreferencesGroup::new();
         let user = adw::EntryRow::builder().title(crate::i18n::t("Username or Matrix ID")).build();
+        crate::ui::hint::fits(&user);
         let pass = adw::PasswordEntryRow::builder().title(crate::i18n::t("Password")).build();
+        crate::ui::hint::fits(&pass);
         group.add(&user);
         group.add(&pass);
         page.add(&group);
