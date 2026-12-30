@@ -4,6 +4,10 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.34 (2026-12-30)
+
+"Forgot PIN?" now erases only once your phone's keyring is open. The keyring can ask for its password first, and that question can stay up for two minutes; before, your sign-in and chats were already being erased while it waited (found by reading). Close the question, leave it unanswered or answer the phone's own question with no, and nothing is touched: the page says the lock is still on. With large text, the quick reactions go over two lines, so "More reactions" is in sight; the grey hint in an empty field shows whole; and a sheet's long title takes two lines. "Explore" says under the server field what it is for. Checked on a Fairphone 6 with made-up data, a stand-in for the server and a test build of the same code: updated from 1.0.33 with a PIN, a wrong PIN refused, the right one opens, five locked starts in a row, the reactions, the sheets and "Forgot PIN?" to its end. On a PC with the phone's system: the main pages in German at normal and large text, in English and German on its side, 400 starts, and every file compared before and after for each of those answers. Not tried: a real Matrix server and calls.
+
 ## v1.0.33 (2026-12-30)
 
 when your sign-in isn't in the phone's keyring any more, ChatCtrl says so, with a button that goes on at your own server. Before, it looked as if you had never signed in.
