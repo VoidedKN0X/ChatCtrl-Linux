@@ -861,6 +861,7 @@
 "Couldn't start the reset. Nothing was erased.": "Impossible de lancer la réinitialisation. Rien n'a été effacé.",
 "Not everything is erased yet": "Tout n'est pas encore effacé",
 "ChatCtrl couldn't erase all of its data on this phone. It stays closed until that's done, and tries again at every start.": "ChatCtrl n'a pas pu effacer toutes ses données sur ce téléphone. L'app reste fermée tant que ce n'est pas fait et réessaie à chaque démarrage.",
+"The video stopped.": "La vidéo s'est arrêtée.",
 "Try again": "Réessayer",
 "Not shown: sent from an unverified device.": "Non affiché : envoyé depuis un appareil non vérifié.",
 "Not shown: the sender's verified identity changed.": "Non affiché : l'identité vérifiée de l'expéditeur a changé.",

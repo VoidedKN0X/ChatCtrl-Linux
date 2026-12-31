@@ -13,6 +13,9 @@ pub mod devices;
 pub mod egg;
 pub mod explore;
 pub mod hand;
+/// (Jumps go through [hand]; only its choice of the decoder is used here.)
+#[allow(dead_code)]
+pub mod hwseek;
 pub mod fit;
 pub mod hint;
 pub mod home;

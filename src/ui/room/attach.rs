@@ -251,6 +251,7 @@ fn video_thumb(path: &Path) -> Option<(Thumbnail, u32, u32, std::time::Duration)
     let desc = format!("uridecodebin uri=\"{uri}\" ! videoconvert ! videoscale ! video/x-raw,format=RGB,pixel-aspect-ratio=1/1 ! appsink name=sink max-buffers=1 drop=false sync=false");
     let pipeline = gst::parse::launch(&desc).ok()?.downcast::<gst::Pipeline>().ok()?;
     let sink = pipeline.by_name("sink")?.downcast::<gst_app::AppSink>().ok()?;
+    crate::ui::hwseek::watch(pipeline.upcast_ref(), true);
     pipeline.set_state(gst::State::Paused).ok()?;
     let _ = pipeline.state(gst::ClockTime::from_seconds(5));
     let duration = pipeline.query_duration::<gst::ClockTime>().map(|d| std::time::Duration::from_millis(d.mseconds())).unwrap_or_default();

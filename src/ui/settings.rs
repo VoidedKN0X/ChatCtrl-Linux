@@ -73,7 +73,12 @@ fn fill(win: &Window, session: &Arc<Session>, content: &gtk::Box) {
     let (bn, bd) = bubble_name(&pr.bubble_style);
     {
         let w = win.clone();
-        g.add(&nav_row(t("Chat bubbles"), Some(&format!("{bn} · {bd}")), Some("chat-bubbles-text-symbolic"), move || bubble_picker(&w)));
+        // (The row shows the new choice right away, not only when Settings opens again.)
+        let shown: Rc<glib::WeakRef<adw::ActionRow>> = Default::default();
+        let s = shown.clone();
+        let r = nav_row(t("Chat bubbles"), Some(&format!("{bn} · {bd}")), Some("chat-bubbles-text-symbolic"), move || bubble_picker(&w, s.upgrade()));
+        shown.set(Some(&r));
+        g.add(&r);
     }
     content.append(&g);
 
@@ -658,7 +663,7 @@ fn shown(key: &str, value: &str) -> String {
 }
 
 /// The chat bubble designs, each previewed with two sample messages.
-pub fn bubble_picker(win: &Window) {
+pub fn bubble_picker(win: &Window, row: Option<adw::ActionRow>) {
     let col = vbox(10);
     col.set_margin_start(12);
     col.set_margin_end(12);
@@ -701,9 +706,13 @@ pub fn bubble_picker(win: &Window) {
             card.append(&row);
         }
         let btn = gtk::Button::builder().child(&card).css_classes(["flat", "bubble-choice"]).build();
-        let (dc, w) = (d_cell.clone(), win.clone());
+        let (dc, w, row) = (d_cell.clone(), win.clone(), row.clone());
         btn.connect_clicked(move |_| {
             prefs::update(|p| p.bubble_style = style.to_string());
+            if let Some(r) = &row {
+                let (n, d) = bubble_name(style);
+                r.set_subtitle(&glib::markup_escape_text(&format!("{n} · {d}")));
+            }
             if let Some(d) = dc.borrow().as_ref() {
                 d.close();
             }

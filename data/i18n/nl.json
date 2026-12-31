@@ -861,6 +861,7 @@
 "Couldn't start the reset. Nothing was erased.": "Kon het resetten niet starten. Er is niets gewist.",
 "Not everything is erased yet": "Nog niet alles is gewist",
 "ChatCtrl couldn't erase all of its data on this phone. It stays closed until that's done, and tries again at every start.": "ChatCtrl kon niet al zijn gegevens op deze telefoon wissen. De app blijft dicht tot dat gebeurd is en probeert het bij elke start opnieuw.",
+"The video stopped.": "De video is gestopt.",
 "Try again": "Opnieuw proberen",
 "Not shown: sent from an unverified device.": "Niet getoond: verzonden vanaf een niet-geverifieerd apparaat.",
 "Not shown: the sender's verified identity changed.": "Niet getoond: de geverifieerde identiteit van de afzender is gewijzigd.",

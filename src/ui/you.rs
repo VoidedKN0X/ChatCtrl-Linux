@@ -48,7 +48,7 @@ pub fn open_named(win: &Window, session: Arc<Session>, name: &str) {
         "link" => crate::ui::link_device::open(win, session),
         "new-chat" => win.push(&crate::ui::new_chat::page(win, session)),
         "lock-setup" => crate::ui::lock::enable(win, || {}),
-        "bubbles" => crate::ui::settings::bubble_picker(win),
+        "bubbles" => crate::ui::settings::bubble_picker(win, None),
         "profile" => {
             if let Some(u) = session.client.user_id().map(|u| u.to_owned()) {
                 crate::ui::room::details::user_page(win, session, u, None);

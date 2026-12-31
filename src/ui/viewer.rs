@@ -14,7 +14,7 @@ use matrix_sdk::Client;
 
 use crate::i18n::t;
 use crate::rt;
-use crate::ui::{hand::Hand, media, window::Window};
+use crate::ui::{hand::Hand, hwseek, media, window::Window};
 
 fn shell(win: &Window, title: &str, content: &impl IsA<gtk::Widget>, client: &Client, source: &MediaSource, name: &str) -> (adw::NavigationPage, adw::ToolbarView) {
     let tv = adw::ToolbarView::new();
@@ -157,6 +157,88 @@ fn shows_play(b: &gtk::Button, on: bool) {
     }
 }
 
+/// A film that is open.
+struct Film {
+    hand: Hand,
+    /// Something went wrong with it: seen by the watch on what playbin says.
+    failed: Rc<Cell<bool>>,
+    _watch: gst::bus::BusWatchGuard,
+}
+
+/// For how long playbin may be at one thing; then the film hangs (the phone's video decoder can, at a jump).
+const HANGS_MS: i64 = 10_000;
+
+impl Film {
+    /// `software`: without the phone's video decoder.
+    fn new(tx: async_channel::Sender<gdk::Texture>, software: bool) -> Option<Film> {
+        let playbin = gst::ElementFactory::make("playbin").build().ok()?;
+        hwseek::watch(&playbin, software);
+        // Frames come to us as RGBA and are drawn into the window.
+        let sink = gst_app::AppSink::builder().caps(&gst::Caps::builder("video/x-raw").field("format", "RGBA").build()).max_buffers(2).drop(true).build();
+        let convert = gst::parse::bin_from_description("videoconvert ! videoscale", true).ok();
+        if let Some(bin) = convert {
+            let full = gst::Bin::new();
+            let _ = full.add_many([bin.upcast_ref::<gst::Element>(), sink.upcast_ref()]);
+            let _ = bin.link(&sink);
+            if let Some(pad) = bin.static_pad("sink") {
+                if let Ok(g) = gst::GhostPad::with_target(&pad) {
+                    let _ = full.add_pad(&g);
+                }
+            }
+            playbin.set_property("video-sink", &full);
+        }
+        sink.set_callbacks(
+            gst_app::AppSinkCallbacks::builder()
+                .new_sample(move |s| {
+                    let sample = s.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                    let Some(caps) = sample.caps() else { return Ok(gst::FlowSuccess::Ok) };
+                    let Some(st) = caps.structure(0) else { return Ok(gst::FlowSuccess::Ok) };
+                    let (Ok(wd), Ok(ht)) = (st.get::<i32>("width"), st.get::<i32>("height")) else { return Ok(gst::FlowSuccess::Ok) };
+                    let Some(buf) = sample.buffer() else { return Ok(gst::FlowSuccess::Ok) };
+                    let Ok(map) = buf.map_readable() else { return Ok(gst::FlowSuccess::Ok) };
+                    let bytes = glib::Bytes::from(map.as_slice());
+                    let tex = gdk::MemoryTexture::new(wd, ht, gdk::MemoryFormat::R8g8b8a8, &bytes, (wd * 4) as usize);
+                    let _ = tx.try_send(tex.upcast());
+                    Ok(gst::FlowSuccess::Ok)
+                })
+                .build(),
+        );
+        let failed: Rc<Cell<bool>> = Default::default();
+        let f = failed.clone();
+        let watch = playbin
+            .bus()?
+            .add_watch_local(move |_, msg| {
+                if let gst::MessageView::Error(_) = msg.view() {
+                    f.set(true);
+                }
+                glib::ControlFlow::Continue
+            })
+            .ok()?;
+        Some(Film { hand: Hand::new(&playbin)?, failed, _watch: watch })
+    }
+
+    fn is_broken(&self) -> bool {
+        self.failed.get() || self.hand.stuck_ms() > HANGS_MS
+    }
+}
+
+/// Test builds only (CHATCTRL_TEST_FILM=hang or error): the first film goes wrong as the phone's video decoder can.
+#[cfg(feature = "testhooks")]
+fn goes_wrong(hand: &Hand) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    let how = std::env::var("CHATCTRL_TEST_FILM").unwrap_or_default();
+    if how.is_empty() {
+        return;
+    }
+    ONCE.call_once(|| {
+        hand.run(move |pb| match (how.as_str(), pb.bus()) {
+            ("hang", _) => std::thread::sleep(std::time::Duration::from_secs(90)),
+            (_, Some(bus)) => drop(bus.post(gst::message::Error::builder(gst::CoreError::Failed, "Resource busy").src(pb).build())),
+            _ => {}
+        });
+    });
+}
+
 /// A video, played with GStreamer into the window.
 pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, caption: Option<String>) {
     let pic = gtk::Picture::builder().content_fit(gtk::ContentFit::Contain).hexpand(true).vexpand(true).build();
@@ -188,7 +270,7 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
     win.push(&page);
     crate::ui::room::voice::stop();
     // Only here: when the page goes, the player is stopped, on its own thread.
-    let pipeline: Rc<RefCell<Option<Hand>>> = Default::default();
+    let pipeline: Rc<RefCell<Option<Film>>> = Default::default();
     // Whether it is to play; and whether it waits for that, because the page can't be seen now.
     let (playing, away) = (Rc::new(Cell::new(true)), Rc::new(Cell::new(false)));
     // Closed while the video was still coming in: it must not start playing out of sight.
@@ -206,13 +288,13 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
             &page,
             move || {
                 away.set(true);
-                if let Some(pb) = p.borrow().as_ref() {
+                if let Some(pb) = p.borrow().as_ref().map(|f| &f.hand) {
                     pb.set_state(gst::State::Paused);
                 }
             },
             move || {
                 away2.set(false);
-                if let Some(pb) = p2.borrow().as_ref().filter(|_| playing.get()) {
+                if let Some(pb) = p2.borrow().as_ref().filter(|_| playing.get()).map(|f| &f.hand) {
                     pb.set_state(gst::State::Playing);
                 }
             },
@@ -235,41 +317,11 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
             w.toast(t("Couldn't play this"));
             return;
         }
-        let (Ok(playbin), Ok(uri)) = (gst::ElementFactory::make("playbin").build(), glib::filename_to_uri(&path, None)) else {
+        let Ok(uri) = glib::filename_to_uri(&path, None) else {
             w.toast(t("Couldn't play this"));
             return;
         };
-        // Frames come to us as RGBA and are drawn into the window.
-        let sink = gst_app::AppSink::builder().caps(&gst::Caps::builder("video/x-raw").field("format", "RGBA").build()).max_buffers(2).drop(true).build();
-        let convert = gst::parse::bin_from_description("videoconvert ! videoscale", true).ok();
-        if let Some(bin) = convert {
-            let full = gst::Bin::new();
-            let _ = full.add_many([bin.upcast_ref::<gst::Element>(), sink.upcast_ref()]);
-            let _ = bin.link(&sink);
-            if let Some(pad) = bin.static_pad("sink") {
-                if let Ok(g) = gst::GhostPad::with_target(&pad) {
-                    let _ = full.add_pad(&g);
-                }
-            }
-            playbin.set_property("video-sink", &full);
-        }
         let (tx, rx) = async_channel::bounded::<gdk::Texture>(2);
-        sink.set_callbacks(
-            gst_app::AppSinkCallbacks::builder()
-                .new_sample(move |s| {
-                    let sample = s.pull_sample().map_err(|_| gst::FlowError::Eos)?;
-                    let Some(caps) = sample.caps() else { return Ok(gst::FlowSuccess::Ok) };
-                    let Some(st) = caps.structure(0) else { return Ok(gst::FlowSuccess::Ok) };
-                    let (Ok(wd), Ok(ht)) = (st.get::<i32>("width"), st.get::<i32>("height")) else { return Ok(gst::FlowSuccess::Ok) };
-                    let Some(buf) = sample.buffer() else { return Ok(gst::FlowSuccess::Ok) };
-                    let Ok(map) = buf.map_readable() else { return Ok(gst::FlowSuccess::Ok) };
-                    let bytes = glib::Bytes::from(map.as_slice());
-                    let tex = gdk::MemoryTexture::new(wd, ht, gdk::MemoryFormat::R8g8b8a8, &bytes, (wd * 4) as usize);
-                    let _ = tx.try_send(tex.upcast());
-                    Ok(gst::FlowSuccess::Ok)
-                })
-                .build(),
-        );
         {
             let pic = pic.clone();
             rt::spawn_local(async move {
@@ -278,19 +330,18 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
                 }
             });
         }
-        let Some(hand) = Hand::new(&playbin) else {
+        let Some(film) = Film::new(tx.clone(), false) else {
             w.toast(t("Couldn't play this"));
             return;
         };
-        drop(playbin);
-        hand.load(uri.to_string(), if away.get() { gst::State::Paused } else { gst::State::Playing });
+        film.hand.load(uri.to_string(), if away.get() { gst::State::Paused } else { gst::State::Playing });
         stack.set_visible_child_name("video");
-        pipeline.replace(Some(hand));
+        pipeline.replace(Some(film));
         {
             let (pb, playing) = (pipeline.clone(), playing.clone());
             play.connect_clicked(move |p| {
                 let pb = pb.borrow();
-                let Some(pb) = pb.as_ref() else { return };
+                let Some(pb) = pb.as_ref().map(|f| &f.hand) else { return };
                 // At the end: from the start again.
                 let end = matches!((pb.place.position(playing.get()), pb.place.duration()), (Some(pos), Some(d)) if pos + 300 >= d);
                 if end {
@@ -305,7 +356,7 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
         {
             let pb = pipeline.clone();
             scale.connect_change_value(move |_, _, v| {
-                if let Some(pb) = pb.borrow().as_ref() {
+                if let Some(pb) = pb.borrow().as_ref().map(|f| &f.hand) {
                     if let Some(d) = pb.place.duration() {
                         pb.seek((d as f64 * v) as i64);
                     }
@@ -313,11 +364,39 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
                 glib::Propagation::Proceed
             });
         }
+        // It hangs, or can't go on: a button opens it again where it was, without the phone's video decoder.
+        let at = Rc::new(Cell::new(0));
+        let again = gtk::Button::builder().label(t("Try again")).css_classes(["pill"]).halign(gtk::Align::Center).build();
+        stack.add_named(&adw::StatusPage::builder().icon_name("dialog-warning-symbolic").title(t("The video stopped.")).child(&again).build(), Some("stopped"));
+        {
+            let (st, p, at, playing, away) = (stack.downgrade(), pipeline.clone(), at.clone(), playing.clone(), away.clone());
+            again.connect_clicked(move |_| {
+                // (The one that hangs is let go of on its own thread, however long that takes.)
+                let (Some(st), Some(film)) = (st.upgrade(), Film::new(tx.clone(), true)) else { return };
+                playing.set(true);
+                film.hand.load(uri.to_string(), if away.get() { gst::State::Paused } else { gst::State::Playing });
+                if at.get() > 0 {
+                    film.hand.seek(at.get());
+                }
+                p.replace(Some(film));
+                st.set_visible_child_name("video");
+            });
+        }
         glib::timeout_add_local(std::time::Duration::from_millis(250), move || {
-            let pb = pipeline.borrow();
-            let Some(pb) = pb.as_ref() else { return glib::ControlFlow::Break };
+            let film = pipeline.borrow();
+            let Some(film) = film.as_ref() else { return glib::ControlFlow::Break };
+            if film.is_broken() {
+                stack.set_visible_child_name("stopped");
+                return glib::ControlFlow::Continue;
+            }
+            let pb = &film.hand;
+            #[cfg(feature = "testhooks")]
+            if at.get() > 3000 {
+                goes_wrong(pb);
+            }
             if let (Some(pos), Some(d)) = (pb.place.position(playing.get()), pb.place.duration()) {
                 let pos = pos.min(d);
+                at.set(pos);
                 scale.set_value(pos as f64 / d as f64);
                 time.set_label(&format!("{} / {}", media::duration(pos as u64), media::duration(d as u64)));
                 shows_play(&play, !(playing.get() && pos + 300 < d));
