@@ -10,7 +10,7 @@ This file follows the release list in the app's AppStream metadata (`data/com.vk
 
 **New: Try again.** When a film stops by itself, the app says so, with a button that opens it again at the same place.
 
-**Fixed: Settings.** After restoring a file, the page went on showing the old choices until it was opened again; now it shows the restored ones at once. The row "Chat bubbles" also shows a new choice right away.
+**Fixed: Settings.** The row "Chat bubbles" shows a new choice right away.
 
 **Fixed: a rare crash.** ChatCtrl could, rarely, close by itself while a window to save a file closed.
 

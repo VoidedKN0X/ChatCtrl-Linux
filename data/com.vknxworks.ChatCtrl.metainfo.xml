@@ -71,7 +71,7 @@
       <description>
         <p>After a jump, the phone's video chip gets stuck with films of some sizes and formats, for example 640 x 352. The processor now reads those.</p>
         <p>When a film stops by itself, the app says so, with a button that opens it again at the same place.</p>
-        <p>After restoring a file, the page went on showing the old choices until it was opened again; now it shows the restored ones at once. The row "Chat bubbles" also shows a new choice right away.</p>
+        <p>The row "Chat bubbles" shows a new choice right away.</p>
         <p>ChatCtrl could, rarely, close by itself while a window to save a file closed.</p>
       </description>
       <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.35</url>
