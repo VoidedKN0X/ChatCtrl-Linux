@@ -1178,16 +1178,21 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
                 }
             }
             w if w.starts_with("attach:") => attach::send_all(&ctx, vec![std::path::PathBuf::from(&w[7..])], Some("A caption".into()), None),
-            "voice" => match voice::Recorder::start() {
-                Ok(rec) => {
-                    let ctx2 = ctx.clone();
-                    glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || match rec.stop() {
-                        Some(clip) => attach::send_voice(&ctx2, clip, None),
-                        None => ctx2.toast("recording too short"),
-                    });
-                }
-                Err(e) => ctx.toast(&e.to_string()),
-            },
+            "voice" => {
+                let ctx = ctx.clone();
+                rt::spawn_local(async move {
+                    match voice::Recorder::start().await {
+                        Ok(rec) => {
+                            glib::timeout_future(std::time::Duration::from_secs(3)).await;
+                            match rec.stop().await {
+                                Some(clip) => attach::send_voice(&ctx, clip, None),
+                                None => ctx.toast("recording too short"),
+                            }
+                        }
+                        Err(e) => ctx.toast(&e.to_string()),
+                    }
+                });
+            }
             "actions" => {
                 let n = ctx.store.n_items();
                 if let Some(item) = (0..n).rev().filter_map(|i| ctx.event_at(i)).find(|i| i.as_event().is_some_and(|e| e.content().as_msglike().is_some())) {

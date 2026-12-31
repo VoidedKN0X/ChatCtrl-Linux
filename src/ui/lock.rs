@@ -364,6 +364,9 @@ pub fn answered(win: &Window) -> bool {
 fn unlock(win: &Window) {
     lock::unlocked();
     crate::ui::cover::hide(win.widget());
+    if crate::ui::room::voice::dropped(false) {
+        win.toast(t("The app locked while you were recording, so the recording wasn't kept"));
+    }
     win.unlocked();
     if lock::take_unsaved() {
         win.toast(t("Unlocked, but this couldn't be saved. Is this phone's storage full?"));

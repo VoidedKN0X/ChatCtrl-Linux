@@ -618,6 +618,7 @@
 "Too easy to guess. Try a less obvious PIN.": "Te makkelijk te raden. Probeer een minder voor de hand liggende pincode.",
 "Too many attempts. Wait a moment and try again.": "Te veel pogingen. Wacht even en probeer opnieuw.",
 "Too many tries. Try again in {seconds} s": "Te veel pogingen. Probeer opnieuw over {seconds} s",
+"The app locked while you were recording, so the recording wasn't kept": "De app werd vergrendeld terwijl je opnam, dus de opname is niet bewaard",
 "Too short — hold on a little longer": "Te kort — houd iets langer vast",
 "Topic": "Onderwerp",
 "Topic (optional)": "Onderwerp (optioneel)",
@@ -899,5 +900,6 @@
 "The earlier sign-in couldn't be kept, so the new one wasn't saved. Try again.": "De eerdere aanmelding kon niet worden bewaard, dus is de nieuwe niet opgeslagen. Probeer het opnieuw.",
 "Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Je aanmelding bij {server} staat niet meer in de sleutelbos van deze telefoon. Meld je opnieuw aan.",
 "This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
-"A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Er is een vingerafdruk toegevoegd of verwijderd. Ontgrendel met je pincode en zet ontgrendelen met vingerafdruk daarna opnieuw aan."
+"A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Er is een vingerafdruk toegevoegd of verwijderd. Ontgrendel met je pincode en zet ontgrendelen met vingerafdruk daarna opnieuw aan.",
+"Another app may be using it.": "Misschien gebruikt een andere app hem."
 }

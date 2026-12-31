@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gst::prelude::*;
-use gtk::glib;
+use gtk::{gio, glib};
 use matrix_sdk::ruma::events::room::MediaSource;
 
 use super::Ctx;
@@ -37,11 +37,14 @@ pub struct Recorder {
     started: std::time::Instant,
     levels: Rc<RefCell<Vec<f32>>>,
     last: Rc<Cell<f32>>,
+    /// The microphone went away: nothing more will come out of it.
+    broken: Rc<Cell<bool>>,
     _watch: gst::bus::BusWatchGuard,
 }
 
 impl Recorder {
-    pub fn start() -> anyhow::Result<Self> {
+    /// (The sound service may take its time, or not answer at all: whatever asks it is on another thread.)
+    pub async fn start() -> anyhow::Result<Self> {
         if !init() {
             anyhow::bail!("GStreamer isn't available");
         }
@@ -49,18 +52,22 @@ impl Recorder {
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(format!("voice-{}.ogg", uuid::Uuid::new_v4()));
         // Test builds can record a test tone instead of the microphone.
-        let source = if crate::hook!("CHATCTRL_TEST_TONE").is_ok() { "audiotestsrc is-live=true" } else { "autoaudiosrc" };
+        let source = if crate::hook!("CHATCTRL_TEST_TONE").is_ok() { "audiotestsrc is-live=true" } else { gio::spawn_blocking(crate::ui::mic::source).await.ok().flatten().ok_or_else(|| anyhow::anyhow!(t("Another app may be using it.")))? };
         let desc = format!(
-            "{source} ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=1 ! level interval=100000000 post-messages=true ! opusenc bitrate=32000 ! oggmux ! filesink location=\"{}\"",
+            "{source} ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=1 ! level interval=100000000 post-messages=true ! opusenc bitrate=32000 ! oggmux ! filesink buffer-mode=unbuffered location=\"{}\"",
             path.display()
         );
         let pipeline = gst::parse::launch(&desc)?.downcast::<gst::Pipeline>().map_err(|_| anyhow::anyhow!("not a pipeline"))?;
         let levels: Rc<RefCell<Vec<f32>>> = Default::default();
         let last = Rc::new(Cell::new(0.0f32));
         let bus = pipeline.bus().ok_or_else(|| anyhow::anyhow!("no bus"))?;
+        let broken = Rc::new(Cell::new(false));
         let watch = {
-            let (levels, last) = (levels.clone(), last.clone());
+            let (levels, last, broken) = (levels.clone(), last.clone(), broken.clone());
             bus.add_watch_local(move |_, msg| {
+                if let gst::MessageView::Error(_) = msg.view() {
+                    broken.set(true);
+                }
                 if let gst::MessageView::Element(e) = msg.view() {
                     if let Some(s) = e.structure() {
                         if s.name() == "level" {
@@ -78,8 +85,15 @@ impl Recorder {
                 glib::ControlFlow::Continue
             })?
         };
-        pipeline.set_state(gst::State::Playing)?;
-        Ok(Self { pipeline, path, started: std::time::Instant::now(), levels, last, _watch: watch })
+        let p = pipeline.clone();
+        let playing = glib::future_with_timeout(std::time::Duration::from_secs(5), gio::spawn_blocking(move || p.set_state(gst::State::Playing).is_ok())).await;
+        let rec = Self { pipeline, path, started: std::time::Instant::now(), levels, last, broken, _watch: watch };
+        if !matches!(playing, Ok(Ok(true))) {
+            rec.broken.set(true);
+            rec.cancel().await;
+            anyhow::bail!(t("Another app may be using it."));
+        }
+        Ok(rec)
     }
 
     pub fn elapsed_ms(&self) -> u64 {
@@ -90,28 +104,32 @@ impl Recorder {
         self.last.get()
     }
 
-    fn finish(&self) {
-        self.pipeline.send_event(gst::event::Eos::new());
-        if let Some(bus) = self.pipeline.bus() {
-            let _ = bus.timed_pop_filtered(gst::ClockTime::from_seconds(3), &[gst::MessageType::Eos, gst::MessageType::Error]);
-        }
-        let _ = self.pipeline.set_state(gst::State::Null);
+    /// Nothing has come from the microphone so far.
+    pub fn is_empty(&self) -> bool {
+        self.levels.borrow().is_empty()
+    }
+
+    async fn finish(&self) {
+        let (p, whole) = (self.pipeline.clone(), !self.broken.get());
+        let _ = gio::spawn_blocking(move || crate::ui::mic::finish(&p, whole)).await;
     }
 
     /// Stops and returns the clip, or None if it was too short to be useful.
-    pub fn stop(self) -> Option<VoiceClip> {
+    pub async fn stop(self) -> Option<VoiceClip> {
         let ms = self.elapsed_ms();
-        self.finish();
+        self.finish().await;
         if ms < 800 {
             let _ = std::fs::remove_file(&self.path);
             return None;
         }
         let waveform = downsample(&self.levels.borrow(), 100);
+        // (Ten levels a second: when the sound stopped partway, the message is as long as what was heard.)
+        let ms = ms.min(self.levels.borrow().len() as u64 * 100 + 500);
         Some(VoiceClip { path: self.path.clone(), duration_ms: ms, waveform })
     }
 
-    pub fn cancel(self) {
-        self.finish();
+    pub async fn cancel(self) {
+        self.finish().await;
         let _ = std::fs::remove_file(&self.path);
     }
 }
@@ -144,6 +162,15 @@ struct Playing {
 
 thread_local! {
     static CURRENT: RefCell<Option<Playing>> = const { RefCell::new(None) };
+}
+
+thread_local! {
+    static DROPPED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A recording was dropped because the app locked; unlocking says so. Gives what it was before.
+pub fn dropped(now: bool) -> bool {
+    DROPPED.replace(now)
 }
 
 /// Stops whatever voice message or clip is playing.

@@ -618,6 +618,7 @@
 "Too easy to guess. Try a less obvious PIN.": "Zu leicht zu erraten. Versuche eine weniger offensichtliche PIN.",
 "Too many attempts. Wait a moment and try again.": "Zu viele Versuche. Warte einen Moment und versuche es erneut.",
 "Too many tries. Try again in {seconds} s": "Zu viele Versuche. Versuche es in {seconds} s erneut",
+"The app locked while you were recording, so the recording wasn't kept": "Die App wurde während der Aufnahme gesperrt, die Aufnahme wurde deshalb nicht behalten",
 "Too short — hold on a little longer": "Zu kurz — halte etwas länger gedrückt",
 "Topic": "Thema",
 "Topic (optional)": "Thema (optional)",
@@ -899,5 +900,6 @@
 "The earlier sign-in couldn't be kept, so the new one wasn't saved. Try again.": "Die frühere Anmeldung konnte nicht aufbewahrt werden, deshalb wurde die neue nicht gespeichert. Versuche es noch einmal.",
 "Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Deine Anmeldung bei {server} ist nicht mehr im Schlüsselbund dieses Telefons. Melde dich neu an.",
 "This couldn't be saved. Is this phone's storage full?": "Das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?",
-"A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Ein Fingerabdruck wurde hinzugefügt oder entfernt. Entsperre mit deiner PIN und aktiviere das Entsperren per Fingerabdruck dann erneut."
+"A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Ein Fingerabdruck wurde hinzugefügt oder entfernt. Entsperre mit deiner PIN und aktiviere das Entsperren per Fingerabdruck dann erneut.",
+"Another app may be using it.": "Vielleicht verwendet es eine andere App."
 }

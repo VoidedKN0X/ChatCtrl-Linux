@@ -18,7 +18,7 @@ testhooks = []
 [dependencies]
 webkit6 = { version = "0.6.1", features = ["v2_50"], optional = true }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
-gio = { version = "0.22", features = ["v2_70"] }
+gio = { version = "0.22", features = ["v2_74"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_8"] }
 shumate = { package = "libshumate", version = "0.8", optional = true }
 matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encryption", "automatic-room-key-forwarding", "sqlite", "rustls-aws-lc-rs", "sso-login", "qrcode", "markdown", "experimental-widgets"] }

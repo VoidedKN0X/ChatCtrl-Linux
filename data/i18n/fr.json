@@ -618,6 +618,7 @@
 "Too easy to guess. Try a less obvious PIN.": "Trop facile à deviner. Essayez un code PIN moins évident.",
 "Too many attempts. Wait a moment and try again.": "Trop de tentatives. Patientez un instant et réessayez.",
 "Too many tries. Try again in {seconds} s": "Trop de tentatives. Réessayez dans {seconds} s",
+"The app locked while you were recording, so the recording wasn't kept": "L'app s'est verrouillée pendant l'enregistrement, il n'a donc pas été conservé",
 "Too short — hold on a little longer": "Trop court — maintenez un peu plus longtemps",
 "Topic": "Sujet",
 "Topic (optional)": "Sujet (facultatif)",
@@ -899,5 +900,6 @@
 "The earlier sign-in couldn't be kept, so the new one wasn't saved. Try again.": "La connexion précédente n'a pas pu être conservée, donc la nouvelle n'a pas été enregistrée. Réessayez.",
 "Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Votre connexion à {server} n'est plus dans le trousseau de ce téléphone. Reconnectez-vous.",
 "This couldn't be saved. Is this phone's storage full?": "Cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?",
-"A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Une empreinte a été ajoutée ou supprimée. Déverrouillez avec votre code PIN, puis réactivez le déverrouillage par empreinte."
+"A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Une empreinte a été ajoutée ou supprimée. Déverrouillez avec votre code PIN, puis réactivez le déverrouillage par empreinte.",
+"Another app may be using it.": "Une autre appli l'utilise peut-être."
 }

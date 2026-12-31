@@ -42,6 +42,8 @@ pub struct Composer {
     rec_time: gtk::Label,
     rec_level: gtk::LevelBar,
     recorder: RefCell<Option<super::voice::Recorder>>,
+    /// The microphone is on its way.
+    starting: Cell<bool>,
     mentions: RefCell<Vec<(String, OwnedUserId)>>,
     suggest: gtk::Popover,
     suggest_list: gtk::ListBox,
@@ -126,6 +128,7 @@ impl Composer {
             rec_time,
             rec_level,
             recorder: RefCell::new(None),
+            starting: Cell::new(false),
             mentions: RefCell::new(Vec::new()),
             suggest,
             suggest_list,
@@ -647,41 +650,79 @@ impl Composer {
     // ---- voice messages
 
     fn start_recording(self: &Rc<Self>) {
-        let Some(ctx) = self.ctx() else { return };
-        match super::voice::Recorder::start() {
-            Ok(rec) => {
-                self.recorder.replace(Some(rec));
-                self.input_row.set_visible(false);
-                self.recording.set_visible(true);
-                let me = self.clone();
-                glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
-                    let r = me.recorder.borrow();
-                    let Some(rec) = r.as_ref() else { return glib::ControlFlow::Break };
-                    me.rec_time.set_label(&crate::ui::media::duration(rec.elapsed_ms()));
-                    me.rec_level.set_value(rec.level() as f64);
-                    glib::ControlFlow::Continue
-                });
-            }
-            Err(e) => ctx.toast(&format!("{}: {e}", t("Couldn't start the microphone"))),
+        if self.starting.replace(true) {
+            return;
         }
+        let me = self.clone();
+        rt::spawn_local(async move {
+            let rec = super::voice::Recorder::start().await;
+            me.starting.set(false);
+            match rec {
+                // (The room or the window was closed meanwhile.)
+                Ok(rec) if me.gone() => rec.cancel().await,
+                Ok(rec) => me.is_recording(rec),
+                Err(e) => {
+                    if let Some(ctx) = me.ctx() {
+                        ctx.toast(&format!("{}: {e}", t("Couldn't start the microphone")));
+                    }
+                }
+            }
+        });
+    }
+
+    /// The room was closed, or the window (which is only hidden while the app keeps running for notifications).
+    fn gone(&self) -> bool {
+        self.recording.root().is_none_or(|w| !w.is_visible())
+    }
+
+    fn is_recording(self: &Rc<Self>, rec: super::voice::Recorder) {
+        self.recorder.replace(Some(rec));
+        self.input_row.set_visible(false);
+        self.recording.set_visible(true);
+        let me = self.clone();
+        glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
+            // The room or the window was closed, or the app locked: nobody can stop it any more.
+            let locked = crate::data::lock::is_locked();
+            if locked || me.gone() {
+                if locked && me.recorder.borrow().is_some() {
+                    super::voice::dropped(true);
+                }
+                me.stop_recording(false);
+                return glib::ControlFlow::Break;
+            }
+            let r = me.recorder.borrow();
+            let Some(rec) = r.as_ref() else { return glib::ControlFlow::Break };
+            me.rec_time.set_label(&crate::ui::media::duration(rec.elapsed_ms()));
+            me.rec_level.set_value(rec.level() as f64);
+            glib::ControlFlow::Continue
+        });
     }
 
     fn stop_recording(&self, send: bool) {
         self.input_row.set_visible(true);
         self.recording.set_visible(false);
         let Some(rec) = self.recorder.borrow_mut().take() else { return };
-        let Some(ctx) = self.ctx() else { return };
-        if !send {
-            rec.cancel();
+        let Some(ctx) = self.ctx().filter(|_| send) else {
+            rt::spawn_local(rec.cancel());
+            return;
+        };
+        // (The sound service was there, but no sound ever came: no microphone, or another app keeps it.)
+        if rec.elapsed_ms() >= 800 && rec.is_empty() {
+            rt::spawn_local(rec.cancel());
+            ctx.toast(&format!("{}: {}", t("Couldn't start the microphone"), t("Another app may be using it.")));
             return;
         }
-        match rec.stop() {
-            Some(clip) => {
-                let reply = self.take_reply();
+        if rec.elapsed_ms() < 800 {
+            rt::spawn_local(rec.cancel());
+            ctx.toast(t("Too short — hold on a little longer"));
+            return;
+        }
+        let reply = self.take_reply();
+        rt::spawn_local(async move {
+            if let Some(clip) = rec.stop().await {
                 super::attach::send_voice(&ctx, clip, reply);
             }
-            None => ctx.toast(t("Too short — hold on a little longer")),
-        }
+        });
     }
 }
 
