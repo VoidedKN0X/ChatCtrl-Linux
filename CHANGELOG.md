@@ -4,6 +4,16 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.37 (2026-12-31)
+
+**A film that stays stuck after a jump.** When no picture comes for ten seconds after a jump in a film, ChatCtrl now says "The video stopped." "Try again" goes on from the place you jumped to, with the processor instead of the video chip. A film that was paused stays paused.
+
+**Fixed: a jump in a paused film.** The picture now changes to the new place at once; before, it changed only when you played on.
+
+**Voice messages leave nothing behind.** Files of voice messages left in ChatCtrl's own folder by an earlier run are deleted at the next start. A message still waiting to be sent keeps its sound.
+
+Seen on a PC with the phone's system and a made-up server: a voice message sent while the server was away, ChatCtrl ended and started again: the left file was gone, and the message went out complete once the server was back; every page in German and French on a screen of 360 points; at rest at most 20 ms of processor time in 30 seconds. On a Fairphone 6: the update from 1.0.36 with a PIN, a wrong and the right PIN, three fresh starts, and jumps in a made-up film, playing and paused. The page for a stuck film was seen there with a test build only, playing and paused, because the released version already gives the films known to get stuck to the processor. Not tried: a real server, a real microphone, and a stuck film in the released version.
+
 ## v1.0.36 (2026-12-31)
 
 **Fixed: the microphone could stay on.** Since version 1.0.0 the microphone could stay on when you left a chat, or closed ChatCtrl's window, while recording a voice message, until ChatCtrl itself was ended. Nothing was sent: the sound went only into a file in ChatCtrl's own folder on the phone. Now a recording ends when you leave the chat, close the window or the app locks. It isn't kept, and after a lock ChatCtrl says so when you unlock it. Files left by older versions can still be there: ChatCtrl empties that folder whenever the app locks, and otherwise at a start when nothing was added to it for a day.
