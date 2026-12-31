@@ -4,6 +4,18 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.35 (2026-12-31)
+
+**Fixed: films that got stuck on the Fairphone 6.** After a jump, the phone's video chip gets stuck with films of some sizes and formats, for example 640 x 352. The processor now reads those.
+
+**New: Try again.** When a film stops by itself, the app says so, with a button that opens it again at the same place.
+
+**Fixed: Settings.** After restoring a file, the page went on showing the old choices until it was opened again; now it shows the restored ones at once. The row "Chat bubbles" also shows a new choice right away.
+
+**Fixed: a rare crash.** ChatCtrl could, rarely, close by itself while a window to save a file closed.
+
+Checked on a Fairphone 6 with a made-up server: sent films of 640 x 352 and 1280 x 720, their preview pictures, playing and jumps; the update from the last version with a PIN, a wrong and the right PIN. On a PC with the phone's system: the message that a film stopped, with Try again; settings to a file and back; the main pages in German and French on a screen of 360 points; the pages at rest. Not tried: a real Matrix server, and a film that gets stuck by itself.
+
 ## v1.0.34 (2026-12-30)
 
 "Forgot PIN?" now erases only once your phone's keyring is open. The keyring can ask for its password first, and that question can stay up for two minutes; before, your sign-in and chats were already being erased while it waited (found by reading). Close the question, leave it unanswered or answer the phone's own question with no, and nothing is touched: the page says the lock is still on. With large text, the quick reactions go over two lines, so "More reactions" is in sight; the grey hint in an empty field shows whole; and a sheet's long title takes two lines. "Explore" says under the server field what it is for. Checked on a Fairphone 6 with made-up data, a stand-in for the server and a test build of the same code: updated from 1.0.33 with a PIN, a wrong PIN refused, the right one opens, five locked starts in a row, the reactions, the sheets and "Forgot PIN?" to its end. On a PC with the phone's system: the main pages in German at normal and large text, in English and German on its side, 400 starts, and every file compared before and after for each of those answers. Not tried: a real Matrix server and calls.
