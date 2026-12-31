@@ -4,6 +4,18 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.36 (2026-12-31)
+
+**Fixed: the microphone could stay on.** Since version 1.0.0 the microphone could stay on when you left a chat, or closed ChatCtrl's window, while recording a voice message, until ChatCtrl itself was ended. Nothing was sent: the sound went only into a file in ChatCtrl's own folder on the phone. Now a recording ends when you leave the chat, close the window or the app locks. It isn't kept, and after a lock ChatCtrl says so when you unlock it. Files left by older versions can still be there: ChatCtrl empties that folder whenever the app locks, and otherwise at a start when nothing was added to it for a day.
+
+**Voice messages when the sound service is stuck.** With a sound service that does not answer, ChatCtrl could stand still while starting or ending a voice message. Now it stays usable and says that the microphone couldn't be started, also when there is no microphone. When the sound stops coming in the middle, what was said until then is sent.
+
+**Films that got stuck after a jump.** On the Fairphone 6, small H.264 films of one kind (baseline profile, level 3) showed no picture any more after a jump. The processor now reads those; other H.264 films still use the video chip.
+
+**Screen readers no longer end the app.** When a message with a link in it was changed or went away while a screen reader was on, ChatCtrl could end by itself a moment later. Nothing changes when no screen reader is used.
+
+Seen on a PC with the phone's system and a made-up server: the microphone's connection counted every second after leaving the chat, closing the window and locking (an older build kept it open, this version closed it at once); a sound service missing, not answering, without a microphone, stopping partway and normal; pages with links opened and closed for a minute while a test program read them the way a screen reader does (an older build ended, this version did not); every page in German and French on a screen of 360 points. On a Fairphone 6: the update from 1.0.35 with a PIN, a wrong and the right PIN, three fresh starts, a voice message made from a test tone, and two made-up films, one of each kind, with three jumps. Not tried: a real microphone, a real server, a real screen reader on the phone, and a reader whose very first question to the app is what's under the finger, on a link; that may still go wrong.
+
 ## v1.0.35 (2026-12-31)
 
 **Fixed: films that got stuck on the Fairphone 6.** After a jump, the phone's video chip gets stuck with films of some sizes and formats, for example 640 x 352. The processor now reads those.

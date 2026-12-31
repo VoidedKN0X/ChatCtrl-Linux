@@ -67,6 +67,12 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.36" date="2026-12-31">
+      <description>
+        <p>Since version 1.0.0 the microphone could stay on when you left a chat, or closed ChatCtrl's window, while recording a voice message, until ChatCtrl itself was ended. Nothing was sent: the sound went only into a file in ChatCtrl's own folder on the phone. Now a recording ends when you leave the chat, close the window or the app locks. It isn't kept, and after a lock ChatCtrl says so when you unlock it. Files left by older versions can still be there: ChatCtrl empties that folder whenever the app locks, and otherwise at a start when nothing was added to it for a day.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.36</url>
+    </release>
     <release version="1.0.35" date="2026-12-31">
       <description>
         <p>After a jump, the phone's video chip gets stuck with films of some sizes and formats, for example 640 x 352. The processor now reads those.</p>
