@@ -14,7 +14,7 @@ use matrix_sdk::Client;
 
 use crate::i18n::t;
 use crate::rt;
-use crate::ui::{hand::Hand, hwseek, media, window::Window};
+use crate::ui::{hand::Hand, hwseek, media, still::Still, window::Window};
 
 fn shell(win: &Window, title: &str, content: &impl IsA<gtk::Widget>, client: &Client, source: &MediaSource, name: &str) -> (adw::NavigationPage, adw::ToolbarView) {
     let tv = adw::ToolbarView::new();
@@ -162,6 +162,11 @@ struct Film {
     hand: Hand,
     /// Something went wrong with it: seen by the watch on what playbin says.
     failed: Rc<Cell<bool>>,
+    /// The film itself, only to ask it how far it is: every order goes through [hand].
+    playbin: gst::Element,
+    still: Still,
+    /// Opened without the phone's video decoder.
+    software: bool,
     _watch: gst::bus::BusWatchGuard,
 }
 
@@ -187,18 +192,26 @@ impl Film {
             }
             playbin.set_property("video-sink", &full);
         }
+        let show = move |sample: gst::Sample| {
+            let Some(caps) = sample.caps() else { return };
+            let Some(st) = caps.structure(0) else { return };
+            let (Ok(wd), Ok(ht)) = (st.get::<i32>("width"), st.get::<i32>("height")) else { return };
+            let Some(buf) = sample.buffer() else { return };
+            let Ok(map) = buf.map_readable() else { return };
+            let bytes = glib::Bytes::from(map.as_slice());
+            let tex = gdk::MemoryTexture::new(wd, ht, gdk::MemoryFormat::R8g8b8a8, &bytes, (wd * 4) as usize);
+            let _ = tx.try_send(tex.upcast());
+        };
+        let first = show.clone();
         sink.set_callbacks(
             gst_app::AppSinkCallbacks::builder()
+                // (After a jump while it's paused, this is all that comes.)
+                .new_preroll(move |s| {
+                    first(s.pull_preroll().map_err(|_| gst::FlowError::Eos)?);
+                    Ok(gst::FlowSuccess::Ok)
+                })
                 .new_sample(move |s| {
-                    let sample = s.pull_sample().map_err(|_| gst::FlowError::Eos)?;
-                    let Some(caps) = sample.caps() else { return Ok(gst::FlowSuccess::Ok) };
-                    let Some(st) = caps.structure(0) else { return Ok(gst::FlowSuccess::Ok) };
-                    let (Ok(wd), Ok(ht)) = (st.get::<i32>("width"), st.get::<i32>("height")) else { return Ok(gst::FlowSuccess::Ok) };
-                    let Some(buf) = sample.buffer() else { return Ok(gst::FlowSuccess::Ok) };
-                    let Ok(map) = buf.map_readable() else { return Ok(gst::FlowSuccess::Ok) };
-                    let bytes = glib::Bytes::from(map.as_slice());
-                    let tex = gdk::MemoryTexture::new(wd, ht, gdk::MemoryFormat::R8g8b8a8, &bytes, (wd * 4) as usize);
-                    let _ = tx.try_send(tex.upcast());
+                    show(s.pull_sample().map_err(|_| gst::FlowError::Eos)?);
                     Ok(gst::FlowSuccess::Ok)
                 })
                 .build(),
@@ -214,7 +227,23 @@ impl Film {
                 glib::ControlFlow::Continue
             })
             .ok()?;
-        Some(Film { hand: Hand::new(&playbin)?, failed, _watch: watch })
+        Some(Film { hand: Hand::new(&playbin)?, failed, playbin, still: Still::default(), software, _watch: watch })
+    }
+
+    /// Every jump goes through here.
+    fn jump(&self, ms: i64) {
+        self.still.jump(ms.max(0) as u64);
+        self.hand.seek(ms);
+    }
+
+    /// The phone's video decoder was sent somewhere and no picture came from there: broken from now on. Where that was.
+    fn never(&self, front: bool) -> Option<i64> {
+        if self.software {
+            return None;
+        }
+        let to = self.still.never(&self.playbin, front)?;
+        self.failed.set(true);
+        Some(to as i64)
     }
 
     fn is_broken(&self) -> bool {
@@ -341,11 +370,12 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
             let (pb, playing) = (pipeline.clone(), playing.clone());
             play.connect_clicked(move |p| {
                 let pb = pb.borrow();
-                let Some(pb) = pb.as_ref().map(|f| &f.hand) else { return };
+                let Some(film) = pb.as_ref() else { return };
+                let pb = &film.hand;
                 // At the end: from the start again.
                 let end = matches!((pb.place.position(playing.get()), pb.place.duration()), (Some(pos), Some(d)) if pos + 300 >= d);
                 if end {
-                    pb.seek(0);
+                    film.jump(0);
                 }
                 let on = end || !playing.get();
                 pb.set_state(if on { gst::State::Playing } else { gst::State::Paused });
@@ -356,9 +386,9 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
         {
             let pb = pipeline.clone();
             scale.connect_change_value(move |_, _, v| {
-                if let Some(pb) = pb.borrow().as_ref().map(|f| &f.hand) {
-                    if let Some(d) = pb.place.duration() {
-                        pb.seek((d as f64 * v) as i64);
+                if let Some(film) = pb.borrow().as_ref() {
+                    if let Some(d) = film.hand.place.duration() {
+                        film.jump((d as f64 * v) as i64);
                     }
                 }
                 glib::Propagation::Proceed
@@ -373,10 +403,10 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
             again.connect_clicked(move |_| {
                 // (The one that hangs is let go of on its own thread, however long that takes.)
                 let (Some(st), Some(film)) = (st.upgrade(), Film::new(tx.clone(), true)) else { return };
-                playing.set(true);
-                film.hand.load(uri.to_string(), if away.get() { gst::State::Paused } else { gst::State::Playing });
+                // (A film that was paused stays paused.)
+                film.hand.load(uri.to_string(), if away.get() || !playing.get() { gst::State::Paused } else { gst::State::Playing });
                 if at.get() > 0 {
-                    film.hand.seek(at.get());
+                    film.jump(at.get());
                 }
                 p.replace(Some(film));
                 st.set_visible_child_name("video");
@@ -387,6 +417,12 @@ pub fn video(win: &Window, client: &Client, source: MediaSource, name: String, c
             let Some(film) = film.as_ref() else { return glib::ControlFlow::Break };
             if film.is_broken() {
                 stack.set_visible_child_name("stopped");
+                return glib::ControlFlow::Continue;
+            }
+            let front = stack.is_mapped() && stack.root().and_downcast::<gtk::Window>().is_some_and(|w| w.is_active() && !w.is_suspended());
+            if let Some(to) = film.never(front) {
+                // "Try again" goes on from there.
+                at.set(to);
                 return glib::ControlFlow::Continue;
             }
             let pb = &film.hand;

@@ -403,6 +403,24 @@ pub fn clear_open_dir(all: bool) {
     }
 }
 
+/// Deletes the voice messages an earlier run left behind: what was sent, or still waits to be sent, is kept by the
+/// Matrix store. Once a run, before anything can be recorded in it.
+pub fn clear_voice() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| clear_voice_in(&open_dir().join("voice")));
+}
+
+fn clear_voice_in(dir: &std::path::Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let ours = e.file_name().to_str().and_then(|n| n.strip_prefix("voice-")?.strip_suffix(".ogg")).is_some_and(|id| uuid::Uuid::parse_str(id).is_ok());
+        // (Not a link, nor a folder.)
+        if ours && e.file_type().is_ok_and(|t| t.is_file()) {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 fn safe_name(name: &str) -> String {
     let n: String = name.chars().map(|c| if c == '/' || c == '\\' || c.is_control() { '_' } else { c }).collect();
     let n = n.trim_start_matches('.').to_string();
@@ -487,6 +505,26 @@ pub fn duration(ms: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_left_over_voice_messages_go() {
+        let dir = std::env::temp_dir().join(format!("chatctrl-voice-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join(format!("voice-{}.ogg", uuid::Uuid::nil()))).unwrap();
+        let left = dir.join(format!("voice-{}.ogg", uuid::Uuid::new_v4()));
+        let keep = ["voice-note.ogg", "voice-.ogg", "holiday.ogg", "voice-6b7a1c5e-0000-4000-8000-000000000000.ogg.part"].map(|n| dir.join(n));
+        for f in keep.iter().chain([&left]) {
+            std::fs::write(f, "x").unwrap();
+        }
+        let link = dir.join(format!("voice-{}.ogg", uuid::Uuid::max()));
+        std::os::unix::fs::symlink(&keep[0], &link).unwrap();
+        clear_voice_in(&dir);
+        assert!(!left.exists());
+        assert!(keep.iter().all(|f| f.exists()) && link.exists());
+        assert!(dir.join(format!("voice-{}.ogg", uuid::Uuid::nil())).is_dir());
+        // (No folder yet: nothing to do.)
+        clear_voice_in(&dir.join("none"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     /// A GIF of w x h with n frames of one pixel, with a palette and an extension before each.
     fn gif(w: u16, h: u16, n: u32) -> Vec<u8> {

@@ -156,6 +156,7 @@ impl Window {
         }
         CURRENT.with(|c| c.replace(Some(this.clone())));
         crate::ui::media::clear_open_dir(false);
+        crate::ui::media::clear_voice();
         this
     }
 
