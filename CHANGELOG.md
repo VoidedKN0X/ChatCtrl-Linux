@@ -4,6 +4,18 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.38 (2027-01-01)
+
+**Changing a topic.** The cursor is in the field when the window opens.
+
+**With a keyboard or a screen reader.** The Escape key closes "Room info" and "Chat info" right after they open. The search fields have a name that is read aloud.
+
+**Long messages with large text.** With the text twice as large, or in a narrow window, a long message at the bottom keeps its first and last line. In German, French and Dutch, long words in messages are split where they should be.
+
+**Settings saved for the first time are always kept.** Rarely, a file that was read at the very moment it was first saved counted as unreadable until the next start. That was found in a test, never seen in the app.
+
+Seen on a PC with the phone's system and a made-up server: a topic typed and saved; "Room info" closed with the Escape key; the longest messages in German and French on a screen of 360 points, in normal and double text; 12 pages in German and French on that screen, also with larger text; 400 starts, half of them on one processor core and half of them with the app lock on. On a Fairphone 6: the update from the version before with a PIN, a wrong and the right PIN, and five locked starts. Not seen on the phone itself: the window for the topic.
+
 ## v1.0.37 (2026-12-31)
 
 **A film that stays stuck after a jump.** When no picture comes for ten seconds after a jump in a film, ChatCtrl now says "The video stopped." "Try again" goes on from the place you jumped to, with the processor instead of the video chip. A film that was paused stays paused.
