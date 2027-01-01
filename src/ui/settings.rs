@@ -496,7 +496,8 @@ fn set_rule(session: &Arc<Session>, rule: PredefinedOverrideRuleId, on: bool, af
 async fn call_support(client: &matrix_sdk::Client) -> Result<Option<String>, String> {
     let Some(server) = client.user_id().map(|u| u.server_name().to_string()) else { return Ok(None) };
     let url = format!("https://{server}/.well-known/matrix/client");
-    let resp = matrix_sdk::reqwest::get(&url).await.map_err(|e| e.to_string())?;
+    let http = matrix_sdk::reqwest::Client::builder().referer(false).build().unwrap_or_default();
+    let resp = http.get(&url).send().await.map_err(|e| e.to_string())?;
     let json: serde_json::Value = resp.bytes().await.ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     let host = json
         .get("org.matrix.msc4143.rtc_foci")
@@ -513,7 +514,7 @@ async fn call_support(client: &matrix_sdk::Client) -> Result<Option<String>, Str
     let hs = client.homeserver();
     let t_url = format!("{}_matrix/client/unstable/org.matrix.msc4143/rtc/transports", hs);
     let token = client.access_token().unwrap_or_default();
-    let resp = matrix_sdk::reqwest::Client::new().get(&t_url).bearer_auth(token).send().await.map_err(|e| e.to_string())?;
+    let resp = http.get(&t_url).bearer_auth(token).send().await.map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Ok(None);
     }

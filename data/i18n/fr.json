@@ -578,6 +578,7 @@
 "That message isn't loaded. Scroll up to find it.": "Ce message n'est pas chargé. Faites défiler vers le haut pour le trouver.",
 "That picture is too big for a sticker (2 MB at most)": "Cette image est trop grande pour un sticker (2 Mo au maximum)",
 "That recovery key didn't work ({a0})": "Cette clé de récupération n'a pas fonctionné ({a0})",
+"That recovery key didn't work. Check it and try again.": "Cette clé de récupération n'a pas fonctionné. Vérifiez-la et réessayez.",
 "The PIN is still needed after a restart and at least every 72 hours": "Le code PIN reste demandé après un redémarrage et au moins toutes les 72 heures",
 "The PINs didn't match. Start again.": "Les codes PIN ne correspondent pas. Recommencez.",
 "The app lock keeps ChatCtrl closed behind its own PIN.": "Le verrouillage de l'appli garde ChatCtrl fermé derrière son propre code PIN.",
@@ -901,5 +902,8 @@
 "Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Votre connexion à {server} n'est plus dans le trousseau de ce téléphone. Reconnectez-vous.",
 "This couldn't be saved. Is this phone's storage full?": "Cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?",
 "A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Une empreinte a été ajoutée ou supprimée. Déverrouillez avec votre code PIN, puis réactivez le déverrouillage par empreinte.",
-"Another app may be using it.": "Une autre appli l'utilise peut-être."
+"Another app may be using it.": "Une autre appli l'utilise peut-être.",
+"Messages not loaded": "Messages non chargés",
+"This chat's messages aren't on this phone. They load once your server can be reached.": "Les messages de cette discussion ne sont pas sur ce téléphone. Ils se chargeront dès que votre serveur sera joignable.",
+"The photos and files of this chat aren't all on this phone. They load once your server can be reached.": "Les photos et fichiers de cette discussion ne sont pas tous sur ce téléphone. Ils se chargeront dès que votre serveur sera joignable."
 }

@@ -41,6 +41,9 @@ fn common(paths: &SessionPaths) -> ClientBuilder {
         // which kept the phone awake ~20 times a second even with the window closed.
         .cross_process_store_config(matrix_sdk::cross_process_lock::CrossProcessLockConfig::SingleProcess)
         .user_agent(USER_AGENT)
+        // (Without a limit the SDK asks a server that fails again and again for 15 minutes, and a page only hears of it then.
+        // Three times, as on Android; what nobody waits for is asked for again in again.rs.)
+        .request_config(matrix_sdk::config::RequestConfig::short_retry())
         .with_encryption_settings(EncryptionSettings {
             auto_enable_cross_signing: true,
             backup_download_strategy: BackupDownloadStrategy::AfterDecryptionFailure,

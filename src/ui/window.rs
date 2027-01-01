@@ -347,7 +347,7 @@ impl Window {
         let Some(room) = s.client.get_room(&rid) else { return };
         rt::rt().spawn(async move {
             let content = serde_json::json!({ "m.relates_to": { "rel_type": "m.reference", "event_id": eid } });
-            let _ = room.send_raw("org.matrix.msc4310.rtc.decline", content).await;
+            crate::matrix::again::soon(|| async { room.send_raw("org.matrix.msc4310.rtc.decline", content.clone()).await }).await;
         });
     }
 
@@ -361,7 +361,7 @@ impl Window {
         rt::rt().spawn(async move {
             use matrix_sdk_ui::timeline::RoomExt;
             if let Ok(t) = room.timeline().await {
-                let _ = t.mark_as_read(crate::ui::room::receipt_type(private)).await;
+                crate::matrix::again::read(&t, crate::ui::room::receipt_type(private)).await;
             }
         });
     }

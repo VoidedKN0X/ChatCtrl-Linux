@@ -11,6 +11,7 @@ use matrix_sdk::ruma::events::room::message::MessageType;
 use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent, AnySyncTimelineEvent};
 use matrix_sdk_ui::timeline::{RoomExt, MsgLikeKind, Timeline, TimelineFocus, TimelineItemKind};
 
+use super::pieces::{self, Pieces};
 use super::Ctx;
 use crate::i18n::t;
 use crate::rt;
@@ -41,9 +42,20 @@ pub fn open(ctx: &Rc<Ctx>) {
     header.set_title_widget(Some(&switcher));
 
     let entries: Rc<RefCell<Vec<Entry>>> = Default::default();
+    // More of the chat's messages, until this page is closed.
+    let kept: Rc<RefCell<Option<(Rc<Pieces>, rt::TaskGuard)>>> = Default::default();
     let render = {
         let (entries, grid, files, ctx) = (entries.clone(), grid.clone(), files.clone(), ctx.clone());
+        let drawn: RefCell<Option<(Vec<u64>, bool, bool)>> = RefCell::default();
+        let kept = kept.clone();
         Rc::new(move || {
+            let older = kept.borrow().as_ref().map(|k: &(Rc<Pieces>, rt::TaskGuard)| k.0.clone());
+            let (end, stuck) = (older.as_ref().is_some_and(|p| p.at_end()), older.as_ref().is_some_and(|p| p.stuck()));
+            let now = Some((entries.borrow().iter().map(|e| e.ts).collect(), end, stuck));
+            if *drawn.borrow() == now {
+                return;
+            }
+            drawn.replace(now);
             clear(&grid);
             clear(&files);
             let mut list = entries.borrow().clone();
@@ -136,11 +148,32 @@ pub fn open(ctx: &Rc<Ctx>) {
                     _ => {}
                 }
             }
-            if !any_media {
-                grid.append(&empty("image-x-generic-symbolic", t("No photos or videos yet"), t("Photos and videos shared in this chat show up here.")));
-            }
-            if !any_file {
-                files.append(&empty("text-x-generic-symbolic", t("No files yet"), t("Files, audio and voice messages shared in this chat show up here.")));
+            let nothing = [
+                (&grid, any_media, "image-x-generic-symbolic", "No photos or videos yet", "Photos and videos shared in this chat show up here."),
+                (&files, any_file, "text-x-generic-symbolic", "No files yet", "Files, audio and voice messages shared in this chat show up here."),
+            ];
+            for (into, any, icon, title, body) in nothing {
+                let not_all = t("The photos and files of this chat aren't all on this phone. They load once your server can be reached.");
+                if stuck && any {
+                    let l = label(not_all, &["dim-label", "caption"]);
+                    l.set_wrap(true);
+                    l.set_margin_top(12);
+                    l.set_margin_bottom(12);
+                    l.set_margin_start(GUTTER);
+                    l.set_margin_end(GUTTER);
+                    into.append(&l);
+                } else if stuck {
+                    let p = older.clone();
+                    into.append(&pieces::not_loaded(not_all, move || {
+                        if let Some(p) = &p {
+                            p.retry();
+                        }
+                    }));
+                } else if !any && !end {
+                    into.append(&adw::Spinner::builder().width_request(36).height_request(36).halign(gtk::Align::Center).valign(gtk::Align::Center).vexpand(true).build());
+                } else if !any {
+                    into.append(&empty(icon, t(title), t(body)));
+                }
             }
         })
     };
@@ -148,8 +181,7 @@ pub fn open(ctx: &Rc<Ctx>) {
 
     // A media-only timeline of this room, paged back as you scroll.
     let tl_cell: Rc<RefCell<Option<Arc<Timeline>>>> = Default::default();
-    let busy = Rc::new(Cell::new(false));
-    let done = Rc::new(Cell::new(false));
+    let closed = Rc::new(Cell::new(false));
     let refresh = {
         let (tl_cell, entries, render, members) = (tl_cell.clone(), entries.clone(), render.clone(), ctx.members.borrow().clone());
         Rc::new(move || {
@@ -176,34 +208,35 @@ pub fn open(ctx: &Rc<Ctx>) {
             });
         })
     };
-    let more = {
-        let (tl_cell, busy, done, refresh) = (tl_cell.clone(), busy.clone(), done.clone(), refresh.clone());
+    let go = {
+        let kept = Rc::downgrade(&kept);
         Rc::new(move || {
-            if busy.get() || done.get() {
-                return;
+            let older = kept.upgrade().and_then(|k| k.borrow().as_ref().map(|k| k.0.clone()));
+            if let Some(p) = older {
+                p.go();
             }
-            let Some(tl) = tl_cell.borrow().clone() else { return };
-            busy.set(true);
-            let (busy, done, refresh) = (busy.clone(), done.clone(), refresh.clone());
-            rt::spawn_local(async move {
-                let end = rt::run(async move { tl.paginate_backwards(100).await.unwrap_or(true) }).await;
-                busy.set(false);
-                done.set(end);
-                refresh();
-            });
         })
     };
     for s in [&media_scroll, &files_scroll] {
-        let more = more.clone();
-        s.vadjustment().connect_value_changed(move |a| {
-            if a.value() + a.page_size() >= a.upper() - 300.0 {
-                more();
+        let go = go.clone();
+        s.vadjustment().connect_value_changed(move |_| go());
+    }
+    {
+        let go = go.clone();
+        stack.connect_visible_child_notify(move |_| go());
+    }
+    {
+        let (kept, closed, win) = (kept.clone(), closed.clone(), ctx.win.clone());
+        page.connect_unrealize(move |_| {
+            if !win.moving() {
+                closed.set(true);
+                kept.replace(None);
             }
         });
     }
     {
         let room = ctx.room.clone();
-        let (tl_cell, more) = (tl_cell.clone(), more.clone());
+        let (session, front) = (ctx.session.clone(), stack.downgrade());
         rt::spawn_local(async move {
             let built = rt::run(async move {
                 room.timeline_builder()
@@ -220,13 +253,19 @@ pub fn open(ctx: &Rc<Ctx>) {
                     .map(Arc::new)
             })
             .await;
-            if let Ok(tl) = built {
-                tl_cell.replace(Some(tl));
-                // Fill a few screens' worth to start with.
-                for _ in 0..3 {
-                    more();
-                }
-            }
+            let (Ok(tl), Some(stack)) = (built, front.upgrade().filter(|_| !closed.get())) else { return };
+            tl_cell.replace(Some(tl.clone()));
+            // What is in sight isn't filled, or the reader is near its end.
+            let at = stack.downgrade();
+            let wanted = move || at.upgrade().and_then(|s| s.visible_child()).and_downcast::<gtk::ScrolledWindow>().is_some_and(|s| {
+                let a = s.vadjustment();
+                a.value() + a.page_size() >= a.upper() - 300.0
+            });
+            let older = Pieces::new(&session, &stack, tl, true, 100, 300, Default::default(), wanted, move |_| refresh());
+            let k = Rc::downgrade(&kept);
+            let guard = pieces::follow(&session, &stack, move || k.upgrade().and_then(|k| k.borrow().as_ref().map(|k| k.0.clone())).into_iter().collect());
+            kept.replace(Some((older.clone(), guard)));
+            older.go();
         });
     }
     ctx.win.push_of_chat(&page);

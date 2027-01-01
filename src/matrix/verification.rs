@@ -7,7 +7,11 @@ use anyhow::{anyhow, Result};
 use futures_util::StreamExt;
 use matrix_sdk::encryption::verification::{CancelInfo, SasState, SasVerification, VerificationRequestState};
 use matrix_sdk::encryption::VerificationState;
+use matrix_sdk::ruma::events::key::verification::{accept::OriginalSyncKeyVerificationAcceptEvent, key::OriginalSyncKeyVerificationKeyEvent, mac::OriginalSyncKeyVerificationMacEvent};
+use matrix_sdk::ruma::{OwnedEventId, OwnedUserId};
 use matrix_sdk::Client;
+use matrix_sdk_ui::sync_service::{State, SyncService};
+use std::sync::{Arc, Weak};
 
 pub async fn is_verified(client: &Client) -> bool {
     let mut state = client.encryption().verification_state();
@@ -25,8 +29,12 @@ pub async fn is_verified(client: &Client) -> bool {
 }
 
 pub async fn recover(client: &Client, key: String) -> Result<()> {
-    client.encryption().recovery().recover(key.trim()).await?;
-    Ok(())
+    use matrix_sdk::encryption::{recovery::RecoveryError, secret_storage::SecretStorageError};
+    client.encryption().recovery().recover(key.trim()).await.map_err(|e| match e {
+        // (The library's own sentence is about letters and lengths, in English.)
+        RecoveryError::SecretStorage(SecretStorageError::SecretStorageKey(_)) => Said::t("That recovery key didn't work. Check it and try again.").into(),
+        e => anyhow::Error::from(e),
+    })
 }
 
 /// Sends a self-verification request to the account's other devices and waits until
@@ -60,6 +68,35 @@ pub async fn start_with_other_device(client: &Client) -> Result<SasVerification>
     }
     let sas = request.start_sas().await?.ok_or_else(|| Said::t("The other device didn't start comparing emojis"))?;
     wait_for_emoji(sas).await
+}
+
+/// Comparing emoji with another person goes through a chat, so the other side's steps come with the list of
+/// chats. What the SDK then wants to answer waits for the next round of its other connection, the one for
+/// keys: up to 30 seconds when nothing else happens. Starting both again sends it at once.
+pub fn answer_at_once(client: &Client, sync: &Arc<SyncService>) {
+    fn now(c: Client, sender: OwnedUserId, flow: OwnedEventId, sync: &Weak<SyncService>) {
+        if c.user_id() == Some(&*sender) {
+            return;
+        }
+        let sync = sync.clone();
+        // (On its own: the round that brought this step has to end first.)
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            // (Only for a comparison that is going on here, not for an old one that comes in with a chat.)
+            if c.encryption().get_verification(&sender, flow.as_str()).await.is_none() {
+                return;
+            }
+            let Some(sync) = sync.upgrade() else { return };
+            if matches!(sync.state().get(), State::Running) {
+                sync.stop().await;
+                sync.start().await;
+            }
+        });
+    }
+    let (a, k, m) = (Arc::downgrade(sync), Arc::downgrade(sync), Arc::downgrade(sync));
+    client.add_event_handler(move |ev: OriginalSyncKeyVerificationAcceptEvent, c: Client| async move { now(c, ev.sender, ev.content.relates_to.event_id, &a) });
+    client.add_event_handler(move |ev: OriginalSyncKeyVerificationKeyEvent, c: Client| async move { now(c, ev.sender, ev.content.relates_to.event_id, &k) });
+    client.add_event_handler(move |ev: OriginalSyncKeyVerificationMacEvent, c: Client| async move { now(c, ev.sender, ev.content.relates_to.event_id, &m) });
 }
 
 /// Why the other side (or this one) ended a verification.

@@ -98,6 +98,7 @@
 "Tell the people in a chat when you're typing": "Laat de mensen in een chat weten wanneer je aan het typen bent",
 "That isn't a room address": "Dat is geen kameradres",
 "That recovery key didn't work ({a0})": "Die herstelsleutel werkte niet ({a0})",
+"That recovery key didn't work. Check it and try again.": "Die herstelsleutel werkte niet. Kijk hem na en probeer het opnieuw.",
 "The PIN can't be recovered, because it encrypts your saved sign-in. You can sign out on this phone, which deletes its copy of your chats and keys. With recovery set up, your message history comes back after you sign in again.": "De pincode kan niet worden hersteld, omdat die je opgeslagen aanmelding versleutelt. Je kunt je op deze telefoon afmelden, waarmee de kopie van je chats en sleutels hier wordt gewist. Als herstel is ingesteld, komt je berichtgeschiedenis terug nadat je je opnieuw aanmeldt.",
 "The PIN is still needed after a restart and at least every 72 hours": "De pincode blijft nodig na een herstart en minstens om de 72 uur",
 "The app lock keeps ChatCtrl closed behind its own PIN.": "De app-vergrendeling houdt ChatCtrl gesloten achter een eigen pincode.",
@@ -239,5 +240,8 @@
 "The earlier sign-in couldn't be kept, so the new one wasn't saved. Try again.": "De eerdere aanmelding kon niet worden bewaard, dus is de nieuwe niet opgeslagen. Probeer het opnieuw.",
 "This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
 "A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Er is een vingerafdruk toegevoegd of verwijderd. Ontgrendel met je pincode en zet ontgrendelen met vingerafdruk daarna opnieuw aan.",
-"It isn't clear whether the new PIN was saved. Enter it again. Until that works, either PIN may open the app.": "Het is niet duidelijk of de nieuwe pincode bewaard is. Voer ze opnieuw in. Tot dat lukt, kan elk van beide pincodes de app openen."
+"It isn't clear whether the new PIN was saved. Enter it again. Until that works, either PIN may open the app.": "Het is niet duidelijk of de nieuwe pincode bewaard is. Voer ze opnieuw in. Tot dat lukt, kan elk van beide pincodes de app openen.",
+"Messages not loaded": "Berichten niet geladen",
+"This chat's messages aren't on this phone. They load once your server can be reached.": "De berichten van deze chat staan niet op deze telefoon. Ze worden geladen zodra je server bereikbaar is.",
+"The photos and files of this chat aren't all on this phone. They load once your server can be reached.": "De foto's en bestanden van deze chat staan niet allemaal op deze telefoon. Ze worden geladen zodra je server bereikbaar is."
 }

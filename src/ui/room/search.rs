@@ -11,6 +11,7 @@ use adw::prelude::*;
 use gtk::glib;
 use matrix_sdk_ui::timeline::{RoomExt, Timeline, TimelineItemKind};
 
+use super::pieces::{self, Pieces};
 use super::Ctx;
 use crate::i18n::{f, t};
 use crate::rt;
@@ -114,26 +115,42 @@ pub fn open(ctx: &Rc<Ctx>) {
         let r = render.clone();
         entry.connect_search_changed(move |_| r());
     }
-    {
-        let a = alive.clone();
-        let win = ctx.win.clone();
-        page.connect_unrealize(move |_| {
-            if !win.moving() {
-                a.set(false)
-            }
-        });
-    }
     // A timeline of our own, paged back while the search is open.
     let room = ctx.room.clone();
     let members = ctx.members.borrow().clone();
+    let kept: Rc<RefCell<Option<(Rc<Pieces>, rt::TaskGuard)>>> = Default::default();
+    {
+        let (a, k) = (alive.clone(), kept.clone());
+        let win = ctx.win.clone();
+        page.connect_unrealize(move |_| {
+            if !win.moving() {
+                a.set(false);
+                k.replace(None);
+            }
+        });
+    }
+    let (session, front) = (ctx.session.clone(), stack.downgrade());
     rt::spawn_local(async move {
         let Ok(tl) = rt::run(async move { room.timeline().await.map(Arc::new) }).await else { return };
-        let mut pages = 0;
-        let mut finished = false;
-        loop {
-            if !alive.get() {
-                break;
+        let Some(front) = front.upgrade().filter(|_| alive.get()) else { return };
+        let (came, news) = async_channel::bounded::<()>(1);
+        let _ = came.try_send(());
+        // (At most this many pieces: a long chat isn't loaded whole for one search.)
+        let count = Rc::new(Cell::new(0));
+        let c = count.clone();
+        let older = Pieces::new(&session, &front, tl.clone(), true, 50, 10, Default::default(), move || count.get() <= 60, move |p| {
+            if !p.stuck() {
+                c.set(c.get() + 1);
             }
+            let _ = came.try_send(());
+        });
+        let weak = Rc::downgrade(&older);
+        let k = Rc::downgrade(&kept);
+        let guard = pieces::follow(&session, &front, move || k.upgrade().and_then(|k| k.borrow().as_ref().map(|k| k.0.clone())).into_iter().collect());
+        kept.replace(Some((older.clone(), guard)));
+        older.go();
+        drop((older, front, kept));
+        while news.recv().await.is_ok() && alive.get() {
             let t2: Arc<Timeline> = tl.clone();
             let items = rt::run(async move { t2.items().await }).await;
             let list: Vec<Hit> = items
@@ -155,15 +172,9 @@ pub fn open(ctx: &Rc<Ctx>) {
             let n = list.len();
             hits.replace(list);
             render();
-            if finished {
-                progress.set_label(&f("All {n} messages on this phone searched", &[("n", &n)]));
-                break;
-            }
-            progress.set_label(&f("{n} messages searched", &[("n", &n)]));
-            let t3 = tl.clone();
-            let done = rt::run(async move { t3.paginate_backwards(50).await.unwrap_or(true) }).await;
-            pages += 1;
-            finished = done || pages > 60;
+            // (Only when its first message was reached: not when the server doesn't answer, nor after the last piece asked for.)
+            let all = weak.upgrade().is_some_and(|p| p.at_end());
+            progress.set_label(&f(if all { "All {n} messages on this phone searched" } else { "{n} messages searched" }, &[("n", &n)]));
         }
     });
     // Once the page is there: the switch of pages takes the focus away.

@@ -578,6 +578,7 @@
 "That message isn't loaded. Scroll up to find it.": "Dat bericht is niet geladen. Scrol omhoog om het te vinden.",
 "That picture is too big for a sticker (2 MB at most)": "Die afbeelding is te groot voor een sticker (hoogstens 2 MB)",
 "That recovery key didn't work ({a0})": "Die herstel­sleutel werkte niet ({a0})",
+"That recovery key didn't work. Check it and try again.": "Die herstel­sleutel werkte niet. Kijk hem na en probeer het opnieuw.",
 "The PIN is still needed after a restart and at least every 72 hours": "De pincode blijft nodig na een herstart en minstens om de 72 uur",
 "The PINs didn't match. Start again.": "De pincodes kwamen niet overeen. Begin opnieuw.",
 "The app lock keeps ChatCtrl closed behind its own PIN.": "De app-vergrendeling houdt ChatCtrl gesloten achter een eigen pincode.",
@@ -901,5 +902,8 @@
 "Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Je aanmelding bij {server} staat niet meer in de sleutelbos van deze telefoon. Meld je opnieuw aan.",
 "This couldn't be saved. Is this phone's storage full?": "Dit kon niet worden opgeslagen. Is de opslag van deze telefoon vol?",
 "A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Er is een vingerafdruk toegevoegd of verwijderd. Ontgrendel met je pincode en zet ontgrendelen met vingerafdruk daarna opnieuw aan.",
-"Another app may be using it.": "Misschien gebruikt een andere app hem."
+"Another app may be using it.": "Misschien gebruikt een andere app hem.",
+"Messages not loaded": "Berichten niet geladen",
+"This chat's messages aren't on this phone. They load once your server can be reached.": "De berichten van deze chat staan niet op deze telefoon. Ze worden geladen zodra je server bereikbaar is.",
+"The photos and files of this chat aren't all on this phone. They load once your server can be reached.": "De foto's en bestanden van deze chat staan niet allemaal op deze telefoon. Ze worden geladen zodra je server bereikbaar is."
 }

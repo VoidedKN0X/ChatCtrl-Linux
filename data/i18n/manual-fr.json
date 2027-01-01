@@ -98,6 +98,7 @@
 "Tell the people in a chat when you're typing": "Indiquer aux personnes d'une discussion quand vous écrivez",
 "That isn't a room address": "Ce n'est pas une adresse de salon",
 "That recovery key didn't work ({a0})": "Cette clé de récupération n'a pas fonctionné ({a0})",
+"That recovery key didn't work. Check it and try again.": "Cette clé de récupération n'a pas fonctionné. Vérifiez-la et réessayez.",
 "The PIN can't be recovered, because it encrypts your saved sign-in. You can sign out on this phone, which deletes its copy of your chats and keys. With recovery set up, your message history comes back after you sign in again.": "Le code PIN ne peut pas être récupéré, car il chiffre votre connexion enregistrée. Vous pouvez vous déconnecter sur ce téléphone, ce qui supprime sa copie de vos discussions et de vos clés. Si la récupération est configurée, votre historique de messages revient après la reconnexion.",
 "The PIN is still needed after a restart and at least every 72 hours": "Le code PIN reste demandé après un redémarrage et au moins toutes les 72 heures",
 "The app lock keeps ChatCtrl closed behind its own PIN.": "Le verrouillage de l'appli garde ChatCtrl fermé derrière son propre code PIN.",
@@ -239,5 +240,8 @@
 "The earlier sign-in couldn't be kept, so the new one wasn't saved. Try again.": "La connexion précédente n'a pas pu être conservée, donc la nouvelle n'a pas été enregistrée. Réessayez.",
 "This couldn't be saved. Is this phone's storage full?": "Cela n'a pas pu être enregistré. Le stockage de ce téléphone est-il plein ?",
 "A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Une empreinte a été ajoutée ou supprimée. Déverrouillez avec votre code PIN, puis réactivez le déverrouillage par empreinte.",
-"It isn't clear whether the new PIN was saved. Enter it again. Until that works, either PIN may open the app.": "Il n’est pas certain que le nouveau code PIN soit enregistré. Saisissez-le à nouveau. En attendant, l’un ou l’autre code peut ouvrir l’app."
+"It isn't clear whether the new PIN was saved. Enter it again. Until that works, either PIN may open the app.": "Il n’est pas certain que le nouveau code PIN soit enregistré. Saisissez-le à nouveau. En attendant, l’un ou l’autre code peut ouvrir l’app.",
+"Messages not loaded": "Messages non chargés",
+"This chat's messages aren't on this phone. They load once your server can be reached.": "Les messages de cette discussion ne sont pas sur ce téléphone. Ils se chargeront dès que votre serveur sera joignable.",
+"The photos and files of this chat aren't all on this phone. They load once your server can be reached.": "Les photos et fichiers de cette discussion ne sont pas tous sur ce téléphone. Ils se chargeront dès que votre serveur sera joignable."
 }

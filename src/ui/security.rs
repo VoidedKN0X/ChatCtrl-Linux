@@ -394,7 +394,11 @@ pub fn emoji_page(win: &Window, title: &str, waiting: &str, started: impl std::f
 pub fn verify_user(win: &Window, session: Arc<Session>, uid: OwnedUserId) {
     let client = session.client.clone();
     let started = async move {
-        let identity = client.encryption().get_user_identity(&uid).await?.ok_or_else(|| Said::t("They haven't set up encryption yet"))?;
+        // (Not known on this device before something was sent to them: then the server is asked.)
+        let identity = match client.encryption().get_user_identity(&uid).await? {
+            Some(i) => i,
+            None => client.encryption().request_user_identity(&uid).await?.ok_or_else(|| Said::t("They haven't set up encryption yet"))?,
+        };
         let request = identity.request_verification().await?;
         let mut changes = request.changes();
         loop {

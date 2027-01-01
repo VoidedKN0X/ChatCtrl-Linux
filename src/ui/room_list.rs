@@ -13,7 +13,7 @@ use matrix_sdk::ruma::{OwnedMxcUri, OwnedRoomId};
 use matrix_sdk::Room;
 use matrix_sdk_ui::room_list_service::filters;
 use matrix_sdk_ui::room_list_service::RoomListItem;
-use matrix_sdk_ui::timeline::{LatestEventValue, RoomExt, TimelineDetails};
+use matrix_sdk_ui::timeline::{LatestEventValue, MsgLikeKind, RoomExt, TimelineDetails};
 
 use crate::i18n::{f, plural, t};
 use crate::matrix::{describe, session::Session};
@@ -61,6 +61,9 @@ async fn row_for(item: RoomListItem) -> RoomRow {
                 TimelineDetails::Ready(p) => p.display_name.clone().unwrap_or_default(),
                 _ => String::new(),
             };
+            if let Some(MsgLikeKind::UnableToDecrypt(m)) = content.as_msglike().map(|m| &m.kind) {
+                crate::matrix::again::key(&room.client(), room.room_id(), None, m);
+            }
             let text = describe::content(&content, &who);
             let text = if is_own && content.as_msglike().is_some() {
                 format!("{}{text}", t("You: "))
@@ -785,9 +788,9 @@ fn row_menu(_anchor: &gtk::Box, row: &RoomRow, win: &Window) {
             let r = r.clone();
             let private = crate::data::prefs::load().private_read_receipts;
             rt::rt().spawn(async move {
-                let _ = r.set_unread_flag(false).await;
+                crate::matrix::again::again(|| r.set_unread_flag(false)).await;
                 if let Ok(tl) = r.timeline().await {
-                    let _ = tl.mark_as_read(crate::ui::room::receipt_type(private)).await;
+                    crate::matrix::again::read(&tl, crate::ui::room::receipt_type(private)).await;
                 }
             });
         }));
@@ -796,7 +799,7 @@ fn row_menu(_anchor: &gtk::Box, row: &RoomRow, win: &Window) {
         add(t("Mark as unread"), "mail-unread-symbolic", false, Box::new(move || {
             let r = r.clone();
             rt::rt().spawn(async move {
-                let _ = r.set_unread_flag(true).await;
+                crate::matrix::again::again(|| r.set_unread_flag(true)).await;
             });
         }));
     }

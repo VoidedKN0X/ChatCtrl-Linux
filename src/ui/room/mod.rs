@@ -9,13 +9,14 @@ pub mod details;
 pub mod edits;
 pub mod gallery;
 pub mod message;
+mod pieces;
 pub mod poll;
 pub mod search;
 pub mod stickers;
 pub mod voice;
 
 // (The shared cover.rs looks for it in `room`, which is the chat here: low_window.rs is the shared room.rs.)
-pub use super::low_window::whole;
+pub use super::low_window::{whole, LOW};
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -35,6 +36,7 @@ use matrix_sdk_ui::timeline::{RoomExt, Timeline, TimelineEventFocusThreadMode, T
 
 use crate::i18n::{f, plural, t};
 use crate::matrix::session::Session;
+use self::pieces::Pieces;
 use crate::rt;
 use crate::ui::{avatar, room_list, util, widgets::*, window::Window};
 
@@ -97,8 +99,9 @@ pub struct Ctx {
     pub highlight: RefCell<Option<String>>,
     guard: RefCell<Vec<rt::TaskGuard>>,
     extra: RefCell<Vec<rt::TaskGuard>>,
-    paginating: Cell<bool>,
-    at_start: Cell<bool>,
+    /// Older messages, and newer ones beside a search result.
+    older: RefCell<Option<Rc<Pieces>>>,
+    newer: RefCell<Option<Rc<Pieces>>>,
     stick: Cell<bool>,
     /// Rows came, went or were replaced, and the list hasn't been laid out since: it may move by itself.
     rows_moved: Cell<u32>,
@@ -280,18 +283,11 @@ impl Ctx {
         });
     }
 
-    fn paginate(self: &Rc<Self>) {
-        if self.paginating.get() || self.at_start.get() {
-            return;
+    fn paginate(&self) {
+        let older = self.older.borrow().clone();
+        if let Some(p) = older {
+            p.go();
         }
-        let Some(t) = self.timeline() else { return };
-        self.paginating.set(true);
-        let me = self.clone();
-        rt::spawn_local(async move {
-            let reached = rt::run(async move { t.paginate_backwards(30).await.unwrap_or(false) }).await;
-            me.paginating.set(false);
-            me.at_start.set(reached);
-        });
     }
 
     /// The message a reply quotes, when it isn't loaded.
@@ -304,20 +300,42 @@ impl Ctx {
         }
     }
 
-    fn paginate_forwards(self: &Rc<Self>) {
-        if !self.focused.get() || self.paginating.get() {
-            return;
+    fn paginate_forwards(&self) {
+        let newer = self.newer.borrow().clone();
+        if let Some(p) = newer {
+            p.ask();
         }
-        let Some(t) = self.timeline() else { return };
-        self.paginating.set(true);
-        let me = self.clone();
-        rt::spawn_local(async move {
-            let reached = rt::run(async move { t.paginate_forwards(30).await.unwrap_or(true) }).await;
-            me.paginating.set(false);
-            if reached {
-                // Caught up with the live end.
-                me.load(Focus::default());
+    }
+
+    /// More messages for `timeline`, as the reader comes near either end.
+    fn pieces_of(self: &Rc<Self>, timeline: &Arc<Timeline>) {
+        let busy = Rc::new(Cell::new(false));
+        let (me, told) = (Rc::downgrade(self), Rc::downgrade(self));
+        let older = Pieces::new(&self.session, &self.stack, timeline.clone(), true, 30, 300, busy.clone(), move || me.upgrade().and_then(|c| c.list.vadjustment()).is_some_and(|a| a.value() < 600.0), move |_| {
+            if let Some(c) = told.upgrade() {
+                c.show_what_is_there();
             }
+        });
+        let newer = self.focused.get().then(|| {
+            let (me, told) = (Rc::downgrade(self), Rc::downgrade(self));
+            Pieces::new(&self.session, &self.stack, timeline.clone(), false, 30, 300, busy, move || me.upgrade().and_then(|c| c.list.vadjustment()).is_some_and(|a| a.value() + a.page_size() >= a.upper() - 60.0), move |p| {
+                if let Some(c) = told.upgrade().filter(|_| p.at_end()) {
+                    // Caught up with the live end.
+                    c.load(Focus::default());
+                }
+            })
+        });
+        self.older.replace(Some(older));
+        self.newer.replace(newer);
+    }
+
+    /// The messages; while there are none, the ring, or that they can't be loaded now.
+    fn show_what_is_there(&self) {
+        let any = (0..self.store.n_items()).rev().any(|i| self.store.item(i).and_downcast::<glib::BoxedAnyObject>().is_some_and(|o| matches!(o.borrow::<Item>().kind(), TimelineItemKind::Event(_))));
+        let older = self.older.borrow().clone();
+        self.stack.set_visible_child_name(match older {
+            Some(p) if !any && !p.at_end() && self.room.state() == RoomState::Joined => if p.stuck() { "not-loaded" } else { "loading" },
+            _ => "timeline",
         });
     }
 
@@ -329,7 +347,7 @@ impl Ctx {
         let Some(t) = self.timeline() else { return };
         let private = crate::data::prefs::load().private_read_receipts;
         rt::rt().spawn(async move {
-            let _ = t.mark_as_read(receipt_type(private)).await;
+            crate::matrix::again::read(&t, receipt_type(private)).await;
         });
     }
 
@@ -338,7 +356,8 @@ impl Ctx {
         self.guard.borrow_mut().clear();
         self.store.remove_all();
         self.stack.set_visible_child_name("loading");
-        self.at_start.set(false);
+        self.older.replace(None);
+        self.newer.replace(None);
         self.focused.set(focus.event.is_some());
         self.update_banners();
         let room = self.room.clone();
@@ -370,6 +389,7 @@ impl Ctx {
                 return;
             }
             me.timeline.replace(Some(timeline.clone()));
+            me.pieces_of(&timeline);
             let t2 = timeline.clone();
             let first = Rc::new(Cell::new(true));
             let g = rt::forward(move || stream_from(t2), {
@@ -377,7 +397,7 @@ impl Ctx {
                 let target = target.clone();
                 move |d: VectorDiff<Item>| {
                     room_list::apply(&me.store, d);
-                    me.stack.set_visible_child_name("timeline");
+                    me.show_what_is_there();
                     if first.replace(false) {
                         if let Some(ev) = &target {
                             let (me, ev) = (me.clone(), ev.clone());
@@ -637,6 +657,16 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
     let stack = gtk::Stack::new();
     stack.add_named(&util::loading_page(t("Loading messages…")), Some("loading"));
     stack.add_named(&scrolled, Some("timeline"));
+    let again: Rc<RefCell<std::rc::Weak<Ctx>>> = Rc::default();
+    {
+        let again = again.clone();
+        stack.add_named(&pieces::not_loaded(t("This chat's messages aren't on this phone. They load once your server can be reached."), move || {
+            let older = again.borrow().upgrade().and_then(|c| c.older.borrow().clone());
+            if let Some(p) = older {
+                p.retry();
+            }
+        }), Some("not-loaded"));
+    }
     let title = adw::WindowTitle::new(if focus.thread.is_some() { t("Thread") } else { &name }, "");
     let ctx = Rc::new(Ctx {
         win: win.clone(),
@@ -662,8 +692,8 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         guard: RefCell::new(Vec::new()),
         extra: RefCell::new(Vec::new()),
         closed: Cell::new(false),
-        paginating: Cell::new(false),
-        at_start: Cell::new(false),
+        older: RefCell::new(None),
+        newer: RefCell::new(None),
         stick: Cell::new(true),
         rows_moved: Cell::new(0),
         reader: Cell::new(None),
@@ -674,6 +704,12 @@ pub fn page(win: &Window, session: Arc<Session>, room: Room, name: String, focus
         page: RefCell::new(None),
     });
 
+    again.replace(Rc::downgrade(&ctx));
+    {
+        let weak = Rc::downgrade(&ctx);
+        let g = pieces::follow(&ctx.session, &stack, move || weak.upgrade().map(|c| [c.older.borrow().clone(), c.newer.borrow().clone()].into_iter().flatten().collect()).unwrap_or_default());
+        ctx.extra.borrow_mut().push(g);
+    }
     factory.connect_setup(|_, li| li.downcast_ref::<gtk::ListItem>().unwrap().set_selectable(false));
     {
         let ctx = ctx.clone();

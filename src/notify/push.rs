@@ -115,7 +115,7 @@ fn listen(session: Arc<Session>, server: String, topic: String) {
     }
     crate::ntfyctrl::unregister();
     let handle = rt::rt().spawn(async move {
-        let http = matrix_sdk::reqwest::Client::builder().user_agent(crate::matrix::client::USER_AGENT).build().unwrap_or_default();
+        let http = matrix_sdk::reqwest::Client::builder().referer(false).user_agent(crate::matrix::client::USER_AGENT).build().unwrap_or_default();
         let mut backoff = 2u64;
         loop {
             let url = format!("{server}/{topic}/json");
@@ -264,7 +264,7 @@ pub async fn remove_pusher(session: &Arc<Session>) {
     let p = crate::data::prefs::load();
     if !p.ntfy_topic.is_empty() {
         let ids = PusherIds::new(endpoint(&server(), &p.ntfy_topic), APP_ID.to_string());
-        let _ = session.client.pusher().delete(ids).await;
+        crate::matrix::again::soon(|| async { session.client.pusher().delete(ids.clone()).await }).await;
     }
 }
 

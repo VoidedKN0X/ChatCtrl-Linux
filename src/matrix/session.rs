@@ -102,10 +102,18 @@ fn keep_sending(client: &Client, sync: &Arc<SyncService>) {
             if last.elapsed().as_secs() > 2 * pause {
                 pause = 5;
             }
-            tokio::time::sleep(std::time::Duration::from_secs(pause.max(asked))).await;
+            let Some(mut states) = sync.upgrade().map(|s| s.state()) else { break };
+            // (At once when the server answers again, unless it asked for the pause.)
+            let back = async {
+                while !matches!(states.next().await, None | Some(State::Running)) {}
+            };
+            let waited = tokio::time::sleep(std::time::Duration::from_secs(pause.max(asked)));
+            tokio::select! {
+                () = waited => {}
+                () = back, if asked == 0 => {}
+            }
             pause = (pause * 2).min(300);
             // Resting (push does the waking) or being closed: nothing goes out before it runs again.
-            let Some(mut states) = sync.upgrade().map(|s| s.state()) else { break };
             while matches!(states.get(), State::Idle | State::Terminated) {
                 if states.next().await.is_none() {
                     return;
@@ -196,7 +204,7 @@ pub async fn sign_out(session: Arc<Session>, older: bool) -> Result<()> {
         crate::notify::push::disable(session.clone()).await;
     }
     session.sync.stop().await;
-    let _ = session.client.logout().await;
+    super::again::soon(|| session.client.logout()).await;
     session_store::clear().await?;
     session.paths.delete_all();
     if older {

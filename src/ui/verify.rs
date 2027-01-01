@@ -100,6 +100,7 @@ fn recovery_page(win: &Window) -> adw::NavigationPage {
                         win.toast(crate::i18n::t("Your encrypted messages will start decrypting here."));
                         win.show_home();
                     }
+                    Err(e) if e.is::<crate::ui::util::Said>() => win.toast(&util::humanize(&e)),
                     Err(e) => win.toast(&crate::i18n::f("That recovery key didn't work ({a0})", &[("a0", &util::humanize(&e) as &dyn std::fmt::Display)])),
                 }
             });
@@ -240,6 +241,7 @@ pub fn listen_incoming(win: &Window, session: &std::sync::Arc<crate::matrix::ses
             }
         }
     });
+    crate::matrix::verification::answer_at_once(&session.client, &session.sync);
     let w = win.clone();
     let s = session.clone();
     rt::spawn_local(async move {

@@ -578,6 +578,7 @@
 "That message isn't loaded. Scroll up to find it.": "Diese Nachricht ist nicht geladen. Scrolle nach oben, um sie zu finden.",
 "That picture is too big for a sticker (2 MB at most)": "Dieses Bild ist zu groß für einen Sticker (höchstens 2 MB)",
 "That recovery key didn't work ({a0})": "Dieser Wiederher­stellungs­schlüssel hat nicht funktioniert ({a0})",
+"That recovery key didn't work. Check it and try again.": "Dieser Wiederher­stellungs­schlüssel hat nicht funktioniert. Prüfe ihn und versuche es noch einmal.",
 "The PIN is still needed after a restart and at least every 72 hours": "Die PIN wird weiterhin nach einem Neustart und mindestens alle 72 Stunden benötigt",
 "The PINs didn't match. Start again.": "Die PINs stimmen nicht überein. Fang noch einmal an.",
 "The app lock keeps ChatCtrl closed behind its own PIN.": "Die App-Sperre hält ChatCtrl hinter einer eigenen PIN verschlossen.",
@@ -901,5 +902,8 @@
 "Your sign-in to {server} isn't in this phone's keyring any more. Sign in again.": "Deine Anmeldung bei {server} ist nicht mehr im Schlüsselbund dieses Telefons. Melde dich neu an.",
 "This couldn't be saved. Is this phone's storage full?": "Das konnte nicht gespeichert werden. Ist der Speicher dieses Telefons voll?",
 "A fingerprint was added or removed. Unlock with your PIN, then turn fingerprint unlock on again.": "Ein Fingerabdruck wurde hinzugefügt oder entfernt. Entsperre mit deiner PIN und aktiviere das Entsperren per Fingerabdruck dann erneut.",
-"Another app may be using it.": "Vielleicht verwendet es eine andere App."
+"Another app may be using it.": "Vielleicht verwendet es eine andere App.",
+"Messages not loaded": "Nachrichten nicht geladen",
+"This chat's messages aren't on this phone. They load once your server can be reached.": "Die Nachrichten dieses Chats sind nicht auf diesem Telefon. Sie werden geladen, sobald dein Server erreichbar ist.",
+"The photos and files of this chat aren't all on this phone. They load once your server can be reached.": "Die Fotos und Dateien dieses Chats sind nicht alle auf diesem Telefon. Sie werden geladen, sobald dein Server erreichbar ist."
 }

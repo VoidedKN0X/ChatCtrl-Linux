@@ -584,7 +584,10 @@ fn body(ctx: &Rc<Ctx>, ev: &EventTimelineItem, flat: bool) -> gtk::Widget {
         }
         MsgLikeKind::Poll(p) => poll::view(ctx, ev, p),
         MsgLikeKind::Redacted => italic(t("Message deleted")),
-        MsgLikeKind::UnableToDecrypt(m) => utd(ctx, m),
+        MsgLikeKind::UnableToDecrypt(m) => {
+            crate::matrix::again::key(&ctx.session.client, ctx.room.room_id(), ev.event_id().map(ToOwned::to_owned), m);
+            utd(ctx, m)
+        }
         MsgLikeKind::LiveLocation(l) => live_location(ctx, ev, l),
         _ => italic(t("Unsupported message")),
     }
