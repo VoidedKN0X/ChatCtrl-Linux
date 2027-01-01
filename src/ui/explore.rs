@@ -18,6 +18,7 @@ use crate::ui::{avatar, util, widgets::GUTTER, window::Window};
 pub fn view(win: &Window, session: Arc<Session>) -> gtk::Widget {
     let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search rooms")).margin_start(GUTTER).margin_end(GUTTER).margin_top(6).build();
+    search.update_property(&[gtk::accessible::Property::Label(t("Search rooms"))]);
     crate::ui::hint::fits(&search);
     let server = gtk::Entry::builder().placeholder_text(t("Server")).margin_start(GUTTER).margin_end(GUTTER).margin_top(6).build();
     crate::ui::hint::fits(&server);

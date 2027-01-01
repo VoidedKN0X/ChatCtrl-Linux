@@ -546,7 +546,11 @@ pub fn text_input(parent: &impl IsA<gtk::Widget>, title: &str, initial: &str, la
         let (fr, tv) = text_area(initial, false, 3);
         tv.set_input_hints(gtk::InputHints::SPELLCHECK);
         d.set_extra_child(Some(&fr));
-        text = Rc::new(move || text_of(&tv));
+        let tv2 = tv.clone();
+        text = Rc::new(move || text_of(&tv2));
+        glib::idle_add_local_once(move || {
+            tv.grab_focus();
+        });
     } else {
         let e = gtk::Entry::builder().text(initial).activates_default(true).build();
         e.update_property(&[gtk::accessible::Property::Label(title)]);

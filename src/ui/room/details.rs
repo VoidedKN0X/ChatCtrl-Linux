@@ -65,6 +65,12 @@ pub fn open(ctx: &Rc<Ctx>) {
     let content = column();
     let (page, _, _) = page(if ctx.is_dm.get() { t("Chat info") } else { t("Room info") }, &scrolled(&content));
     fill(ctx, &content, &page);
+    // (Without the focus anywhere on it, the page doesn't hear the Escape key.)
+    page.connect_shown(|p| {
+        if p.root().is_some_and(|r| r.focus().is_none()) {
+            p.child_focus(gtk::DirectionType::TabForward);
+        }
+    });
     push(&ctx.win, &page);
 }
 
@@ -387,6 +393,7 @@ pub fn invite(ctx: &Rc<Ctx>) {
 pub fn members_page(ctx: &Rc<Ctx>) {
     let content = column();
     let search = gtk::SearchEntry::builder().placeholder_text(t("Search people")).build();
+    search.update_property(&[gtk::accessible::Property::Label(t("Search people"))]);
     crate::ui::hint::fits(&search);
     content.append(&search);
     let lists = vbox(12);

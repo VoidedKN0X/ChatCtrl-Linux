@@ -415,9 +415,9 @@ impl Window {
     }
     pub fn toast(&self, text: &str) {
         self.lift_toasts();
-        let (me, text) = (Rc::downgrade(&self.0), text.to_string());
+        let (me, win, text) = (Rc::downgrade(&self.0), self.0.win.clone(), text.to_string());
         crate::ui::says::say(&self.0.win, &self.0.toasts, move || {
-            let toast = message(&text);
+            let toast = message(&text, win.width());
             // The same message again: once, or they wait for each other for as long as there are.
             if let Some((_, old)) = me.upgrade().and_then(|w| w.said.replace(Some((text.clone(), toast.clone()))).filter(|(s, _)| *s == text)) {
                 old.dismiss();
@@ -854,12 +854,24 @@ pub fn tell_unreadable(win: &impl IsA<gtk::Widget>) {
 }
 
 /// A message: long text on several lines, never wider than the screen.
-fn message(text: &str) -> adw::Toast {
-    // A long text wraps instead of being cut off at the edge of the message, with fewer characters
-    // a line when the text is large (measured wider than the screen, it would be too low for its lines).
-    let chars = (30.0 * 98304.0 / gtk::Settings::default().map_or(98304, |s| s.gtk_xft_dpi()).max(98304) as f64) as i32;
-    let label = gtk::Label::builder().label(text).wrap(text.chars().count() > chars as usize).wrap_mode(gtk::pango::WrapMode::WordChar).max_width_chars(chars).justify(gtk::Justification::Center).build();
+fn message(text: &str, width: i32) -> adw::Toast {
     let toast = adw::Toast::new("");
-    toast.set_custom_title(Some(&label));
+    toast.set_custom_title(Some(&message_label(text, width, 30)));
     toast
+}
+
+/// A message's words: a long text wraps instead of being cut off at the edge. No more characters a line than there is
+/// room for beside the close button, in a narrow window or with large text, or the message is measured too low for its
+/// lines and the first and last line are cut off. `width`: the window's, `most`: characters a line at most.
+fn message_label(text: &str, width: i32, most: i32) -> gtk::Label {
+    let label = gtk::Label::builder().label(text).wrap_mode(gtk::pango::WrapMode::WordChar).justify(gtk::Justification::Center).build();
+    let m = label.pango_context().metrics(None, None);
+    let letter = m.approximate_char_width().max(m.approximate_digit_width()).max(1) as f64 / gtk::pango::SCALE as f64;
+    let fit = |beside: i32| ((if width == 0 { 360 } else { width } - beside) as f64 / letter) as i32;
+    let chars = fit(136).clamp(8, most);
+    // (But as many as its longest word has, up to 19: a word stays whole where there is room.)
+    let chars = text.split_whitespace().map(|w| w.chars().count() as i32).max().unwrap_or(0).min(19).min(fit(96)).max(chars);
+    label.set_wrap(text.chars().count() as i32 > chars);
+    label.set_max_width_chars(chars);
+    label
 }

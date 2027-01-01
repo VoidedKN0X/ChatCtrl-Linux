@@ -72,6 +72,7 @@ pub fn pick_user(win: &Window, session: &Arc<Session>, title: &str, _confirm_lab
     col.set_margin_end(12);
     col.set_margin_bottom(18);
     let entry = gtk::SearchEntry::builder().placeholder_text(t("Name or @user:server")).build();
+    entry.update_property(&[gtk::accessible::Property::Label(t("Name or @user:server"))]);
     crate::ui::hint::fits(&entry);
     col.append(&entry);
     let list = gtk::ListBox::builder().css_classes(["boxed-list"]).selection_mode(gtk::SelectionMode::None).visible(false).build();
