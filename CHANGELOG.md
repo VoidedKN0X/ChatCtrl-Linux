@@ -4,6 +4,26 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.40 (2027-01-02)
+
+**Fixed:** comparing emoji with another person could stand still for up to 30 seconds at every step. Now the answer goes out at once.
+
+**Fixed:** "Verify" said that somebody hadn't set up encryption when this phone simply hadn't met them yet; now the server is asked first. And a wrong recovery key gives a plain sentence in your language.
+
+**Fixed:** a chat could open empty, or with only a few messages, when its newest entries are edits, reactions and the like that aren't shown as messages. Now older ones are loaded until the page is full.
+
+**Fixed:** "Media and files" could say "No files yet" although there were older ones, or while your server didn't answer. Now it goes on by itself until it has found them.
+
+**Fixed:** a message could go on saying "Waiting for this message" when the connection broke off just as its key was fetched from your key storage, until you opened the chat again. Now the key is asked for again by itself.
+
+**Improved:** messages that couldn't be sent go out as soon as the server answers again. Before, that could take more than half a minute longer.
+
+**Improved:** when a chat can't be loaded, "Messages not loaded" stands there with a "Try again" button, instead of an empty page. It is also asked for again by itself.
+
+**Improved:** With the phone on its side and the keyboard open, a long title takes one line instead of two, and the field you type in stays in sight in a few more cases.
+
+**Under the hood:** the libraries for the connection to the keyring are up to date. When a server sends ChatCtrl on to another address for push messages or help, that address is no longer told where it came from.
+
 ## v1.0.39 (2027-01-01)
 
 **Security update, please install it soon.** The Matrix library that ChatCtrl uses for encryption had six flaws; its developers rate five of them critical. They repaired them in version 0.20.1, which ChatCtrl now uses. One of the six is about comparing by QR code, which ChatCtrl doesn't offer. Nothing else in the app changed.

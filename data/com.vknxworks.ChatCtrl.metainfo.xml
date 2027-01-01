@@ -67,6 +67,19 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.40" date="2027-01-01">
+      <description>
+        <p>Comparing emoji with another person could stand still for up to 30 seconds at every step. Now the answer goes out at once.</p>
+        <p>"Verify" said that somebody hadn't set up encryption when this phone simply hadn't met them yet; now the server is asked first. And a wrong recovery key gives a plain sentence in your language.</p>
+        <p>A chat could open empty, or with only a few messages, when its newest entries are edits, reactions and the like that aren't shown as messages. Now older ones are loaded until the page is full.</p>
+        <p>"Media and files" could say "No files yet" although there were older ones, or while your server didn't answer. Now it goes on by itself until it has found them.</p>
+        <p>A message could go on saying "Waiting for this message" when the connection broke off just as its key was fetched from your key storage, until you opened the chat again. Now the key is asked for again by itself.</p>
+        <p>Messages that couldn't be sent go out as soon as the server answers again. Before, that could take more than half a minute longer.</p>
+        <p>When a chat can't be loaded, "Messages not loaded" stands there with a "Try again" button, instead of an empty page. It is also asked for again by itself.</p>
+        <p>With the phone on its side and the keyboard open, a long title takes one line instead of two, and the field you type in stays in sight in a few more cases.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.40</url>
+    </release>
     <release version="1.0.39" date="2027-01-01">
       <description>
         <p>The Matrix library that ChatCtrl uses for encryption had six flaws; its developers rate five of them critical. They repaired them in version 0.20.1, which ChatCtrl now uses. One of the six is about comparing by QR code, which ChatCtrl doesn't offer. Nothing else in the app changed.</p>
