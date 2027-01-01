@@ -505,7 +505,7 @@ dependencies = [
 
 [[package]]
 name = "chatctrl"
-version = "1.0.38"
+version = "1.0.39"
 dependencies = [
  "anyhow",
  "async-channel",

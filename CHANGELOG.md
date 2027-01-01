@@ -4,6 +4,14 @@ What changed in each release of ChatCtrl for Linux, newest first. Every release 
 
 This file follows the release list in the app's AppStream metadata (`data/com.vknxworks.ChatCtrl.metainfo.xml`), which is what GNOME Software shows.
 
+## v1.0.39 (2027-01-01)
+
+**Security update, please install it soon.** The Matrix library that ChatCtrl uses for encryption had six flaws; its developers rate five of them critical. They repaired them in version 0.20.1, which ChatCtrl now uses. One of the six is about comparing by QR code, which ChatCtrl doesn't offer. Nothing else in the app changed.
+
+**What could happen.** Only the server you're signed in to, or someone who has taken it over, could use these flaws. Such a server could step in while you compared emoji, entered your recovery key or asked to verify someone, and could then get hold of your encryption keys and read encrypted messages. It could also hide that a new room is encrypted, so that messages in it were sent without encryption. We don't know of anyone this happened to.
+
+Seen on a PC with the phone's system and a real Matrix server (Synapse) that only that PC could reach, with made-up people: a sign-in made with 1.0.38 opened in 1.0.39 with the app lock on, every old message still readable and the device still verified; encrypted messages in both directions, one of them sent while ChatCtrl was closed; the first message in a newly created room, encrypted in the server's database; emoji compared with another person and with a second device of one's own, matching and not matching, and once at the other person's request; the recovery key, wrong and right; 400 starts, half of them on one processor core and half of them with the app lock on; at rest at most 20 ms of processor time in 30 seconds. On a Fairphone 6, with a made-up server on the phone: the update from 1.0.38 with the app lock on, a wrong and the right PIN, and five locked starts. Not tried: an attack on the old or the new version, signing in with a QR code, calls, a server on the internet, and encryption on the phone itself.
+
 ## v1.0.38 (2027-01-01)
 
 **Changing a topic.** The cursor is in the field when the window opens.

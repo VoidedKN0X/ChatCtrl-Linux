@@ -67,6 +67,12 @@
     <content_attribute id="social-info">mild</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.39" date="2027-01-01">
+      <description>
+        <p>The Matrix library that ChatCtrl uses for encryption had six flaws; its developers rate five of them critical. They repaired them in version 0.20.1, which ChatCtrl now uses. One of the six is about comparing by QR code, which ChatCtrl doesn't offer. Nothing else in the app changed.</p>
+      </description>
+      <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.39</url>
+    </release>
     <release version="1.0.38" date="2027-01-01">
       <url type="details">https://github.com/VoidedKN0X/ChatCtrl-Linux/releases/tag/v1.0.38</url>
     </release>
